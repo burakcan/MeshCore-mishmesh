@@ -49,6 +49,10 @@ public:
   void onStop() override;
   int  onRender(Canvas& c) override;
   bool onInput(InputEvent ev) override;
+  bool onTextInput(char ch) override;
+
+  // Called by the board adapter after probing the optional external keyboard.
+  void setExternalKeyboardPresent(bool present) { _externalKeyboard = present; }
 
   // Future integration seam (unused by the menu launch). Call before push().
   // onConfirm (if set) receives the buffer on OK, before the host pops.
@@ -112,6 +116,7 @@ private:
   char _emojiCells[12][5];                   // UTF-8 of the current page's cells ("" = empty)
   bool _numericOnly = false;   // configureNumeric(): digits + . - only, no mode switch
   bool _hexOnly = false;       // configureHex(): 0-9 A-F on the 4x5 grid
+  bool _externalKeyboard = false;
   uint8_t _langIdx = 0;        // index into the KbdLayout table (0 = EN)
   bool _langLoaded = false;    // one-shot: language read from storage once
   bool _langFocused = false;   // top-right language button has focus

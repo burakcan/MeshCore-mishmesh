@@ -468,6 +468,22 @@ int KeypadApplet::onRender(Canvas& c) {
 #endif
   
 
+  if (_externalKeyboard) {
+    const int w = c.width();
+    const int h = c.height();
+    c.fillRect(0, 0, w, h, DisplayDriver::DARK);
+    c.fillRect(0, 0, w, 1, DisplayDriver::LIGHT);
+    c.fillRect(0, h - 1, w, 1, DisplayDriver::LIGHT);
+    c.fillRect(0, 0, 1, h, DisplayDriver::LIGHT);
+    c.fillRect(w - 1, 0, 1, h, DisplayDriver::LIGHT);
+    drawBuffer(c, 2, 2, w - 4, h - 4);
+    if (_confirming) {
+      _confirm.draw(c, 0, 0, w, h);
+      return 100;
+    }
+    return 1000;
+  }
+
   const int tagW = 20;
   const int topH = 13;
   drawBuffer(c, 0, 0, c.width() - tagW, topH);
@@ -507,6 +523,23 @@ int KeypadApplet::onRender(Canvas& c) {
     return 100;
   }
   return _pending ? 80 : 1000;
+}
+
+bool KeypadApplet::onTextInput(char ch) {
+  if (_confirming || _langPicking) return true;
+  if (ch == '\b' || ch == 0x7F) {
+    deleteBeforeCursor();
+    return true;
+  }
+  if (ch == '\r' || ch == '\n') {
+    confirmAndExit();
+    return true;
+  }
+  if ((unsigned char)ch < 0x20) return false;
+
+  commitPending();
+  if (insertCharAt(_cursor, ch)) _cursor++;
+  return true;
 }
 
 bool KeypadApplet::onInput(InputEvent ev) {

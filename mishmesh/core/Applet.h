@@ -261,6 +261,9 @@ public:
   // Return true if the event was consumed; otherwise it bubbles up to the host.
   virtual bool onInput(InputEvent) { return false; }
 
+  // Free-text input from keyboard sources. Non-text applets can ignore it.
+  virtual bool onTextInput(char) { return false; }
+
   // Which events auto-repeat while held on this screen. The default scrolls on a
   // held direction, which is what every list wants. Return 0 to repeat nothing;
   // add maskBit(InputEvent::Back) in a text editor so a hold deletes.

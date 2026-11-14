@@ -139,4 +139,37 @@ class KeyboardSource : public InputSource {
     uint16_t _repeatMask = 0;  // host-set, see InputSource::setRepeatMask
 };
 #endif
+
+// TCA8418 3x4 matrix keyboard. It is detected and configured by begin(); when
+// present, poll() translates the Meshtastic T9 layout into text and navigation.
+class TCA8418KeyboardSource : public InputSource {
+public:
+  enum : uint8_t { KEY_COUNT = 12, REPORT_QUEUE_SIZE = 4 };
+
+private:
+  InputReport _reports[REPORT_QUEUE_SIZE];
+  uint8_t _reportHead = 0;
+  uint8_t _reportCount = 0;
+  uint8_t _activeKey = 0xFF;
+  uint8_t _activeTapIndex = 0;
+  uint32_t _pressedAt = 0;
+  bool _replacePrevious = false;
+  bool _hasLastTap = false;
+  uint8_t _lastTapKey = 0xFF;
+  uint8_t _lastTapIndex = 0;
+  uint32_t _lastTapAt = 0;
+  bool _detected = false;
+
+  bool readRegister(uint8_t reg, uint8_t& value);
+  bool writeRegister(uint8_t reg, uint8_t value);
+  bool enqueue(InputEvent event, char ch = 0);
+  bool dequeue(InputReport& out);
+  void handleKeyEvent(uint8_t keyEvent, uint32_t now);
+
+public:
+  bool begin();
+  bool detected() const { return _detected; }
+  bool poll(InputReport& out) override;
+};
+
 }  // namespace mishmesh

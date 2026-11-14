@@ -276,13 +276,19 @@ void AppletHost::handleReport(const InputReport& rep, uint32_t now_ms) {
     if (woken != nullptr && woken->wakePressCounts()) {
       // Deliberately not through dispatch(): its unconsumed-Back fallback pops the
       // screen, and a wake press must never navigate.
-      woken->onInput(rep.event);
+      if (rep.ch != 0) woken->onTextInput(rep.ch);
+      else if (rep.event != InputEvent::None) woken->onInput(rep.event);
     }
   } else {
 #ifdef MISHMESH_INPUT_PROFILE
     if (!rep.repeat) _prof.recordDispatched();
 #endif
-    dispatch(rep.event, rep.repeat);
+    if (rep.ch != 0) {
+      Applet* fg = foreground();
+      if (fg != nullptr) fg->onTextInput(rep.ch);
+      _dirty = true;
+    }
+    if (rep.event != InputEvent::None) dispatch(rep.event, rep.repeat);
   }
 }
 

@@ -124,6 +124,17 @@ TEST(Keypad, TypeSingleTapInsertsFirstLetter) {
   EXPECT_EQ(1, k.cursor());
 }
 
+TEST(Keypad, ExternalTextInputTypesAndDeletesCharacters) {
+  KeypadApplet k; Harness h(&k);
+  EXPECT_TRUE(k.onTextInput('h'));
+  EXPECT_TRUE(k.onTextInput('i'));
+  EXPECT_STREQ("hi", k.text());
+  EXPECT_EQ(2, k.cursor());
+  EXPECT_TRUE(k.onTextInput('\b'));
+  EXPECT_STREQ("h", k.text());
+  EXPECT_EQ(1, k.cursor());
+}
+
 TEST(Keypad, MultiTapCyclesWithinGroup) {
   KeypadApplet k; Harness h(&k);                  // opens focused on "abc"
   k.onInput(InputEvent::Select);                  // a

@@ -3,6 +3,7 @@
 #include "MonoShell.h"
 #include "target.h"   // display, board pins
 #include <mishmesh/applets/NotificationApplet.h>
+#include <mishmesh/applets/KeypadApplet.h>
 #include <mishmesh/applets/ClockAlertApplet.h>
 #include <mishmesh/applets/ContactsFullApplet.h>
 #include <mishmesh/core/UiPrefs.h>
@@ -57,6 +58,9 @@ void MonoShell::onboardingDone(void* self) {
 }
 
 void MonoShell::addInputSources() {
+  mishmesh::keypadApplet().setExternalKeyboardPresent(_tcaKeyboard.begin());
+  if (_tcaKeyboard.detected()) _host->addSource(&_tcaKeyboard);
+
 #ifdef UI_HAS_JOYSTICK
   // Wio Tracker L1 buttons are active-low (pull-up), hence reverse=true.
   mishmesh::DirectionalMap dirMap;
