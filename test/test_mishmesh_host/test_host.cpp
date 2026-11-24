@@ -730,6 +730,56 @@ TEST(AppletHost, LastInputMsIgnoresTheBlocksSleepKeepAlive) {
   EXPECT_EQ(0u, host.lastInputMs());     // still no real input, despite the keep-alive
 }
 
+// The Wake button on boards that have one: a user wake with no event attached,
+// so it follows the same home-reset rule as a key press but delivers nothing.
+TEST(AppletHost, UserWakeTurnsPanelOnWithoutInput) {
+  FakeDisplayDriver d;
+  AppletHost host(&d, emptyCtx());
+  QueueSource src; host.addSource(&src);
+  host.setAutoOffMillis(30000);
+  host.setWakeHomeMillis(60000);
+  FakeApplet root("root"), child("child");
+  host.setRoot(&root);
+  host.push(&child);
+  uint32_t sleptAt = sleepPanel(host, src, d, 1000);
+  child.lastInput = InputEvent::None;
+  host.userWake(sleptAt + 500);
+  EXPECT_TRUE(d.isOn());
+  EXPECT_EQ(2, host.depth());
+  EXPECT_EQ(InputEvent::None, child.lastInput);
+  host.loop(sleptAt + 600);              // fresh activity window: no instant re-blank
+  EXPECT_TRUE(d.isOn());
+}
+
+TEST(AppletHost, UserWakeAfterLongSleepPopsToRoot) {
+  FakeDisplayDriver d;
+  AppletHost host(&d, emptyCtx());
+  QueueSource src; host.addSource(&src);
+  host.setAutoOffMillis(30000);
+  host.setWakeHomeMillis(60000);
+  FakeApplet root("root"), child("child");
+  host.setRoot(&root);
+  host.push(&child);
+  uint32_t sleptAt = sleepPanel(host, src, d, 1000);
+  host.userWake(sleptAt + 60001);
+  EXPECT_TRUE(d.isOn());
+  EXPECT_EQ(1, host.depth());
+  EXPECT_EQ(InputEvent::None, root.lastInput);
+}
+
+TEST(AppletHost, UserWakeWhenOnIsNoop) {
+  FakeDisplayDriver d;
+  AppletHost host(&d, emptyCtx());
+  host.setWakeHomeMillis(0);
+  FakeApplet root("root"), child("child");
+  host.setRoot(&root);
+  host.push(&child);
+  host.loop(10);
+  host.userWake(20);
+  EXPECT_TRUE(d.isOn());
+  EXPECT_EQ(2, host.depth());
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

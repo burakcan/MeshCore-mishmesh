@@ -9,7 +9,7 @@ namespace mishmesh {
 // standard time); good to the hour everywhere, and to the minute outside the
 // one transition hour per year.
 enum DstRule : uint8_t {
-  DST_NONE = 0,
+  DST_OFF = 0,
   DST_US,   // 2nd Sun Mar 02:00 -> 1st Sun Nov 02:00 (northern)
   DST_EU,   // last Sun Mar 01:00 UTC -> last Sun Oct 01:00 UTC
   DST_AU,   // 1st Sun Oct 02:00 -> 1st Sun Apr 03:00 (southern, spans new year)

@@ -97,6 +97,9 @@ public:
   // an input event (an incoming message can wake the screen to show a banner).
   bool isDisplayOn() const;
   void wakeDisplay();
+  // A wake the user asked for without pressing a navigation key (a dedicated
+  // Wake button): same home-reset rule as a key wake, but nothing is delivered.
+  void userWake(uint32_t now_ms);
   // Force a repaint on the next loop (e.g. after state changed outside an applet).
   void requestRender() { _dirty = true; }
   // Change the driver's UI magnification and rebuild the canvas around the new
@@ -136,6 +139,7 @@ public:
 
 private:
   void renderIfDue(uint32_t now_ms);
+  void wakeForUser(uint32_t now_ms);
   // Compose and flush the configured sleep face, arming the next repaint from
   // the delay it returns. Also spends the hourly ghost-clearing full refresh.
   void paintSleepFace(uint32_t now_ms);

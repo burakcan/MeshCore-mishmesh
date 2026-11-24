@@ -22,6 +22,9 @@
 
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/InputSources.h>
+#ifdef MISHMESH_HAS_TOUCH
+  #include <mishmesh/core/TouchGesture.h>
+#endif
 #include <mishmesh/core/ContactsService.h>
 #include <mishmesh/applets/HomeApplet.h>
 #include <mishmesh/applets/AppMenuApplet.h>
@@ -182,8 +185,16 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
 #ifdef UI_HAS_JOYSTICK
   mishmesh::DirectionalSource* _joystick;
   mishmesh::ButtonGestureSource* _backBtn;
+#elif defined(MISHMESH_HAS_TOUCH)
+  mishmesh::TouchGestureSource* _touch;
+  mishmesh::ButtonGestureSource* _backBtn;
 #else
   mishmesh::ButtonGestureSource* _userBtn;
+#endif
+#ifdef MISHMESH_WAKE_BTN
+  bool _wakeWasDown = false;
+  uint32_t _wakePolledAt = 0;
+  void pollWakeButton();
 #endif
 
 public:
@@ -194,6 +205,9 @@ public:
         _batt_mv(0), _batt_sampled_at(0) {
 #ifdef UI_HAS_JOYSTICK
     _joystick = nullptr;
+    _backBtn = nullptr;
+#elif defined(MISHMESH_HAS_TOUCH)
+    _touch = nullptr;
     _backBtn = nullptr;
 #else
     _userBtn = nullptr;

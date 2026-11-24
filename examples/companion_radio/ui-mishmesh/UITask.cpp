@@ -52,6 +52,30 @@ static uint32_t sharedFileSize(DataStore* ds, const char* path) {
   return n;
 }
 
+#ifdef MISHMESH_HAS_TOUCH
+// The panel's driver reports logical (UI_ZOOM-scaled) coordinates.
+static bool readTouchPanel(void*, int& x, int& y) { return display.readTouch(x, y); }
+static uint32_t uiMillis() { return millis(); }
+static bool panelOn(void* host) { return ((mishmesh::AppletHost*)host)->isDisplayOn(); }
+#endif
+
+#ifdef MISHMESH_WAKE_BTN
+// The Wake button sits on an I2C expander, so it is sampled here at a gentle
+// rate instead of being handed to a GPIO MomentaryButton.
+void UITask::pollWakeButton() {
+  static const uint32_t WAKE_POLL_MS = 20;
+  uint32_t now = millis();
+  if (now - _wakePolledAt < WAKE_POLL_MS) return;
+  _wakePolledAt = now;
+  bool down = board.readWakeButton();
+  if (down && !_wakeWasDown) {
+    if (_host->isDisplayOn()) _host->requestSleep();
+    else _host->userWake(now);
+  }
+  _wakeWasDown = down;
+}
+#endif
+
 static void contactsSaveHook(void* ctx) { ((UITask*)ctx)->makeRoomForContacts(); }
 
 // onboarding finished: hand off to the home screen.
@@ -358,6 +382,29 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   _backBtn = new mishmesh::ButtonGestureSource(PIN_BACK_BTN, backMap, 1000, /*reverse*/true);
   _backBtn->begin();
   _host->addSource(_backBtn);
+#elif defined(MISHMESH_HAS_TOUCH)
+  mishmesh::TouchTransform tt;
+#ifdef MISHMESH_TOUCH_SWAP_XY
+  tt.swapXY = true;
+#endif
+#ifdef MISHMESH_TOUCH_MIRROR_X
+  tt.mirrorX = true;
+#endif
+#ifdef MISHMESH_TOUCH_MIRROR_Y
+  tt.mirrorY = true;
+#endif
+  // Only the Wake button and messages light the panel; touch and Back are dead
+  // while it is off.
+  _touch = new mishmesh::TouchGestureSource(readTouchPanel, nullptr, uiMillis, tt);
+  _touch->setGate(panelOn, _host);
+  _host->addSource(_touch);
+
+  mishmesh::GestureMap backMap;
+  backMap.click = mishmesh::InputEvent::Back;
+  backMap.longPress = mishmesh::InputEvent::BackLong;
+  _backBtn = new mishmesh::ButtonGestureSource(MISHMESH_BACK_BTN_PIN, backMap, 1000, /*reverse*/true);
+  _backBtn->begin();
+  _host->addSource(new mishmesh::GatedSource(_backBtn, panelOn, _host));
 #else
   mishmesh::GestureMap userMap;
   userMap.click = mishmesh::InputEvent::NavDown;
@@ -611,6 +658,9 @@ void UITask::loop() {
     // minute rollover, and runs regardless of the active applet so the graph has
     // history even when it wasn't on screen.
     _airtime.tick(millis(), the_mesh.getTotalAirTime(), the_mesh.getReceiveAirTime());
+#ifdef MISHMESH_WAKE_BTN
+    pollWakeButton();
+#endif
     _host->loop(millis());
   }
 }

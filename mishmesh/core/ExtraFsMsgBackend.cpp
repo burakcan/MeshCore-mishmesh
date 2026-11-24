@@ -27,12 +27,14 @@
 
 #include <mishmesh/core/ExtraFsMsgBackend.h>
 
-// Adafruit_LittleFS (nRF52/STM32) exposes File::open()/isOpen(), so one File can
-// be kept open and reused across reads. Other backends (RP2040/ESP32 fs::File)
-// don't, so they stay on the open-per-call path below.
+// One read handle is kept open and reused across reads. Adafruit_LittleFS
+// (nRF52/STM32) reopens a File in place; ESP32's fs::File is a handle object
+// that is simply replaced. RP2040 stays on the open-per-call path below.
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   #define MSG_FS_READ_CACHE 1
   #include <new>   // placement new for the statically-stored handle
+#elif defined(ESP32)
+  #define MSG_FS_READ_CACHE 1
 #endif
 
 namespace mishmesh {
@@ -42,6 +44,33 @@ namespace mishmesh {
 static const int CHUNK = 256;   // stack buffer size for copy-and-swap
 
 namespace {
+
+// The mode each call site means, spelled per platform. Adafruit_LittleFS has one
+// write mode (RDWR|CREAT, positioned at the end) that serves append, in-place
+// patch and fresh writes alike; fs::FS (ESP32 SPIFFS) needs each spelled out.
+#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
+inline File openR(FILESYSTEM* fs, const char* p)      { return fs->open(p, FILE_O_READ); }
+inline File openAppend(FILESYSTEM* fs, const char* p) { return fs->open(p, FILE_O_WRITE); }
+inline File openRW(FILESYSTEM* fs, const char* p)     { return fs->open(p, FILE_O_WRITE); }
+inline File openFresh(FILESYSTEM* fs, const char* p)  { return fs->open(p, FILE_O_WRITE); }
+#define MSG_FS_NEXT_MODE FILE_O_READ
+#else
+inline File openR(FILESYSTEM* fs, const char* p)      { return fs->open(p, "r"); }
+inline File openAppend(FILESYSTEM* fs, const char* p) { return fs->open(p, "a", true); }
+inline File openRW(FILESYSTEM* fs, const char* p)     { return fs->open(p, "r+"); }
+inline File openFresh(FILESYSTEM* fs, const char* p)  { return fs->open(p, "w", true); }
+#define MSG_FS_NEXT_MODE "r"
+#endif
+
+// LittleFS renames over an existing file atomically. SPIFFS refuses a taken
+// name, so there the destination goes first - a power cut between the two
+// loses that log, which LittleFS boards never risk.
+inline void replaceFile(FILESYSTEM* fs, const char* from, const char* to) {
+#if !defined(NRF52_PLATFORM) && !defined(STM32_PLATFORM)
+  fs->remove(to);
+#endif
+  fs->rename(from, to);
+}
 
 // Opening a per-chat log costs ~tens of ms on LittleFS (directory + metadata
 // walk). A single chat open issues ~250 same-file read()/size() calls (window
@@ -55,14 +84,14 @@ namespace {
 uint32_t rawSize(FILESYSTEM* fs, const char* dir, const char* name) {
   if (!fs) return 0;
   char path[32]; snprintf(path, sizeof(path), "%s/%s", dir, name);
-  File f = fs->open(path, FILE_O_READ);
+  File f = openR(fs, path);
   if (!f) return 0;
   uint32_t sz = f.size();
   f.close();
   return sz;
 }
 
-#ifdef MSG_FS_READ_CACHE
+#if defined(MSG_FS_READ_CACHE) && !defined(ESP32)
 alignas(File) uint8_t s_rfStore[sizeof(File)];
 File* s_rf = nullptr;        // lazily placement-constructed, bound to the fs
 char  s_rfName[15] = {0};    // log the handle is open on ("" = none)
@@ -84,6 +113,31 @@ File* acquireRead(FILESYSTEM* fs, const char* dir, const char* name) {
     s_rfName[sizeof(s_rfName) - 1] = '\0';
   }
   return s_rf;
+}
+#elif defined(MSG_FS_READ_CACHE)
+// Each SPIFFS open is two stats and an fopen, every one a scan of the block
+// lookup pages, plus a stdio buffer - the same per-read cost that froze chat
+// open on nRF before the cache existed there.
+File s_rf;
+char s_rfName[15] = {0};
+
+void closeReadCache() {
+  if (s_rf) s_rf.close();
+  s_rf = File();
+  s_rfName[0] = '\0';
+}
+
+File* acquireRead(FILESYSTEM* fs, const char* dir, const char* name) {
+  if (!fs) return nullptr;
+  if (s_rfName[0] && strcmp(s_rfName, name) == 0 && s_rf) return &s_rf;
+  closeReadCache();
+  char path[32]; snprintf(path, sizeof(path), "%s/%s", dir, name);
+  s_rf = openR(fs, path);
+  // A missing path opens as a directory handle on SPIFFS: that is "absent".
+  if (!s_rf || s_rf.isDirectory()) { closeReadCache(); return nullptr; }
+  strncpy(s_rfName, name, sizeof(s_rfName) - 1);
+  s_rfName[sizeof(s_rfName) - 1] = '\0';
+  return &s_rf;
 }
 #else
 inline void closeReadCache() {}
@@ -112,11 +166,11 @@ void ExtraFsMsgBackend::makeIndexPath(char* buf, int cap) const {
 
 bool ExtraFsMsgBackend::copyRange(const char* srcPath, uint32_t srcOff, uint32_t len,
                                    const char* dstPath) const {
-  File src = _fs->open(srcPath, FILE_O_READ);
+  File src = openR(_fs, srcPath);
   if (!src) return false;
   if (!src.seek(srcOff)) { src.close(); return false; }
 
-  File dst = _fs->open(dstPath, FILE_O_WRITE);
+  File dst = openAppend(_fs, dstPath);
   if (!dst) { src.close(); return false; }
 
   alignas(uint32_t) uint8_t chunk[CHUNK];   // word-aligned: LittleFS progs 256B chunks
@@ -141,7 +195,7 @@ bool ExtraFsMsgBackend::append(const char* name, const uint8_t* rec, uint32_t le
   if (!_fs) return false;
   closeReadCache();   // no read handle may be open while we write this log
   char path[32]; makePath(path, sizeof(path), name);
-  File f = _fs->open(path, FILE_O_WRITE);   // RDWR|CREAT, seeks to end
+  File f = openAppend(_fs, path);
   if (!f) return false;
   size_t w = f.write(rec, len);
   f.close();
@@ -171,7 +225,7 @@ uint32_t ExtraFsMsgBackend::read(const char* name, uint32_t off,
   return n > 0 ? (uint32_t)n : 0;
 #else
   char path[32]; makePath(path, sizeof(path), name);
-  File f = _fs->open(path, FILE_O_READ);
+  File f = openR(_fs, path);
   if (!f) return 0;
   if (!f.seek(off)) { f.close(); return 0; }
   int n = f.read(dst, (uint16_t)(cap > 65535u ? 65535u : cap));
@@ -187,7 +241,7 @@ bool ExtraFsMsgBackend::rewrite(const char* name, const uint8_t* data, uint32_t 
   _fs->remove(path);
   // Fix 3: always create the file (even for len==0) so the file is PRESENT but
   // empty, matching FakeMsgLogBackend where files[name].assign(...,0) keeps the key.
-  File f = _fs->open(path, FILE_O_WRITE);
+  File f = openFresh(_fs, path);
   if (!f) return false;
   if (len > 0 && data != nullptr) {
     size_t w = f.write(data, (size_t)len);
@@ -213,8 +267,8 @@ bool ExtraFsMsgBackend::patch(const char* name, uint32_t off,
   if (!_fs) return false;
   closeReadCache();
   char path[32]; makePath(path, sizeof(path), name);
-  // FILE_O_WRITE = LFS_O_RDWR|LFS_O_CREAT; seeks to end. Seek back to off.
-  File f = _fs->open(path, FILE_O_WRITE);
+  // Opened positioned at the end (LittleFS) or the start; seek either way.
+  File f = openRW(_fs, path);
   if (!f) return false;
   if (!f.seek(off)) { f.close(); return false; }
   size_t w = f.write(src, (size_t)len);
@@ -232,8 +286,13 @@ bool ExtraFsMsgBackend::dropFront(const char* name, uint32_t bytes) {
   if (bytes == 0) return true;
   if (bytes >= sz) {
     // Fix 3: leave a PRESENT 0-byte file (match FakeMsgLogBackend: f.clear() keeps key).
+#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
     File f = _fs->open(path, FILE_O_WRITE);
     if (f) { f.truncate(0); f.close(); }
+#else
+    File f = openFresh(_fs, path);   // "w" empties it
+    if (f) f.close();
+#endif
     return true;
   }
 
@@ -241,10 +300,9 @@ bool ExtraFsMsgBackend::dropFront(const char* name, uint32_t bytes) {
   _fs->remove(tmp);   // clear any stale tmp
   bool ok = copyRange(path, bytes, sz - bytes, tmp);
   if (!ok) { _fs->remove(tmp); return false; }
-  // Fix 1: lfs_rename atomically replaces an existing destination, no explicit
-  // remove(path) needed. The remove-then-rename window risked total log loss on
-  // power failure between the two calls.
-  _fs->rename(tmp, path);
+  // Swap in place without a separate remove(path) where the filesystem allows
+  // it; see replaceFile for the SPIFFS exception.
+  replaceFile(_fs, tmp, path);
   return true;
 }
 
@@ -263,7 +321,7 @@ bool ExtraFsMsgBackend::removeRange(const char* name, uint32_t off, uint32_t len
   // Fix 3: pre-create tmp as an empty file so rename always has a target, even
   // when the removed range spans the whole file (both copy conditions are false).
   // This also matches FakeMsgLogBackend where a full-span erase leaves a 0-byte key.
-  { File f = _fs->open(tmp, FILE_O_WRITE); if (f) f.close(); }
+  { File f = openFresh(_fs, tmp); if (f) f.close(); }
 
   // Copy [0, off) to tmp.
   bool ok = true;
@@ -271,10 +329,10 @@ bool ExtraFsMsgBackend::removeRange(const char* name, uint32_t off, uint32_t len
 
   // Append [end, sz) to tmp.
   if (ok && end < sz) {
-    File src = _fs->open(path, FILE_O_READ);
+    File src = openR(_fs, path);
     if (!src) { ok = false; }
     else {
-      File dst = _fs->open(tmp, FILE_O_WRITE);   // opens existing, seeks to end
+      File dst = openAppend(_fs, tmp);
       if (!dst) { src.close(); ok = false; }
       else {
         if (!src.seek(end)) ok = false;
@@ -297,10 +355,9 @@ bool ExtraFsMsgBackend::removeRange(const char* name, uint32_t off, uint32_t len
   }
 
   if (!ok) { _fs->remove(tmp); return false; }
-  // Fix 1: lfs_rename atomically replaces an existing destination, no explicit
-  // remove(path) before rename. Removing path first opens a power-loss window
-  // that would destroy the log.
-  _fs->rename(tmp, path);
+  // Swap in place without a separate remove(path) where the filesystem allows
+  // it; see replaceFile for the SPIFFS exception.
+  replaceFile(_fs, tmp, path);
   return true;
 }
 
@@ -310,11 +367,22 @@ bool ExtraFsMsgBackend::truncate(const char* name, uint32_t len) {
   char path[32]; makePath(path, sizeof(path), name);
   uint32_t curSize = rawSize(_fs, _dir, name);
   if (curSize <= len) return true;   // already short enough
+#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   File f = _fs->open(path, FILE_O_WRITE);   // RDWR|CREAT, seeks to end
   if (!f) return false;
   bool ok = f.truncate(len);
   f.close();
   return ok;
+#else
+  // fs::File has no truncate: keep the head in a tmp file and swap it in.
+  char tmp[36]; makeTmpPath(tmp, sizeof(tmp), name);
+  _fs->remove(tmp);
+  { File f = openFresh(_fs, tmp); if (f) f.close(); }
+  bool ok = len == 0 || copyRange(path, 0, len, tmp);
+  if (!ok) { _fs->remove(tmp); return false; }
+  replaceFile(_fs, tmp, path);
+  return true;
+#endif
 }
 
 // ---- enumeration ----
@@ -322,14 +390,14 @@ bool ExtraFsMsgBackend::truncate(const char* name, uint32_t len) {
 int ExtraFsMsgBackend::list(MsgLogInfo* out, int cap) const {
   if (!_fs) return 0;
   closeReadCache();   // don't hold a log handle open across a directory traversal
-  File dir = _fs->open(_dir, FILE_O_READ);
+  File dir = openR(_fs, _dir);
   if (!dir || !dir.isDirectory()) {
     if (dir) dir.close();
     return 0;
   }
   int n = 0;
   while (n < cap) {
-    File f = dir.openNextFile(FILE_O_READ);
+    File f = dir.openNextFile(MSG_FS_NEXT_MODE);
     if (!f) break;
     const char* fname = f.name();
     // Only include 14-char hex log files; skip "index" and tmp files.
@@ -353,7 +421,7 @@ bool ExtraFsMsgBackend::saveIndex(const uint8_t* data, uint32_t len) {
   char path[32]; makeIndexPath(path, sizeof(path));
   _fs->remove(path);
   if (len == 0) return true;
-  File f = _fs->open(path, FILE_O_WRITE);
+  File f = openFresh(_fs, path);
   if (!f) { MM_PLOG("fs.saveIndex: open FAILED path=%s", path); return false; }
   size_t w = f.write(data, (size_t)len);
   f.close();
@@ -364,7 +432,7 @@ bool ExtraFsMsgBackend::saveIndex(const uint8_t* data, uint32_t len) {
 uint32_t ExtraFsMsgBackend::loadIndex(uint8_t* dst, uint32_t cap) const {
   if (!_fs) { MM_PLOG("fs.loadIndex: no _fs"); return 0; }
   char path[32]; makeIndexPath(path, sizeof(path));
-  File f = _fs->open(path, FILE_O_READ);
+  File f = openR(_fs, path);
   if (!f) { MM_PLOG("fs.loadIndex: open FAILED (no file) path=%s", path); return 0; }
   int n = f.read(dst, (uint16_t)(cap > 65535u ? 65535u : cap));
   f.close();
@@ -405,6 +473,10 @@ uint32_t ExtraFsMsgBackend::freeBytes() const {
   uint32_t usedBytes  = (uint32_t)ctx.used * blockSize;
   uint32_t totalBytes = blockCount * blockSize;
   return usedBytes < totalBytes ? totalBytes - usedBytes : 0;
+#elif defined(ESP32)
+  // The companion mounts SPIFFS on ESP32, and so the logs live there too.
+  size_t total = SPIFFS.totalBytes(), used = SPIFFS.usedBytes();
+  return used < total ? (uint32_t)(total - used) : 0;
 #else
   return 256u * 1024;   // fallback for non-nRF52 device builds
 #endif
@@ -414,6 +486,8 @@ uint32_t ExtraFsMsgBackend::blockSize() const {
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   lfs_t* lfs = _fs ? _fs->_getFS() : nullptr;
   return lfs && lfs->cfg ? (uint32_t)lfs->cfg->block_size : 0;
+#elif defined(ESP32)
+  return CONFIG_SPIFFS_PAGE_SIZE;   // SPIFFS allocates pages, not erase blocks
 #else
   return 0;
 #endif

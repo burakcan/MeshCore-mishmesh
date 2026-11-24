@@ -246,6 +246,24 @@ void AppletHost::dispatch(InputEvent ev, bool repeat) {
   _dirty = true;
 }
 
+// A user wake (not the passive notification path). After a long sleep, reset
+// navigation to home unless something on the stack wants to stay put. Forced
+// inline so the key-press path compiles as it did before userWake() shared it.
+__attribute__((always_inline)) inline void AppletHost::wakeForUser(uint32_t now_ms) {
+  restoreSleepRotation();
+  if (wakeResetsToHome(now_ms)) popToRoot();
+  _slept_at = 0;
+  _display->turnOn();
+  _dirty = true;
+}
+
+void AppletHost::userWake(uint32_t now_ms) {
+  if (_display == nullptr || _display->isOn()) return;
+  _last_activity = now_ms;
+  _last_input_ms = now_ms;
+  wakeForUser(now_ms);
+}
+
 void AppletHost::handleReport(const InputReport& rep, uint32_t now_ms) {
   _last_activity = now_ms;
   _last_input_ms = now_ms;   // unconditional: a wake press still counts as input
@@ -253,13 +271,7 @@ void AppletHost::handleReport(const InputReport& rep, uint32_t now_ms) {
   if (!rep.repeat) _prof.recordPolled();   // a discrete press edge was sampled
 #endif
   if (_display != nullptr && !_display->isOn()) {
-    restoreSleepRotation();
-    // A user wake (not the passive notification path). After a long sleep, reset
-    // navigation to home unless something on the stack wants to stay put.
-    if (wakeResetsToHome(now_ms)) popToRoot();
-    _slept_at = 0;
-    _display->turnOn();   // the press wakes; only an opt-in screen also receives it
-    _dirty = true;
+    wakeForUser(now_ms);   // the press wakes; only an opt-in screen also receives it
     Applet* woken = foreground();   // popToRoot above may have changed it
     if (woken != nullptr && woken->wakePressCounts()) {
       // Deliberately not through dispatch(): its unconsumed-Back fallback pops the
