@@ -8,8 +8,11 @@ namespace mishmesh {
 namespace touch {
 namespace theme {
 
-// Values from docs/superpowers/specs/2026-11-25-touch-theme.md. Screens take
-// every color, size and font from here, so a scheme is only a palette.
+// The touch UI's design system, values from
+// docs/superpowers/specs/2026-11-25-touch-theme.md. Every look is one of the
+// shared styles below, attached by the components in Ui.h; screens compose
+// components and never style objects themselves, so a scheme is only a
+// palette and no object carries its own copy of a style.
 enum class Scheme : uint8_t { Dark, Light };
 enum class Token : uint8_t { Bg, Surface, Line, Text, TextDim, Accent, OnAccent };
 enum class Type : uint8_t { Caption, Small, Body, BodyStrong, Title, Display, Badge };
@@ -17,11 +20,30 @@ enum class Radius : uint8_t { Button, Card, Pill };
 enum class Icon : uint8_t {
   Chat, User, Pin, Grid, Back, Forward, Plus, Bluetooth, BluetoothConnected,
   BatteryFull, BatteryMedium, BatteryLow, BatteryEmpty, Satellite, Muted, Close,
-  Alarm, Users,
+  Alarm, Users, Repeater, Timer, Pomodoro, Stopwatch, VolumeOff,
 };
 
+// Surfaces. Pressed* are for LV_STATE_PRESSED: one for things on the screen
+// background, one for things on a card or button.
+// Plain resets LVGL's bare-object look (white fill, border, padding) for
+// layout containers.
+enum class Style : uint8_t {
+  Plain, Screen, Card, Button, AccentButton, Pill, Avatar, ListRow, PressedOnBg, PressedOnSurface,
+  Scrollbar, Scrim,
+};
+
+// Builds the shared styles and installs them as the display's LVGL theme;
+// call once after the display exists.
+void begin(lv_display_t* disp);
+// Restyles everything already on screen.
 void setScheme(Scheme s);
 Scheme scheme();
+
+lv_style_t* style(Style s);
+lv_style_t* textStyle(Type t);
+lv_style_t* colorStyle(Token t);
+// Lucide at 14, 16 or 18 px; other sizes get 16.
+lv_style_t* iconStyle(int px);
 
 lv_color_t color(Token t);
 const lv_font_t* font(Type t);

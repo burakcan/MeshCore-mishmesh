@@ -21,6 +21,10 @@ bool lvPortReadTouch(int& x, int& y);
 // Dev builds only: the last frame sent, as "SHOT <w> <h>\n" plus big-endian
 // RGB565, for the host screenshot tool.
 void lvPortDumpFrame(Print& out);
+void lvPortStatsReset();
+// Replaces the touch panel with a scripted finger until released.
+void lvPortFakeTouch(bool down, int x, int y);
+void lvPortStatsPrint(const char* tag);
 #endif
 
 }  // namespace touch

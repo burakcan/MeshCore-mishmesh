@@ -6,6 +6,9 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <lvgl.h>
+#ifdef MISHMESH_LV_PROFILE
+  #include <src/misc/lv_profiler_builtin_private.h>
+#endif
 
 namespace mishmesh {
 namespace touch {
@@ -31,6 +34,9 @@ static lgfx::IBus* s_bus = nullptr;
 static uint32_t s_statsAt = 0, s_frames = 0, s_pushSum = 0, s_pushMax = 0;
 static uint32_t s_refrStart = 0, s_bigFrames = 0, s_bigRenderUs = 0;
 static void refrStartCb(lv_event_t*) { s_refrStart = micros(); }
+static uint32_t s_renderStart = 0, s_prepSum = 0, s_renderSum = 0, s_phaseFrames = 0;
+static void renderStartCb(lv_event_t*) { s_renderStart = micros(); s_prepSum += s_renderStart - s_refrStart; }
+static void renderReadyCb(lv_event_t*) { s_renderSum += micros() - s_renderStart; s_phaseFrames++; }
 #endif
 
 // Copies a band from PSRAM into internal RAM, then starts its DMA and copies
@@ -119,16 +125,49 @@ static void flushCb(lv_display_t* disp, const lv_area_t* a, uint8_t* px) {
   xTaskNotifyGive(s_pushTask);
 }
 
+#ifdef MISHMESH_FRAME_PROFILE
+static uint32_t s_touchSum = 0, s_touchMax = 0, s_touchReads = 0;
+#endif
+
 bool lvPortReadTouch(int& x, int& y) {
   lgfx::touch_point_t tp;
+#ifdef MISHMESH_FRAME_PROFILE
+  uint32_t t0 = micros();
+  uint_fast8_t n = s_dev->getTouch(&tp, 1);
+  uint32_t dt = micros() - t0;
+  s_touchSum += dt; s_touchReads++;
+  if (dt > s_touchMax) s_touchMax = dt;
+  if (n == 0) return false;
+#else
   if (s_dev->getTouch(&tp, 1) == 0) return false;
+#endif
   x = tp.x;
   y = tp.y;
   return true;
 }
 
+#ifdef MISHMESH_FRAME_PROFILE
+static bool s_fake = false, s_fakeDown = false;
+static int s_fakeX = 0, s_fakeY = 0;
+void lvPortFakeTouch(bool down, int x, int y) {
+  s_fake = true;
+  s_fakeDown = down;
+  s_fakeX = x;
+  s_fakeY = y;
+}
+#endif
+
 static void touchCb(lv_indev_t*, lv_indev_data_t* data) {
   int x, y;
+#ifdef MISHMESH_FRAME_PROFILE
+  if (s_fake) {
+    data->point.x = s_fakeX;
+    data->point.y = s_fakeY;
+    data->state = s_fakeDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    if (!s_fakeDown) s_fake = false;
+    return;
+  }
+#endif
   bool down = s_active && lvPortReadTouch(x, y);
   if (s_waitLift) {
     if (down) { data->state = LV_INDEV_STATE_RELEASED; return; }
@@ -152,22 +191,35 @@ bool lvPortBegin(lgfx::LGFX_Device* dev, int w, int h) {
   s_dirtyBottom = -1;
   size_t bytes = (size_t)w * h * 2;
   void* b1 = heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_SPIRAM);
-  void* b2 = heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_SPIRAM);
   s_bounce[0] = (uint8_t*)heap_caps_malloc(w * BOUNCE_ROWS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
   s_bounce[1] = (uint8_t*)heap_caps_malloc(w * BOUNCE_ROWS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-  if (b1 == nullptr || b2 == nullptr || s_bounce[0] == nullptr || s_bounce[1] == nullptr) return false;
+  if (b1 == nullptr || s_bounce[0] == nullptr || s_bounce[1] == nullptr) return false;
 
   dev->setColorDepth(16);
   s_bus = dev->getPanel()->getBus();
   lv_init();
   lv_tick_set_cb(tickCb);
+#ifdef MISHMESH_LV_PROFILE
+  {
+    lv_profiler_builtin_uninit();
+    lv_profiler_builtin_config_t pc;
+    lv_profiler_builtin_config_init(&pc);
+    pc.buf_size = LV_PROFILER_BUILTIN_BUF_SIZE;
+    pc.tick_per_sec = 1000000;
+    pc.tick_get_cb = []() -> uint64_t { return (uint64_t)micros(); };
+    pc.flush_cb = [](const char* buf) { Serial.print(buf); };
+    lv_profiler_builtin_init(&pc);
+  }
+#endif
   s_disp = lv_display_create(w, h);
   lv_display_set_color_format(s_disp, LV_COLOR_FORMAT_RGB565_SWAPPED);
   lv_display_set_flush_cb(s_disp, flushCb);
   lv_display_set_flush_wait_cb(s_disp, flushWaitCb);
-  lv_display_set_buffers(s_disp, b1, b2, bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
+  lv_display_set_buffers(s_disp, b1, nullptr, bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
 #ifdef MISHMESH_FRAME_PROFILE
   lv_display_add_event_cb(s_disp, refrStartCb, LV_EVENT_REFR_START, nullptr);
+  lv_display_add_event_cb(s_disp, renderStartCb, LV_EVENT_RENDER_START, nullptr);
+  lv_display_add_event_cb(s_disp, renderReadyCb, LV_EVENT_RENDER_READY, nullptr);
 #endif
 
   lv_indev_t* indev = lv_indev_create();
@@ -202,6 +254,26 @@ void lvPortSetActive(bool on) {
   s_active = on;
 }
 
+#ifdef MISHMESH_FRAME_PROFILE
+static uint32_t s_runStart = 0;
+void lvPortStatsReset() {
+  s_runStart = millis();
+  s_frames = s_pushSum = s_pushMax = s_bigFrames = s_bigRenderUs = 0;
+  s_prepSum = s_renderSum = s_phaseFrames = 0;
+}
+void lvPortStatsPrint(const char* tag) {
+  uint32_t ms = millis() - s_runStart;
+  Serial.printf("%s frames=%lu ms=%lu fps=%lu full=%lu render_avg=%lu us push_avg=%lu us\n", tag,
+                (unsigned long)s_frames, (unsigned long)ms,
+                (unsigned long)(ms ? s_frames * 1000 / ms : 0), (unsigned long)s_bigFrames,
+                (unsigned long)(s_bigFrames ? s_bigRenderUs / s_bigFrames : 0),
+                (unsigned long)(s_frames ? s_pushSum / s_frames : 0));
+  Serial.printf("%s phases=%lu prep_avg=%lu us draw_avg=%lu us\n", tag, (unsigned long)s_phaseFrames,
+                (unsigned long)(s_phaseFrames ? s_prepSum / s_phaseFrames : 0),
+                (unsigned long)(s_phaseFrames ? s_renderSum / s_phaseFrames : 0));
+}
+#endif
+
 void lvPortLoop() {
   if (s_dev == nullptr) return;
   if (s_active) lv_timer_handler();
@@ -210,6 +282,9 @@ void lvPortLoop() {
   if (now - s_statsAt >= 1000) {
     lv_mem_monitor_t mon;
     lv_mem_monitor(&mon);
+    Serial.printf("TOUCH reads=%lu avg=%lu max=%lu us\n", (unsigned long)s_touchReads,
+                  (unsigned long)(s_touchReads ? s_touchSum / s_touchReads : 0), (unsigned long)s_touchMax);
+    s_touchSum = s_touchMax = s_touchReads = 0;
     Serial.printf("LV fps=%lu full=%lu render_ms=%lu push_avg=%lu max=%lu us mem_free=%u heap_int=%u\n",
                   (unsigned long)s_frames, (unsigned long)s_bigFrames,
                   (unsigned long)(s_bigFrames ? s_bigRenderUs / s_bigFrames / 1000 : 0),

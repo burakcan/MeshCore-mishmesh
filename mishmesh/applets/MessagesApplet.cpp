@@ -1,4 +1,5 @@
 #include "MessagesApplet.h"
+#include <mishmesh/core/ChatList.h>
 #include <mishmesh/applets/settings/MessagesSettingsPanel.h>
 #include "MessageThreadApplet.h"
 #include "ChatNotifyApplet.h"
@@ -169,22 +170,16 @@ bool MessagesApplet::onInput(InputEvent ev) {
       ChatMenu::Result r = _chatMenu.activate(_svc, toast);   // Mark unread runs now; Clear/Delete arm a modal; Notify opens the notify applet
       if (r == ChatMenu::Result::EditRegion) { openRegionEditor(); return true; }   // keypad over the menu
       if (r == ChatMenu::Result::EditNotify) {
-        const char* n = "";
-        ConvoView cv;
-        for (int i = 0; _svc && i < _svc->convoCount(); i++) {
-          if (_svc->getConvo(i, cv) && cv.key.equals(_menuKey)) { n = cv.name; break; }
-        }
-        chatNotifyApplet().setTarget(_menuKey, n);
+        ChatRow row;
+        bool found = _svc && findChat(*_svc, _menuKey, row);
+        chatNotifyApplet().setTarget(_menuKey, found ? row.name : "");
         if (_host) _host->push(&chatNotifyApplet());
         return true;
       }
       if (r == ChatMenu::Result::Share) {
-        const char* n = "";
-        ConvoView cv;
-        for (int i = 0; _svc && i < _svc->convoCount(); i++) {
-          if (_svc->getConvo(i, cv) && cv.key.equals(_menuKey)) { n = cv.name; break; }
-        }
-        channelShareApplet().setTarget(_menuKey, n);
+        ChatRow row;
+        bool found = _svc && findChat(*_svc, _menuKey, row);
+        channelShareApplet().setTarget(_menuKey, found ? row.name : "");
         _menuOpen = false;                 // returning from Share lands back on the list
         if (_host) _host->push(&channelShareApplet());
         return true;

@@ -4,6 +4,7 @@
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/core/Metrics.h>
 #include <mishmesh/core/ClockService.h>
+#include <mishmesh/core/StatusIndicators.h>
 #include <mishmesh/core/MessagesService.h>
 #include <mishmesh/core/TimeFormat.h>
 #include <mishmesh/core/UiPrefs.h>
@@ -63,56 +64,20 @@ int HomeApplet::onRender(Canvas& c) {
   // The bar occupies y [0, BAR_H) of the root canvas, so draw on c directly -
   // region() returns a temporary, which can't bind to the Canvas& parameter.
   xr -= _batt.drawRightAligned(c, xr, BAR_H - 1) + 3;
-  if (_sound && _sound->volume() == sound::VolumeLevel::Mute) {
+  IndicatorState ind[8];
+  int nInd = collectIndicators(_app, _sound && _sound->volume() == sound::VolumeLevel::Mute,
+                               clockService(), ind, 8);
+  for (int i = 0; i < nInd; i++) {
+    static const Icon GLYPH[] = {Icon::VolumeMute, Icon::Gps, Icon::Bluetooth, Icon::Radio,
+                                 Icon::AlarmClock, Icon::Hourglass, Icon::Tomato, Icon::Clock};
     xr -= 12;
-    c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::VolumeMute, DisplayDriver::LIGHT);
-    xr -= 3;
-  }
-  if (_app && _app->gpsEnabled()) {
-    xr -= 12;
-    if (_app->gpsHasFix()) {   // inverted chip = has a fix (searching = outline)
+    uint16_t glyph = (uint16_t)GLYPH[(int)ind[i].what];
+    if (ind[i].emphasised) {   // inverted chip: GPS fix / BLE client attached
       c.fillRect(xr - 1, 0, 14, BAR_H - 2, DisplayDriver::LIGHT);
-      c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::Gps, DisplayDriver::DARK);
+      c.drawGlyph(iconFont(), xr, 0, glyph, DisplayDriver::DARK);
     } else {
-      c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::Gps, DisplayDriver::LIGHT);
+      c.drawGlyph(iconFont(), xr, 0, glyph, DisplayDriver::LIGHT);
     }
-    xr -= 3;
-  }
-  if (_app && _app->bleEnabled()) {
-    xr -= 12;
-    if (_app->bleConnected()) {   // inverted chip = client attached
-      c.fillRect(xr - 1, 0, 14, BAR_H - 2, DisplayDriver::LIGHT);
-      c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::Bluetooth, DisplayDriver::DARK);
-    } else {
-      c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::Bluetooth, DisplayDriver::LIGHT);
-    }
-    xr -= 3;
-  }
-  if (_app && _app->repeaterMode()) {
-    xr -= 12;
-    c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::Radio, DisplayDriver::LIGHT);
-    xr -= 3;
-  }
-  // Clock-engine indicators: armed alarm, pending timer, pomodoro session,
-  // running stopwatch.
-  if (clockService().alarmEnabled()) {
-    xr -= 12;
-    c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::AlarmClock, DisplayDriver::LIGHT);
-    xr -= 3;
-  }
-  if (clockService().tmRunning() || clockService().tmPaused()) {
-    xr -= 12;
-    c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::Hourglass, DisplayDriver::LIGHT);
-    xr -= 3;
-  }
-  if (clockService().pmActive()) {
-    xr -= 12;
-    c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::Tomato, DisplayDriver::LIGHT);
-    xr -= 3;
-  }
-  if (clockService().swRunning()) {
-    xr -= 12;
-    c.drawGlyph(iconFont(), xr, 0, (uint16_t)Icon::Clock, DisplayDriver::LIGHT);
     xr -= 3;
   }
   int ty = (BAR_H - 1 - c.fontHeight(fontBody())) / 2;

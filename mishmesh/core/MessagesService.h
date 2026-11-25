@@ -43,6 +43,7 @@ struct ConvoView {
   const char* name;        // resolved; valid until next call
   uint32_t    lastTime;
   uint16_t    unread;
+  uint16_t    notifyUnread;   // unread that may alert (muted chats keep this 0)
   const char* preview;     // last message body, truncated
 };
 struct MessageView {

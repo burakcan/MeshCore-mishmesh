@@ -957,6 +957,7 @@ bool UITask::MsgSvc::getConvo(int i, mishmesh::ConvoView& out) const {
   out.name      = nameFor(c.key);
   out.lastTime  = c.lastTime;
   out.unread    = c.unread;
+  out.notifyUnread = c.notifyUnread;
   // preview: the store keeps a truncated last-message preview per convo in RAM
   // (ConvoSummary.preview) precisely so the list never reads flash per row.
   // Reading the last message via getMessage() here streams the whole chat log

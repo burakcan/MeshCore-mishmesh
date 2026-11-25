@@ -37,9 +37,10 @@ struct FakeMessagesService : mishmesh::MessagesService {
     mishmesh::ConvoSummary c; if (!store.getConvo(i, c)) return false;
     auto* self = const_cast<FakeMessagesService*>(this);
     self->nameBuf = keyName(c.key);
-    self->prevBuf = "...";
+    self->prevBuf = c.preview;
     o.key = c.key; o.isChannel = c.key.type == 1; o.name = self->nameBuf.c_str();
-    o.lastTime = c.lastTime; o.unread = c.unread; o.preview = self->prevBuf.c_str();
+    o.lastTime = c.lastTime; o.unread = c.unread; o.notifyUnread = c.notifyUnread;
+    o.preview = self->prevBuf.c_str();
     return true;
   }
   uint16_t totalUnread() const override { return store.totalUnread(); }

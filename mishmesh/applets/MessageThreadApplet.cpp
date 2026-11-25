@@ -5,6 +5,7 @@
 #include "ChannelShareApplet.h"
 #include <mishmesh/applets/KeypadApplet.h>
 #include <mishmesh/core/StrUtil.h>
+#include <mishmesh/core/ChatList.h>
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/Anim.h>
@@ -163,11 +164,8 @@ const char* MessageThreadApplet::resolveTitle() const {
 }
 
 int MessageThreadApplet::unreadCount() const {
-  ConvoView cv;
-  for (int i = 0; _svc && i < _svc->convoCount(); i++) {
-    if (_svc->getConvo(i, cv) && cv.key.equals(_key)) return cv.unread;
-  }
-  return 0;
+  ChatRow row;
+  return _svc && findChat(*_svc, _key, row) ? row.unread : 0;
 }
 
 // Only inbound messages raise the unread count, so the unread run is the last

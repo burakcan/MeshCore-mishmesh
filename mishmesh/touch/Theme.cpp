@@ -36,12 +36,132 @@ static const char* const ICONS[] = {
   "\xEE\x86\xB2",   // Close
   "\xEE\x80\xBA",   // Alarm
   "\xEE\x86\xA4",   // Users
+  "\xEE\x90\x89",   // Repeater (radio-tower)
+  "\xEE\x8A\x96",   // Timer (hourglass)
+  "\xEE\x87\xA0",   // Pomodoro (timer)
+  "\xEE\x86\xAD",   // Stopwatch (watch)
+  "\xEE\x86\xAC",   // VolumeOff (volume-x)
 };
 
 static const uint8_t SPACE[] = {2, 4, 6, 8, 10, 12, 16};
 
-void setScheme(Scheme s) { s_scheme = s; }
+static const int STYLE_COUNT = (int)Style::Scrim + 1;
+static const int TYPE_COUNT = (int)Type::Badge + 1;
+static const int TOKEN_COUNT = (int)Token::OnAccent + 1;
+static lv_style_t s_styles[STYLE_COUNT];
+static lv_style_t s_text[TYPE_COUNT];
+static lv_style_t s_color[TOKEN_COUNT];
+static lv_style_t s_icon[3];
+static bool s_ready = false;
+static lv_theme_t* s_theme = nullptr;
+
+// Press feedback fades instead of flipping.
+static const lv_style_prop_t PRESS_PROPS[] = {LV_STYLE_BG_COLOR, LV_STYLE_BG_OPA, LV_STYLE_PROP_INV};
+static lv_style_transition_dsc_t s_pressFade;
+static const uint32_t PRESS_FADE_MS = 80;
+
+// radius < 0 leaves the radius to the object's other styles (pressed states).
+static void surface(lv_style_t* st, Token bg, int radius, bool border) {
+  lv_style_set_bg_opa(st, LV_OPA_COVER);
+  lv_style_set_bg_color(st, color(bg));
+  if (radius >= 0) lv_style_set_radius(st, radius);
+  if (border) {
+    lv_style_set_border_width(st, 1);
+    lv_style_set_border_color(st, color(Token::Line));
+  }
+}
+
+// Fills every style from the current scheme. Styles are reset first, so this
+// runs both at start-up and on a scheme change.
+static void build() {
+  for (int i = 0; i < STYLE_COUNT; i++) {
+    if (s_ready) lv_style_reset(&s_styles[i]);
+    lv_style_init(&s_styles[i]);
+  }
+  for (int i = 0; i < TOKEN_COUNT; i++) {
+    if (s_ready) lv_style_reset(&s_color[i]);
+    lv_style_init(&s_color[i]);
+    lv_style_set_text_color(&s_color[i], color((Token)i));
+  }
+  lv_style_t* st = s_styles;
+  lv_style_t* plain = &st[(int)Style::Plain];
+  lv_style_set_bg_opa(plain, LV_OPA_TRANSP);
+  lv_style_set_border_width(plain, 0);
+  lv_style_set_radius(plain, 0);
+  lv_style_set_pad_all(plain, 0);
+  lv_style_set_pad_gap(plain, 0);
+  surface(&st[(int)Style::Screen], Token::Bg, -1, false);
+  surface(&st[(int)Style::Card], Token::Surface, radius(Radius::Card), true);
+  surface(&st[(int)Style::Button], Token::Surface, radius(Radius::Button), true);
+  surface(&st[(int)Style::AccentButton], Token::Accent, radius(Radius::Button), false);
+  lv_style_set_border_width(&st[(int)Style::AccentButton], 0);
+  surface(&st[(int)Style::Pill], Token::Accent, radius(Radius::Pill), false);
+  lv_style_set_pad_hor(&st[(int)Style::Pill], space(1));
+  surface(&st[(int)Style::Avatar], Token::Surface, radius(Radius::Pill), true);
+  lv_style_t* row = &st[(int)Style::ListRow];
+  lv_style_set_pad_hor(row, space(2));
+  lv_style_set_pad_column(row, space(4));
+  lv_style_set_border_side(row, LV_BORDER_SIDE_BOTTOM);
+  lv_style_set_border_width(row, 1);
+  lv_style_set_border_color(row, color(Token::Line));
+  surface(&st[(int)Style::PressedOnBg], Token::Surface, -1, false);
+  surface(&st[(int)Style::PressedOnSurface], Token::Line, -1, false);
+  surface(&st[(int)Style::Scrollbar], Token::TextDim, radius(Radius::Pill), false);
+  lv_style_set_width(&st[(int)Style::Scrollbar], 3);
+  surface(&st[(int)Style::Scrim], Token::Bg, -1, false);
+  lv_style_set_bg_opa(&st[(int)Style::Scrim], LV_OPA_60);
+  // The transition sits on both ends so the fade runs into and out of press.
+  static const Style FADED[] = {Style::Card, Style::Button, Style::AccentButton, Style::ListRow,
+                                Style::PressedOnBg, Style::PressedOnSurface};
+  for (Style f : FADED) lv_style_set_transition(&st[(int)f], &s_pressFade);
+}
+
+// What every new widget gets by type; components add the specifics.
+static void applyTheme(lv_theme_t*, lv_obj_t* obj) {
+  if (lv_obj_check_type(obj, &lv_label_class)) {
+    lv_obj_add_style(obj, &s_text[(int)Type::Body], 0);
+    lv_obj_add_style(obj, &s_color[(int)Token::Text], 0);
+  } else if (lv_obj_check_type(obj, &lv_button_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::Plain], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::Button], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::PressedOnSurface], LV_STATE_PRESSED);
+  } else if (lv_obj_check_type(obj, &lv_obj_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::Plain], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::Scrollbar], LV_PART_SCROLLBAR);
+  }
+}
+
+void begin(lv_display_t* disp) {
+  lv_style_transition_dsc_init(&s_pressFade, PRESS_PROPS, lv_anim_path_ease_out, PRESS_FADE_MS, 0, nullptr);
+  for (int i = 0; i < TYPE_COUNT; i++) {
+    lv_style_init(&s_text[i]);
+    lv_style_set_text_font(&s_text[i], font((Type)i));
+  }
+  static const int ICON_PX[] = {14, 16, 18};
+  for (int i = 0; i < 3; i++) {
+    lv_style_init(&s_icon[i]);
+    lv_style_set_text_font(&s_icon[i], iconFont(ICON_PX[i]));
+  }
+  build();
+  s_ready = true;
+  s_theme = lv_theme_create();
+  lv_theme_set_apply_cb(s_theme, applyTheme);
+  lv_display_set_theme(disp, s_theme);
+}
+
+void setScheme(Scheme s) {
+  s_scheme = s;
+  if (!s_ready) return;
+  build();
+  lv_obj_report_style_change(nullptr);
+}
+
 Scheme scheme() { return s_scheme; }
+
+lv_style_t* style(Style s) { return &s_styles[(int)s]; }
+lv_style_t* textStyle(Type t) { return &s_text[(int)t]; }
+lv_style_t* colorStyle(Token t) { return &s_color[(int)t]; }
+lv_style_t* iconStyle(int px) { return &s_icon[px == 14 ? 0 : px == 18 ? 2 : 1]; }
 
 lv_color_t color(Token t) {
   const uint32_t* pal = s_scheme == Scheme::Dark ? DARK : LIGHT;
