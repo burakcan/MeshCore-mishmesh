@@ -2,13 +2,11 @@
 
 #include <stdint.h>
 #include <mishmesh/widgets/Widget.h>
+#include <mishmesh/core/BatteryLevel.h>   // batteryPercent()
 
 namespace mishmesh {
 
 class Canvas;
-
-// LiPo voltage -> 0..100%, clamped (coarse linear curve).
-int batteryPercent(uint16_t millivolts);
 
 class StatusBar : public Widget {
   const char* _title;

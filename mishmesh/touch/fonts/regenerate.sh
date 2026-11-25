@@ -1,0 +1,25 @@
+#!/bin/sh
+# Rebuilds the LVGL font atlases from the vendored TTFs. Sizes and weights
+# follow docs/superpowers/specs/2026-11-25-touch-theme.md.
+# Needs Node; run from anywhere.
+set -e
+cd "$(dirname "$0")"
+CONV="npx --yes lv_font_conv@1.5.3"
+TEXT="0x20-0x7E,0xA0-0x17F,0x400-0x45F,0x490-0x491,0x2013-0x2026"
+DIGITS="0x20,0x30-0x3A"
+# Lucide 0.460.0 codepoints, in theme Icon order.
+ICONS="0xE11A,0xE19F,0xE115,0xE105,0xE072,0xE073,0xE141,0xE060,0xE1B8,0xE059,0xE05B,0xE05A,0xE057,0xE44C,0xE05E,0xE1B2,0xE03A,0xE1A4"
+
+text() { # name ttf size
+  $CONV --bpp 4 --size "$3" --no-compress --format lvgl --font "$2" -r "$TEXT" --lv-font-name "$1" -o "$1.c"
+}
+text inter_caption Inter-Regular.ttf 11
+text inter_small Inter-Regular.ttf 12
+text inter_body Inter-Regular.ttf 14
+text inter_body_strong Inter-SemiBold.ttf 14
+text inter_title Inter-SemiBold.ttf 18
+$CONV --bpp 4 --size 52 --no-compress --format lvgl --font Inter-Medium.ttf -r "$DIGITS" --lv-font-name inter_display -o inter_display.c
+$CONV --bpp 4 --size 10 --no-compress --format lvgl --font Inter-SemiBold.ttf -r "$DIGITS" --lv-font-name inter_badge -o inter_badge.c
+for s in 14 16 18; do
+  $CONV --bpp 4 --size $s --no-compress --format lvgl --font Lucide.ttf -r "$ICONS" --lv-font-name lucide_$s -o lucide_$s.c
+done

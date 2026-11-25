@@ -3,13 +3,6 @@
 // lets main.cpp swap the generic "Loading..." boot text for our splash
 #define MISHMESH_UI 1
 
-// Quarter turns from the joystick's silkscreen to the panel's "up". Zero on a
-// board whose stick is mounted square to its display; the variant overrides it
-// where it is not. Measured, not guessed - see the Controls setting.
-#ifndef MISHMESH_INPUT_MOUNT_ROTATION
-  #define MISHMESH_INPUT_MOUNT_ROTATION 0
-#endif
-
 #include <MeshCore.h>
 #include <helpers/ui/DisplayDriver.h>
 #include <helpers/SensorManager.h>
@@ -20,15 +13,12 @@
 #include "../NodePrefs.h"
 #include "../MyMesh.h"            // the_mesh, MyMesh::ui* hooks, ContactInfo
 
-#include <mishmesh/core/AppletHost.h>
-#include <mishmesh/core/InputSources.h>
-#ifdef MISHMESH_HAS_TOUCH
-  #include <mishmesh/core/TouchGesture.h>
+#ifdef MISHMESH_TOUCH_UI
+  #include <mishmesh/touch/TouchShell.h>
+#else
+  #include "MonoShell.h"
 #endif
 #include <mishmesh/core/ContactsService.h>
-#include <mishmesh/applets/HomeApplet.h>
-#include <mishmesh/applets/AppMenuApplet.h>
-#include <mishmesh/applets/LockApplet.h>
 #include <mishmesh/core/WorldClock.h>
 #include <mishmesh/core/MessagesService.h>
 #include <mishmesh/core/AppletStorage.h>
@@ -44,9 +34,7 @@
 #include <mishmesh/core/AirtimeHistory.h>
 #include <mishmesh/core/ContactsFullLatch.h>
 #include <mishmesh/core/CliReplyRing.h>
-#include <mishmesh/applets/ContactsFullApplet.h>
 #include <mishmesh/core/ExtraFsMsgBackend.h>
-#include <mishmesh/applets/OnboardingApplet.h>
 
 extern float mishmeshBatteryCalFactor;   // defined in WioTrackerL1Board.cpp
 
@@ -54,11 +42,12 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
   DisplayDriver* _display;
   SensorManager* _sensors;
   NodePrefs* _node_prefs;
-  mishmesh::AppletHost* _host;
-  mishmesh::HomeApplet* _home;
-  mishmesh::AppMenuApplet* _menu;
-  mishmesh::LockApplet* _lock;
-  mishmesh::OnboardingApplet* _onboard = nullptr;   // first-boot wizard (null after)
+  mishmesh::UiShell* _shell;
+#ifdef MISHMESH_TOUCH_UI
+  mishmesh::touch::TouchShell _touchShell;
+#else
+  MonoShell _monoShell;
+#endif
 
   mutable uint16_t _batt_mv;        // smoothed; raw ADC reads are noisy
   mutable uint32_t _batt_sampled_at;
@@ -68,7 +57,7 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
   mutable uint8_t _discoverKey[mishmesh::PUBKEY_LEN];   // stable storage for getDiscoverResult().pubKey
 
   static void fillView(const ContactInfo& c, mishmesh::ContactView& out);
-  static void busyTick(void* self);   // AppletHost busy hook: keeps sound on time
+  static void busyTick(void* self);   // shell busy hook: keeps sound on time
 
   mishmesh::ExtraFsMsgBackend _backend;  // flash backend; wired to store in begin()
   mishmesh::MessageStore _msgStore;
@@ -182,15 +171,6 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
   mutable uint32_t _tzCacheMin = 0xFFFFFFFFu;
   mutable int16_t  _tzCacheOff = 0;
 
-#ifdef UI_HAS_JOYSTICK
-  mishmesh::DirectionalSource* _joystick;
-  mishmesh::ButtonGestureSource* _backBtn;
-#elif defined(MISHMESH_HAS_TOUCH)
-  mishmesh::TouchGestureSource* _touch;
-  mishmesh::ButtonGestureSource* _backBtn;
-#else
-  mishmesh::ButtonGestureSource* _userBtn;
-#endif
 #ifdef MISHMESH_WAKE_BTN
   bool _wakeWasDown = false;
   uint32_t _wakePolledAt = 0;
@@ -201,21 +181,9 @@ public:
   UITask(mesh::MainBoard* board, MultiSerialInterface* interfaceManager)
       : AbstractUITask(board, interfaceManager),
         _display(nullptr), _sensors(nullptr), _node_prefs(nullptr),
-        _host(nullptr), _home(nullptr), _menu(nullptr), _lock(nullptr),
-        _batt_mv(0), _batt_sampled_at(0) {
-#ifdef UI_HAS_JOYSTICK
-    _joystick = nullptr;
-    _backBtn = nullptr;
-#elif defined(MISHMESH_HAS_TOUCH)
-    _touch = nullptr;
-    _backBtn = nullptr;
-#else
-    _userBtn = nullptr;
-#endif
-  }
+        _shell(nullptr), _batt_mv(0), _batt_sampled_at(0) {}
 
   void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs);
-  void finishOnboardingToHome();   // called by onboardingDone callback
   void makeRoomForContacts();      // called by contactsSaveHook, before a contacts save
 
   // one-shot boot splash drawn from setup() before any applet exists;
@@ -418,7 +386,7 @@ public:
     if (!p) return;
     p->screen_sleep = mishmesh::screenSleepIndexToStored(idx);
     the_mesh.savePrefs();
-    if (_host) _host->setAutoOffMillis(mishmesh::screenSleepMillis(idx));   // live
+    if (_shell) _shell->setAutoOffMillis(mishmesh::screenSleepMillis(idx));   // live
   }
   bool sleepScreenSupported() const override { return _display && _display->isEink(); }
   uint8_t sleepScreenIndex() const override {
@@ -430,7 +398,7 @@ public:
     if (!p) return;
     p->sleep_screen = idx < mishmesh::SLEEP_SCREEN_COUNT ? idx : 0;
     the_mesh.savePrefs();
-    if (_host) _host->setSleepScreen(p->sleep_screen);   // live
+    if (_shell) _shell->setSleepScreen(p->sleep_screen);   // live
   }
   uint8_t sleepOrientation() const override {
     uint8_t s = _node_prefs ? _node_prefs->sleep_rotation : 0;
@@ -441,7 +409,7 @@ public:
     if (!p) return;
     p->sleep_rotation = idx < mishmesh::SLEEP_ORIENT_COUNT ? idx : 0;
     the_mesh.savePrefs();
-    if (_host) _host->setSleepOrientation(p->sleep_rotation);   // live
+    if (_shell) _shell->setSleepOrientation(p->sleep_rotation);   // live
   }
   uint8_t wakeHomeIndex() const override {
     return (uint8_t)mishmesh::wakeHomeStoredToIndex(_node_prefs ? _node_prefs->wake_home : 0);
@@ -451,7 +419,7 @@ public:
     if (!p) return;
     p->wake_home = mishmesh::wakeHomeIndexToStored(idx);
     the_mesh.savePrefs();
-    if (_host) _host->setWakeHomeMillis(mishmesh::wakeHomeMillis(idx));   // live
+    if (_shell) _shell->setWakeHomeMillis(mishmesh::wakeHomeMillis(idx));   // live
   }
   bool screenBrightnessSupported() const override { return _display && _display->supportsBrightness(); }
   uint8_t screenBrightnessIndex() const override {

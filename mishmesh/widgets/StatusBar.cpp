@@ -8,13 +8,6 @@ namespace mishmesh {
 
 static const int BAR_H = 12;
 
-int batteryPercent(uint16_t millivolts) {
-  const int empty = 3300, full = 4200;
-  if (millivolts <= empty) return 0;
-  if (millivolts >= full) return 100;
-  return (millivolts - empty) * 100 / (full - empty);
-}
-
 void StatusBar::measure(int& w, int& h) const {
   w = 0;        // stretches to its box
   h = BAR_H;

@@ -2,14 +2,16 @@
 #include "target.h"   // rtc_clock
 #include <helpers/sensors/LocationProvider.h>
 #include <mishmesh/Version.h>
-#include <mishmesh/applets/NotificationApplet.h>
+#ifndef MISHMESH_TOUCH_UI
+  #include <mishmesh/applets/OnboardingApplet.h>   // shouldShowOnboarding
+#endif
 #include <mishmesh/applets/onboarding_logo.h>   // MeshCore + mishmesh wordmarks
-#include <mishmesh/applets/ClockAlertApplet.h>
 #include <mishmesh/core/ClockService.h>
 #include <mishmesh/core/QuickReplyStore.h>
 #include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/core/TelemetryDecode.h>
 #include <mishmesh/core/Mention.h>
+#include <mishmesh/core/MsgNotify.h>
 #include <helpers/AdvertDataHelpers.h>   // ADV_TYPE_CHAT
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   #include <malloc.h>
@@ -52,12 +54,6 @@ static uint32_t sharedFileSize(DataStore* ds, const char* path) {
   return n;
 }
 
-#ifdef MISHMESH_HAS_TOUCH
-// The panel's driver reports logical (UI_ZOOM-scaled) coordinates.
-static bool readTouchPanel(void*, int& x, int& y) { return display.readTouch(x, y); }
-static uint32_t uiMillis() { return millis(); }
-static bool panelOn(void* host) { return ((mishmesh::AppletHost*)host)->isDisplayOn(); }
-#endif
 
 #ifdef MISHMESH_WAKE_BTN
 // The Wake button sits on an I2C expander, so it is sampled here at a gentle
@@ -69,20 +65,14 @@ void UITask::pollWakeButton() {
   _wakePolledAt = now;
   bool down = board.readWakeButton();
   if (down && !_wakeWasDown) {
-    if (_host->isDisplayOn()) _host->requestSleep();
-    else _host->userWake(now);
+    if (_shell->isDisplayOn()) _shell->requestSleep();
+    else _shell->userWake(now);
   }
   _wakeWasDown = down;
 }
 #endif
 
 static void contactsSaveHook(void* ctx) { ((UITask*)ctx)->makeRoomForContacts(); }
-
-// onboarding finished: hand off to the home screen.
-static void onboardingDone(void* ctx) {
-  UITask* self = (UITask*)ctx;
-  self->finishOnboardingToHome();
-}
 
 // Free and total heap in bytes, best-effort per platform; 0 where unavailable.
 static void platformHeap(uint32_t& freeBytes, uint32_t& totalBytes) {
@@ -213,14 +203,6 @@ uint16_t UITask::batteryMillivolts() const {
   return _batt_mv;
 }
 
-// Hand off from the onboarding wizard to the home screen.
-void UITask::finishOnboardingToHome() {
-  // replace(), not setRoot(): setRoot no-ops while the wizard is the foreground root
-  // (_depth != 0). replace() swaps the root in place and re-renders. The wizard leaks
-  // intentionally (setup-only, one instance).
-  if (_host && _home) _host->replace(_home);
-}
-
 void UITask::busyTick(void* self) {
   ((UITask*)self)->_sound.tick(millis());
 }
@@ -337,82 +319,30 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
     _display->setDisplayRotation(mishmesh::uiPrefs().rotation());
   mishmesh::clockService().begin(&_theStorage);   // alarm / world cities / timer duration
   ctx.sound = &_sound;
-  _host = new mishmesh::AppletHost(_display, ctx);
-  // A panel flush blocks this loop for hundreds of ms, and the sequencer only
-  // ends a note when it is ticked - so without this a note that falls due mid
-  // flush plays until the flush finishes, and the one after it starts late.
-  _host->setBusyHook(&UITask::busyTick, this);
-  _host->setInputMountRotation(MISHMESH_INPUT_MOUNT_ROTATION);
-  _host->setInputRotation(mishmesh::uiPrefs().effectiveInputRotation());
-  _host->setAutoOffMillis(mishmesh::screenSleepMillis(screenSleepIndex()));   // honor saved sleep pref
-  _host->setSleepScreen(sleepScreenIndex());
-  _host->setSleepOrientation(sleepOrientation());
-  _host->setWakeHomeMillis(mishmesh::wakeHomeMillis(wakeHomeIndex()));
-  _host->setUiRotation(mishmesh::uiPrefs().rotation());
-
-  _menu = new mishmesh::AppMenuApplet();
-  _lock = new mishmesh::LockApplet();
-  _home = new mishmesh::HomeApplet();
-  _home->setMenu(_menu);
-  _home->setLock(_lock);
+#ifdef MISHMESH_TOUCH_UI
+  // No onboarding wizard on touch yet: a fresh node starts on home.
+  // Without a shell the radio keeps running; the panel just stays on the splash.
+  if (_touchShell.begin(::display.lgfxDevice(), _display, ctx,
+                        mishmesh::screenSleepMillis(screenSleepIndex()),
+                        mishmesh::wakeHomeMillis(wakeHomeIndex()), MISHMESH_BACK_BTN_PIN))
+    _shell = &_touchShell;
+  else
+    Serial.println("touch UI: out of memory for LVGL buffers");
+#else
   // first-boot onboarding gate
   uint8_t obState = _node_prefs ? _node_prefs->onboarding_state : 2;
-  if (mishmesh::shouldShowOnboarding(obState, the_mesh.identityFresh())) {
-    if (obState == 0 && _node_prefs) {          // first show: mark in-progress (resumable)
-      _node_prefs->onboarding_state = 1; the_mesh.savePrefs();
-    }
-    _onboard = new mishmesh::OnboardingApplet();
-    _onboard->configure(onboardingDone, this);
-    _host->setRoot(_onboard);
-  } else {
-    _host->setRoot(_home);
+  bool onboarding = mishmesh::shouldShowOnboarding(obState, the_mesh.identityFresh());
+  if (onboarding && obState == 0 && _node_prefs) {   // first show: mark in-progress (resumable)
+    _node_prefs->onboarding_state = 1; the_mesh.savePrefs();
   }
-
-#ifdef UI_HAS_JOYSTICK
-  // Wio Tracker L1 buttons are active-low (pull-up), hence reverse=true.
-  mishmesh::DirectionalMap dirMap;
-  _joystick = new mishmesh::DirectionalSource(
-      JOYSTICK_UP, JOYSTICK_DOWN, JOYSTICK_LEFT, JOYSTICK_RIGHT, JOYSTICK_PRESS, dirMap, 1000, /*reverse*/true);
-  _joystick->begin();
-  _host->addSource(_joystick);
-
-  mishmesh::GestureMap backMap;
-  backMap.click = mishmesh::InputEvent::Back;
-  backMap.longPress = mishmesh::InputEvent::BackLong;
-  _backBtn = new mishmesh::ButtonGestureSource(PIN_BACK_BTN, backMap, 1000, /*reverse*/true);
-  _backBtn->begin();
-  _host->addSource(_backBtn);
-#elif defined(MISHMESH_HAS_TOUCH)
-  mishmesh::TouchTransform tt;
-#ifdef MISHMESH_TOUCH_SWAP_XY
-  tt.swapXY = true;
-#endif
-#ifdef MISHMESH_TOUCH_MIRROR_X
-  tt.mirrorX = true;
-#endif
-#ifdef MISHMESH_TOUCH_MIRROR_Y
-  tt.mirrorY = true;
-#endif
-  // Only the Wake button and messages light the panel; touch and Back are dead
-  // while it is off.
-  _touch = new mishmesh::TouchGestureSource(readTouchPanel, nullptr, uiMillis, tt);
-  _touch->setGate(panelOn, _host);
-  _host->addSource(_touch);
-
-  mishmesh::GestureMap backMap;
-  backMap.click = mishmesh::InputEvent::Back;
-  backMap.longPress = mishmesh::InputEvent::BackLong;
-  _backBtn = new mishmesh::ButtonGestureSource(MISHMESH_BACK_BTN_PIN, backMap, 1000, /*reverse*/true);
-  _backBtn->begin();
-  _host->addSource(new mishmesh::GatedSource(_backBtn, panelOn, _host));
-#else
-  mishmesh::GestureMap userMap;
-  userMap.click = mishmesh::InputEvent::NavDown;
-  userMap.doubleClick = mishmesh::InputEvent::Select;
-  userMap.longPress = mishmesh::InputEvent::Back;
-  _userBtn = new mishmesh::ButtonGestureSource(PIN_USER_BTN, userMap, 1000, /*reverse*/true);
-  _userBtn->begin();
-  _host->addSource(_userBtn);
+  MonoShell::Settings ss;
+  ss.autoOffMs = mishmesh::screenSleepMillis(screenSleepIndex());   // honor saved sleep pref
+  ss.wakeHomeMs = mishmesh::wakeHomeMillis(wakeHomeIndex());
+  ss.sleepScreen = sleepScreenIndex();
+  ss.sleepOrientation = sleepOrientation();
+  ss.onboarding = onboarding;
+  _monoShell.begin(_display, ctx, ss, &UITask::busyTick, this);
+  _shell = &_monoShell;
 #endif
   _sound.play(mishmesh::sound::SoundId::BootJingle);
 }
@@ -447,7 +377,7 @@ void UITask::notify(UIEventType t) {
   using namespace mishmesh::sound;
   if (t == UIEventType::ack) {
     _sound.play(SoundId::MsgAck);
-    if (_host) _host->requestRender();
+    if (_shell) _shell->requestRender();
     return;
   }
   if (t == UIEventType::contactMessage || t == UIEventType::channelMessage) {
@@ -479,17 +409,17 @@ void UITask::dispatchNotification(UIEventType t) {
   mishmesh::ConvoKey c;
   if (!_msgStore.lastInbound(c)) {                 // shouldn't happen post-capture
     _sound.play(mishmesh::sound::notifyTypeDefault(isChannel));
-    if (_host) _host->requestRender();
+    if (_shell) _shell->requestRender();
     return;
   }
 
   mishmesh::ConvoKey active;
   bool inThisChat = _msgStore.activeConvo(active) && active.equals(c);
-  bool sleeping   = _host && !_host->isDisplayOn();
+  bool sleeping   = _shell && !_shell->isDisplayOn();
 
   // Reading this very chat (awake): the thread surfaces the arrival itself.
   if (inThisChat && !sleeping) {
-    if (_host) _host->requestRender();
+    if (_shell) _shell->requestRender();
     return;
   }
 
@@ -513,7 +443,7 @@ void UITask::dispatchNotification(UIEventType t) {
   if (!alerts) {
     // Mute, or a non-mention in a mentions-only chat: list badge already updated
     // at capture; stay silent and out of the global count.
-    if (_host) _host->requestRender();
+    if (_shell) _shell->requestRender();
     return;
   }
 
@@ -528,27 +458,15 @@ void UITask::dispatchNotification(UIEventType t) {
       _reminder.noteArrival(millis());   // inside the if: a Silent chat never repeats
     }
   }
-  if (!_host) return;
+  if (!_shell) return;
 
-  bool atHome = _host->foreground() == _home;
-  if (sleeping) {
-    if (wakeAllowedFor(c)) {
-      mishmesh::notificationApplet().raise(&_msgSvc, c);
-      _host->wakeDisplay();
-      if (_host->foreground() != &mishmesh::notificationApplet())
-        _host->push(&mishmesh::notificationApplet());
-    }
-    // else: stay dark. markNotifiable already updated the unread count, so the
-    // clock/home shows it on the next manual wake. Raising the notification applet
-    // under a dark screen would drop the user into an alert they never saw.
-  } else if (atHome) {
-    mishmesh::notificationApplet().raise(&_msgSvc, c);
-    if (_host->foreground() != &mishmesh::notificationApplet())
-      _host->push(&mishmesh::notificationApplet());
-  } else {
-    _host->postBubble(_msgSvc.totalNotifyUnread());
-  }
-  _host->requestRender();
+  // A blocked chat leaves the panel dark: markNotifiable already updated the
+  // unread count, so home shows it on the next manual wake. Raising the banner
+  // under a dark screen would drop the user into an alert they never saw.
+  mishmesh::MsgAlert how =
+      mishmesh::msgAlertFor(!sleeping, sleeping && wakeAllowedFor(c), _shell->atHome());
+  if (how != mishmesh::MsgAlert::None) _shell->showMessageAlert(c, how);
+  _shell->requestRender();
 }
 
 void UITask::tickUnreadReminder() {
@@ -556,14 +474,14 @@ void UITask::tickUnreadReminder() {
   // with the screen off too - that is the point: the node lives in a pocket or a
   // backpack and has to draw attention to itself. Any key press since the arrival
   // counts as "seen" and stops it (see UnreadReminder).
-  if (!_host || millis() < _reminderCheckAt) return;
+  if (!_shell || millis() < _reminderCheckAt) return;
   _reminderCheckAt = millis() + 250;
 
   if (_sound.isPlaying()) return;
 
   mishmesh::MessagesConfig cfg = _msgSvc.getMessagesConfig();
   _reminder.configure((uint16_t)cfg.repeatMins * 60, (uint16_t)cfg.repeatStopMins * 60);
-  if (!_reminder.tick(millis(), _msgSvc.totalNotifyUnread(), _host->lastInputMs())) return;
+  if (!_reminder.tick(millis(), _msgSvc.totalNotifyUnread(), _shell->lastInputMs())) return;
 
   bool isChannel = _reminderKey.type == 1;
   uint8_t typeByte = isChannel ? _node_prefs->notify_tone_ch : _node_prefs->notify_tone_dm;
@@ -624,17 +542,13 @@ void UITask::loop() {
       _retry.endScan(now, _retryGlue);
     }
   }
-  if (_host != nullptr) {
+  if (_shell != nullptr) {
     // Clock engine: the stopwatch/timer/alarm keep counting while their UI is
     // closed; a fired timer/alarm raises the alert screen from any state.
     mishmesh::ClockEvent cev =
         mishmesh::clockService().tick(millis(), epochSeconds(), tzOffsetMinutes());
     if (cev != mishmesh::ClockEvent::None) {
-      mishmesh::clockAlertApplet().raise(cev);
-      if (!_host->isDisplayOn()) _host->wakeDisplay();
-      if (_host->foreground() != &mishmesh::clockAlertApplet())
-        _host->push(&mishmesh::clockAlertApplet());
-      _host->requestRender();
+      _shell->showClockAlert(cev);
     }
     // one-shot "contacts full" banner. getNumContacts() is an O(1)
     // counter read, so polling every loop is cheap. Fires on the not-full -> full
@@ -645,11 +559,7 @@ void UITask::loop() {
       uint16_t used = (uint16_t)the_mesh.getNumContacts();
       if (_contactsFullLatch.update(used, (uint16_t)MAX_CONTACTS,
                                     aac.notifyWhenFull, aac.overwriteOldest)) {
-        mishmesh::contactsFullApplet().raise(used, (uint16_t)MAX_CONTACTS);
-        if (!_host->isDisplayOn()) _host->wakeDisplay();
-        if (_host->foreground() != &mishmesh::contactsFullApplet())
-          _host->push(&mishmesh::contactsFullApplet());
-        _host->requestRender();
+        _shell->showContactsFull(used, (uint16_t)MAX_CONTACTS);
       }
     }
     _sound.tick(millis());
@@ -661,7 +571,7 @@ void UITask::loop() {
 #ifdef MISHMESH_WAKE_BTN
     pollWakeButton();
 #endif
-    _host->loop(millis());
+    _shell->loop(millis());
   }
 }
 
