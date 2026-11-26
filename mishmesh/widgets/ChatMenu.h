@@ -1,5 +1,6 @@
 // mishmesh/widgets/ChatMenu.h
 #pragma once
+#include <mishmesh/core/ChatSettings.h>
 #include <mishmesh/widgets/ListMenu.h>
 #include <mishmesh/core/StrUtil.h>
 #include <mishmesh/core/Metrics.h>
@@ -88,25 +89,10 @@ private:
     const char* notify = "All";      // points at the owner's _notify buffer
     bool isChannel = false;          // channels expose the extra "Share" row
     enum Action : uint8_t { ARegion, ANotify, AShare, AClear, AMarkUnread, ADelete };
-    // Visible order: Region, Notifications, [Share], Clear, Mark unread, Delete.
-    Action actionAt(int i) const {
-      Action seq[6]; int n = 0;
-      seq[n++] = ARegion; seq[n++] = ANotify;
-      if (isChannel) seq[n++] = AShare;
-      seq[n++] = AClear; seq[n++] = AMarkUnread; seq[n++] = ADelete;
-      return (i >= 0 && i < n) ? seq[i] : ADelete;
-    }
-    int count() const override { return isChannel ? 6 : 5; }
-    const char* label(int i) const override {
-      switch (actionAt(i)) {
-        case ARegion:     return "Region";
-        case ANotify:     return "Notifications";
-        case AShare:      return "Share";
-        case AClear:      return "Clear chat";
-        case AMarkUnread: return "Mark unread";
-        default:          return "Delete chat";
-      }
-    }
+    // Same order as ChatActions, which both UIs share.
+    Action actionAt(int i) const { return (Action)ChatActions{isChannel}.at(i); }
+    int count() const override { return ChatActions{isChannel}.count(); }
+    const char* label(int i) const override { return ChatActions{isChannel}.label(i); }
     const char* value(int i) const override {
       switch (actionAt(i)) {
         case ARegion: return region;

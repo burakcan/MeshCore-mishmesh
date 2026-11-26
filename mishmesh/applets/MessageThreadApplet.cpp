@@ -9,7 +9,6 @@
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/Anim.h>
-#include <mishmesh/core/RetryEngine.h>   // RetryEngine::MAX_RETRIES (retry label)
 #include <mishmesh/text/Fonts.h>
 #include <mishmesh/core/TimeFormat.h>
 #include <mishmesh/widgets/Modal.h>
@@ -74,22 +73,6 @@ static int wrapText(Canvas& c, int x, int y, int maxW, const char* text,
   return lines * adv;
 }
 
-// Builds the metadata string shown below an outbound bubble.
-void MessageThreadApplet::statusLabel(const MessageView& m, char* buf, int cap) {
-  if (m.isChannel) {
-    if (m.heardCount) snprintf(buf, cap, "Heard %u", (unsigned)m.heardCount);
-    else              snprintf(buf, cap, "Sent");
-  } else if (m.status == ST_DELIVERED) {
-    snprintf(buf, cap, "Delivered %.1fs", m.tripTimeMs / 1000.0);
-  } else if (m.status == ST_FAILED) {
-    snprintf(buf, cap, "Failed");
-  } else if (m.retryAttempt > 0) {
-    snprintf(buf, cap, "Retrying %u/%u", (unsigned)m.retryAttempt, (unsigned)RetryEngine::MAX_RETRIES);
-  } else {
-    snprintf(buf, cap, "Sent");
-  }
-}
-
 void MessageThreadApplet::setTarget(const ConvoKey& k, const char* fallbackName) {
   _key = k;
   if (fallbackName) { copyStr(_fallbackName, sizeof(_fallbackName), fallbackName); }
@@ -105,7 +88,7 @@ void MessageThreadApplet::onStart(AppletContext& ctx) {
   _pinBottom = true;    // first render scrolls to the newest message
   _pinFocusTop = false;
   if (_svc && n > 0 && _svc->getMessagesConfig().openAtUnread) {
-    int first = firstUnreadIndex(n);
+    int first = firstUnreadIndex(*_svc, _key, unreadCount(), n);
     if (first >= 0) { _focus = first; _pinBottom = false; _pinFocusTop = true; }
   }
   // Guess "has scrollbar" for the first layout. Any chat tall enough to be slow
@@ -166,21 +149,6 @@ const char* MessageThreadApplet::resolveTitle() const {
 int MessageThreadApplet::unreadCount() const {
   ChatRow row;
   return _svc && findChat(*_svc, _key, row) ? row.unread : 0;
-}
-
-// Only inbound messages raise the unread count, so the unread run is the last
-// `unread` INBOUND messages - counting back `unread` entries would land too late
-// on any chat with replies mixed in.
-int MessageThreadApplet::firstUnreadIndex(int n) const {
-  int remaining = unreadCount();
-  if (remaining <= 0 || !_svc) return -1;
-  int i = n - 1;
-  MessageView mv;
-  for (; i >= 0; i--) {
-    if (!_svc->getMessage(_key, i, mv) || mv.outbound) continue;
-    if (--remaining == 0) break;
-  }
-  return i < 0 ? 0 : i;   // more unread claimed than inbound present -> oldest
 }
 
 int MessageThreadApplet::blockHeight(Canvas& body, const MessageView& m) const {
@@ -282,7 +250,7 @@ void MessageThreadApplet::drawMessage(Canvas& body, const MessageView& m, int to
     if (bubbleH < adv + 2 * PAD) bubbleH = adv + 2 * PAD;
     blk.fillRect(bx, 0, bubbleW, bubbleH, DisplayDriver::LIGHT);
     wrapText(blk, bx + PAD, PAD, bubbleW - 2 * PAD, m.text, DisplayDriver::DARK, true);
-    char st[28]; statusLabel(m, st, sizeof(st));
+    char st[28]; messageStatusText(m, st, sizeof(st));
     char ts[20]; msgStamp(m, ts, sizeof(ts));
     if (ts[0]) blk.drawText(fontCaption(), bx, bubbleH, ts, DisplayDriver::LIGHT, TextAlign::Left);
     blk.drawText(fontCaption(), cw, bubbleH, st, DisplayDriver::LIGHT, TextAlign::Right);
@@ -499,27 +467,25 @@ bool MessageThreadApplet::onInput(InputEvent ev) {
   if (_menuOpen) {
     if (_menu.onInput(ev)) return true;
     if (ev == InputEvent::Select) {
-      switch (_msgMenu.actionAt(_menu.selected())) {
-        case MsgMenuModel::Delete:
+      switch (_msgMenu.actions.at(_menu.selected())) {
+        case MsgActions::Delete:
           if (_svc) _svc->deleteMessage(_key, _focus);
           _menuOpen = false;
           break;
-        case MsgMenuModel::Path:
+        case MsgActions::Path:
           _menuOpen = false;
           messagePathApplet().setTarget(_key, _focus);
           if (_host) _host->push(&messagePathApplet());
           break;
-        case MsgMenuModel::Reply: {            // compose, seeding @[sender] for channels
+        case MsgActions::Reply: {            // compose, seeding @[sender] for channels
           _menuOpen = false;
           char seed[48] = {0};
           MessageView m;
-          if (_key.type == 1 && _svc && _svc->getMessage(_key, _focus, m) &&
-              m.senderName && m.senderName[0])
-            snprintf(seed, sizeof(seed), "@[%s] ", m.senderName);   // app's mention format
+          if (_svc && _svc->getMessage(_key, _focus, m)) replySeed(_key, m, seed, sizeof(seed));
           startCompose(seed);
           break;
         }
-        case MsgMenuModel::Resend: {           // re-send the body as a fresh outbound message
+        case MsgActions::Resend: {           // re-send the body as a fresh outbound message
           _menuOpen = false;
           char body[mishmesh::MAX_TEXT + 1] = {0};
           MessageView m;
@@ -647,18 +613,8 @@ bool MessageThreadApplet::onConversationInput(InputEvent ev) {
     return true;
   }
   if (ev == InputEvent::Select && n > 0) {
-    MessageView m; bool hasPath = false, repeats = false, canResend = false;
-    if (_svc && _svc->getMessage(_key, _focus, m)) {
-      hasPath = (m.kind == KIND_INBOUND) || (m.kind == KIND_OUT_CHAN);
-      repeats = (m.kind == KIND_OUT_CHAN);
-      // Offer a manual resend where auto-retry can't help: a DM that ran out of
-      // retries, or our own channel message nobody has echoed back yet.
-      canResend = (m.kind == KIND_OUT_DM   && m.status == ST_FAILED) ||
-                  (m.kind == KIND_OUT_CHAN && m.heardCount == 0);
-    }
-    _msgMenu.hasPath = hasPath;
-    _msgMenu.repeats = repeats;
-    _msgMenu.canResend = canResend;
+    MessageView m;
+    _msgMenu.actions = _svc && _svc->getMessage(_key, _focus, m) ? MsgActions::forMessage(m) : MsgActions();
     _menu.setModel(&_msgMenu); _menu.setRowHeight(14); _menu.resetSelection();
     _menuOpen = true;
     return true;
@@ -676,10 +632,12 @@ void MessageThreadApplet::openQuickReplies() {
 }
 
 void MessageThreadApplet::startCompose(const char* seed) {
-  if (seed && seed[0]) { strncpy(_composeBuf, seed, KeypadApplet::KP_MAX);
-                         _composeBuf[KeypadApplet::KP_MAX] = 0; }
-  else _composeBuf[0] = 0;
-  keypadApplet().configure(_composeBuf, KeypadApplet::KP_MAX, "Message",
+  // Channel posts lose room to the "<name>: " prefix MeshCore adds.
+  int cap = bodyLimit(_key, _app ? _app->nodeName() : nullptr);
+  int seedLen = seed ? utf8FitLen(seed, cap) : 0;
+  memcpy(_composeBuf, seed ? seed : "", seedLen);
+  _composeBuf[seedLen] = 0;
+  keypadApplet().configure(_composeBuf, (uint16_t)cap, "Message",
                            &MessageThreadApplet::onComposeDone, this);
   if (_host) _host->push(&keypadApplet());
 }

@@ -2,6 +2,7 @@
 
 #include <mishmesh/core/Applet.h>
 #include <mishmesh/core/MessagesService.h>
+#include <mishmesh/core/SoundChoices.h>
 #include <mishmesh/sound/Sounds.h>
 #include <mishmesh/widgets/ListMenu.h>
 #include <mishmesh/widgets/StatusBar.h>
@@ -36,6 +37,7 @@ public:
   bool radioOn(int i) const override;
 
 private:
+  SoundChoices choices() const;
   uint8_t encodedForRow(int row) const;   // row -> encoded byte
   int     rowForEncoded(uint8_t e) const;  // encoded byte -> row (for radio mark)
   uint8_t currentByte() const;             // stored selection for this target

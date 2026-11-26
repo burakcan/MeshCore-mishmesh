@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mishmesh/core/MessagesSettings.h>
 #include <mishmesh/core/SettingsPanel.h>
 #include <mishmesh/core/MessagesService.h>
 #include <mishmesh/widgets/ListMenu.h>
@@ -38,9 +39,5 @@ private:
 };
 
 RepeatAlertPanel& repeatAlertSettings();
-
-// Minutes -> row label, shared with the Messages panel's summary row.
-void repeatIntervalLabel(int mins, char* out, uint16_t cap);
-void repeatStopLabel(int mins, char* out, uint16_t cap);
 
 }  // namespace mishmesh

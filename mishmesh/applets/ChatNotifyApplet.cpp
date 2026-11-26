@@ -1,5 +1,6 @@
 // mishmesh/applets/ChatNotifyApplet.cpp
 #include "ChatNotifyApplet.h"
+#include <mishmesh/core/ChatSettings.h>
 #include <mishmesh/applets/SoundPickerApplet.h>
 #include <mishmesh/applets/WakeOverrideApplet.h>
 #include <mishmesh/core/StrUtil.h>
@@ -59,20 +60,12 @@ bool ChatNotifyApplet::onInput(InputEvent ev) {
 const char* ChatNotifyApplet::label(int i) const {
   if (soundRow(i)) return "Sound";
   if (wakeRow(i))  return "Screen wake";
-  if (_isChannel) {
-    if (i == 0) return "All";
-    if (i == 1) return "Mentions only";
-    return "Mute";
-  } else {
-    if (i == 0) return "All";
-    return "Mute";
-  }
+  return notifyLevelLabel(notifyLevelAt(_isChannel, i));
 }
 
 const char* ChatNotifyApplet::value(int i) const {
   if (wakeRow(i)) {
-    mishmesh::WakeOverride w = _svc ? _svc->chatWake(_key) : mishmesh::WakeOverride::Default;
-    return w == mishmesh::WakeOverride::On ? "On" : w == mishmesh::WakeOverride::Off ? "Off" : "Default";
+    return wakeOverrideLabel(_svc ? _svc->chatWake(_key) : WakeOverride::Default);
   }
   if (!soundRow(i)) return nullptr;
   uint8_t e = _svc ? _svc->chatSound(_key) : 0;
@@ -89,14 +82,7 @@ bool ChatNotifyApplet::radioOn(int i) const {
 }
 
 NotifyLevel ChatNotifyApplet::levelForRow(int row) const {
-  if (_isChannel) {
-    if (row == 0) return NotifyLevel::All;
-    if (row == 1) return NotifyLevel::MentionsOnly;
-    return NotifyLevel::Mute;
-  } else {
-    if (row == 0) return NotifyLevel::All;
-    return NotifyLevel::Mute;
-  }
+  return notifyLevelAt(_isChannel, row);
 }
 
 ChatNotifyApplet& chatNotifyApplet() {

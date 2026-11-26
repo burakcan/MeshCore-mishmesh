@@ -9,8 +9,6 @@
 
 namespace mishmesh {
 
-using sound::notifyToneCount;
-using sound::notifyToneName;
 using sound::notifyTypeDefault;
 using sound::SoundId;
 
@@ -40,45 +38,14 @@ uint8_t SoundPickerApplet::currentByte() const {
 // Row layout. Clock: 0..N-1=tunes (stored byte IS the row).
 // Per-chat: 0=Default, 1..N=tones, N+1=Silent.
 // Global:           0..N-1=tones, N=Silent.
-int SoundPickerApplet::count() const {
-  if (_clock) return sound::clockToneCount();
-  return notifyToneCount() + (_perChat ? 2 : 1);
+SoundChoices SoundPickerApplet::choices() const {
+  return SoundChoices(_clock ? SoundChoices::Clock : _perChat ? SoundChoices::Chat : SoundChoices::Global, _channel);
 }
 
-uint8_t SoundPickerApplet::encodedForRow(int row) const {
-  if (_clock) return (uint8_t)row;
-  int n = notifyToneCount();
-  if (_perChat) {
-    if (row == 0) return sound::NOTIFY_TONE_DEFAULT;
-    if (row >= 1 && row <= n) return (uint8_t)(sound::NOTIFY_TONE_BASE + (row - 1));
-    return sound::NOTIFY_TONE_SILENT;
-  }
-  if (row >= 0 && row < n) return (uint8_t)(sound::NOTIFY_TONE_BASE + row);
-  return sound::NOTIFY_TONE_SILENT;
-}
-
-int SoundPickerApplet::rowForEncoded(uint8_t e) const {
-  if (_clock) return e < sound::clockToneCount() ? e : 0;
-  int n = notifyToneCount();
-  if (e == sound::NOTIFY_TONE_SILENT) return count() - 1;
-  if (e == sound::NOTIFY_TONE_DEFAULT) {
-    if (_perChat) return 0;                              // per-chat: the "Default" row
-    sound::SoundId def = sound::notifyTypeDefault(_channel);  // global: highlight the firmware default tone
-    for (int i = 0; i < n; i++) if (sound::notifyToneId(i) == def) return i;
-    return 0;
-  }
-  int i = (int)e - sound::NOTIFY_TONE_BASE;
-  if (i < 0 || i >= n) return 0;
-  return _perChat ? i + 1 : i;
-}
-
-const char* SoundPickerApplet::label(int i) const {
-  if (_clock) return sound::clockToneName(i);
-  uint8_t e = encodedForRow(i);
-  if (e == sound::NOTIFY_TONE_DEFAULT && _perChat) return "Default";
-  if (e == sound::NOTIFY_TONE_SILENT) return "Silent";
-  return notifyToneName((int)e - sound::NOTIFY_TONE_BASE);
-}
+int SoundPickerApplet::count() const { return choices().count(); }
+uint8_t SoundPickerApplet::encodedForRow(int row) const { return choices().encodedAt(row); }
+int SoundPickerApplet::rowForEncoded(uint8_t e) const { return choices().rowOf(e); }
+const char* SoundPickerApplet::label(int i) const { return choices().label(i); }
 
 bool SoundPickerApplet::radioOn(int i) const {
   return rowForEncoded(currentByte()) == i;

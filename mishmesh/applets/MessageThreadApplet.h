@@ -8,6 +8,7 @@
 #include <mishmesh/applets/KeypadApplet.h>
 #include <mishmesh/widgets/Button.h>
 #include <mishmesh/core/QuickReplyStore.h>
+#include <mishmesh/core/ThreadLogic.h>
 
 namespace mishmesh {
 
@@ -30,14 +31,10 @@ public:
   const char* headerTitleForTest() const { return _titleBuf; }
   int  selectedTabForTest() const { return _tabs.selected(); }
   int  barRowForTest() const { return _barRow; }
-  // Metadata string shown beneath an outbound bubble (Sent / Retrying N/5 /
-  // Delivered / Failed / Heard). Exposed for host tests.
-  static void statusLabel(const MessageView& m, char* buf, int cap);
   const char* msgMenuLabelForTest(int i) const { return _msgMenu.label(i); }
 private:
   const char* resolveTitle() const;
   int  unreadCount() const;                 // this chat's badge count, 0 if none
-  int  firstUnreadIndex(int n) const;       // -1 when nothing is unread
   bool onConversationInput(InputEvent ev);   // tab 0: message nav / per-message menu
   int  blockHeight(Canvas& body, const MessageView& m) const;
   void layoutFocus(Canvas& body, int n);   // sets _focusTop/_focusBot/_contentH
@@ -100,28 +97,9 @@ private:
   ChatMenu  _chatMenu;   // shared chat-action menu, shown inline on the Settings tab
   ListMenu  _menu;       // per-message action overlay
   struct MsgMenuModel : ListModel {
-    bool hasPath = false;
-    bool repeats = false;     // outbound channel -> "Heard Repeats" instead of "View Path"
-    bool canResend = false;   // failed DM / 0-heard channel -> offer "Resend"
-    enum Action : uint8_t { Reply, Resend, Delete, Path };
-    // Visible order: Reply, [Resend], Delete, [Path].
-    Action actionAt(int i) const {
-      Action seq[4]; int n = 0;
-      seq[n++] = Reply;
-      if (canResend) seq[n++] = Resend;
-      seq[n++] = Delete;
-      if (hasPath) seq[n++] = Path;
-      return (i >= 0 && i < n) ? seq[i] : Delete;
-    }
-    int count() const override { return 1 + (canResend ? 1 : 0) + 1 + (hasPath ? 1 : 0); }
-    const char* label(int i) const override {
-      switch (actionAt(i)) {
-        case Reply:  return "Reply";
-        case Resend: return "Resend";
-        case Delete: return "Delete";
-        default:     return repeats ? "Heard Repeats" : "View Path";
-      }
-    }
+    MsgActions actions;
+    int count() const override { return actions.count(); }
+    const char* label(int i) const override { return actions.label(i); }
   } _msgMenu;
   struct QuickReplyModel : ListModel {
     int count() const override { return quickReplyStore().count(); }

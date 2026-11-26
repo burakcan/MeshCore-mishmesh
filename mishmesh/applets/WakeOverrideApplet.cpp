@@ -1,4 +1,5 @@
 #include <mishmesh/applets/WakeOverrideApplet.h>
+#include <mishmesh/core/ChatSettings.h>
 #include <mishmesh/core/StrUtil.h>
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/text/Fonts.h>
@@ -13,12 +14,7 @@ void WakeOverrideApplet::setTarget(const ConvoKey& key, const char* name) {
 }
 
 const char* WakeOverrideApplet::label(int i) const {
-  switch (i) {
-    case 0:  return "Default";
-    case 1:  return "On";
-    case 2:  return "Off";
-    default: return "";
-  }
+  return i >= 0 && i < WAKE_OVERRIDE_COUNT ? wakeOverrideLabel(wakeOverrideAt(i)) : "";
 }
 
 bool WakeOverrideApplet::radioOn(int i) const {

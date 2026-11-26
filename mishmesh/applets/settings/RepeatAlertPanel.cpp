@@ -4,30 +4,11 @@
 
 namespace mishmesh {
 
-static const uint8_t INTERVAL_OPTS[] = { 0, 1, 2, 5, 10, 15, 30 };
-static const uint8_t STOP_OPTS[]     = { 5, 15, 30, 60, 0 };   // 0 = never ring out
-
-static int optIndex(const uint8_t* opts, int n, int mins) {
-  for (int i = 0; i < n; i++) if (opts[i] == mins) return i;
-  return 0;
-}
-
-void repeatIntervalLabel(int mins, char* out, uint16_t cap) {
-  if (mins <= 0) snprintf(out, cap, "Off");
-  else           snprintf(out, cap, "%d min", mins);
-}
-
-void repeatStopLabel(int mins, char* out, uint16_t cap) {
-  if (mins <= 0)      snprintf(out, cap, "Never");
-  else if (mins == 60) snprintf(out, cap, "1 hour");
-  else                 snprintf(out, cap, "%d min", mins);
-}
-
 static void intervalStepLabel(int idx, char* out, uint16_t cap) {
-  repeatIntervalLabel(INTERVAL_OPTS[idx], out, cap);
+  repeatIntervalLabel(REPEAT_EVERY[idx], out, cap);
 }
 static void stopStepLabel(int idx, char* out, uint16_t cap) {
-  repeatStopLabel(STOP_OPTS[idx], out, cap);
+  repeatStopLabel(REPEAT_STOP[idx], out, cap);
 }
 
 const char* RepeatAlertPanel::Model::label(int i) const {
@@ -64,8 +45,8 @@ bool RepeatAlertPanel::onInput(InputEvent ev) {
       if (r != StepperResult::None) {
         if (r == StepperResult::Confirmed && _svc) {
           MessagesConfig cfg = _svc->getMessagesConfig();
-          if (_editing == Row::Every) cfg.repeatMins = INTERVAL_OPTS[_stepper.value()];
-          else                        cfg.repeatStopMins = STOP_OPTS[_stepper.value()];
+          if (_editing == Row::Every) cfg.repeatMins = REPEAT_EVERY[_stepper.value()];
+          else                        cfg.repeatStopMins = REPEAT_STOP[_stepper.value()];
           _svc->setMessagesConfig(cfg);
         }
         _editing = Row::None;
@@ -79,11 +60,11 @@ bool RepeatAlertPanel::onInput(InputEvent ev) {
   if (ev == InputEvent::Select) {
     MessagesConfig cfg = _svc ? _svc->getMessagesConfig() : MessagesConfig();
     if (_list.selected() == (int)Row::Every) {
-      _stepper.configure("Every", optIndex(INTERVAL_OPTS, 7, cfg.repeatMins),
+      _stepper.configure("Every", repeatOptionIndex(REPEAT_EVERY, 7, cfg.repeatMins),
                          0, 6, intervalStepLabel);
       _editing = Row::Every;
     } else {
-      _stepper.configure("Stop after", optIndex(STOP_OPTS, 5, cfg.repeatStopMins),
+      _stepper.configure("Stop after", repeatOptionIndex(REPEAT_STOP, 5, cfg.repeatStopMins),
                          0, 4, stopStepLabel);
       _editing = Row::StopAfter;
     }

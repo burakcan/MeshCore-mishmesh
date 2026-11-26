@@ -1,5 +1,6 @@
 // test/test_mishmesh_messages/test_messages.cpp
 #include <gtest/gtest.h>
+#include <mishmesh/core/ThreadLogic.h>
 #include "FakeMessagesService.h"
 #include "FakeContactsService.h"
 #include <mishmesh/applets/MessagesApplet.h>
@@ -974,19 +975,19 @@ TEST(MessageThread, StatusLabelShowsRetryCount) {
   char buf[28];
 
   m.status = ST_PENDING; m.retryAttempt = 0;          // just sent, no retry yet
-  MessageThreadApplet::statusLabel(m, buf, sizeof(buf));
+  messageStatusText(m, buf, sizeof(buf));
   EXPECT_STREQ("Sent", buf);
 
   m.retryAttempt = 2;                                  // mid-retry
-  MessageThreadApplet::statusLabel(m, buf, sizeof(buf));
+  messageStatusText(m, buf, sizeof(buf));
   EXPECT_STREQ("Retrying 2/5", buf);
 
   m.status = ST_DELIVERED; m.tripTimeMs = 1500; m.retryAttempt = 3;  // delivery wins
-  MessageThreadApplet::statusLabel(m, buf, sizeof(buf));
+  messageStatusText(m, buf, sizeof(buf));
   EXPECT_STREQ("Delivered 1.5s", buf);
 
   m.status = ST_FAILED; m.retryAttempt = 0;
-  MessageThreadApplet::statusLabel(m, buf, sizeof(buf));
+  messageStatusText(m, buf, sizeof(buf));
   EXPECT_STREQ("Failed", buf);
 }
 

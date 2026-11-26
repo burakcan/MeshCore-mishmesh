@@ -1,5 +1,6 @@
 // mishmesh/applets/ChannelShareApplet.cpp
 #include "ChannelShareApplet.h"
+#include <mishmesh/core/ChatSettings.h>
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/StrUtil.h>
 #include <mishmesh/core/Canvas.h>
@@ -22,34 +23,7 @@ void ChannelShareApplet::onStart(AppletContext& ctx) {
   _qr.build(_uri);
 }
 
-// meshcore://channel/add?name=<url-encoded name>&secret=<hex>. The name is
-// percent-encoded (RFC 3986 unreserved set passes through) so spaces and the
-// '#' of hashtag channels survive a URI parse.
-void ChannelShareApplet::buildUri() {
-  static const char PREFIX[] = "meshcore://channel/add?name=";
-  static const char MID[]    = "&secret=";
-  static const char HEX[]    = "0123456789ABCDEF";
-  const int cap = (int)sizeof(_uri) - 1;
-  int p = 0;
-
-  for (const char* s = PREFIX; *s && p < cap; ++s) _uri[p++] = *s;
-  for (const char* s = _name; *s && p < cap - 3; ++s) {
-    unsigned char ch = (unsigned char)*s;
-    bool unreserved = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
-                      (ch >= '0' && ch <= '9') ||
-                      ch == '-' || ch == '_' || ch == '.' || ch == '~';
-    if (unreserved) {
-      _uri[p++] = (char)ch;
-    } else {
-      _uri[p++] = '%';
-      _uri[p++] = HEX[ch >> 4];
-      _uri[p++] = HEX[ch & 0x0F];
-    }
-  }
-  for (const char* s = MID; *s && p < cap; ++s) _uri[p++] = *s;
-  for (const char* s = _keyHex; *s && p < cap; ++s) _uri[p++] = *s;
-  _uri[p] = 0;
-}
+void ChannelShareApplet::buildUri() { channelShareUri(_name, _keyHex, _uri, sizeof(_uri)); }
 
 int ChannelShareApplet::onRender(Canvas& c) {
   const int w = c.width(), h = c.height();
