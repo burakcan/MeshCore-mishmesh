@@ -55,13 +55,13 @@ private:
   lv_obj_t* _ring = nullptr;
   lv_obj_t* _phase = nullptr;
   lv_obj_t* _laps = nullptr;
-  lv_obj_t* _dots = nullptr;
+  lv_obj_t* _panel = nullptr;
+  lv_obj_t* _timeline = nullptr;
   lv_obj_t* _switch = nullptr;
   lv_obj_t* _chips[6] = {};
   lv_obj_t* _cities[ClockService::MAX_CITIES] = {};
   int _lapsShown = -1;
   int _city = -1;     // the city a sheet was opened for
-  int _pmRow = -1;    // the Pomodoro setting a wheel was opened for
 
   uint32_t shape() const;
   void fill();
@@ -69,8 +69,7 @@ private:
   void buildStopwatch();
   void buildTimerIdle();
   void buildTimerRunning();
-  void buildPomodoroIdle();
-  void buildPomodoroRunning();
+  void buildPomodoro();
   void buildAlarm();
   void buildWorld();
   void updateStopwatch(uint32_t now);
@@ -101,10 +100,7 @@ private:
   static void tmPreset(lv_event_t* e);
   static void tmPicked(void* ctx, const int16_t* v);
   static void pmToggle(lv_event_t* e);
-  static void pmReset(lv_event_t* e);
-  static void pmTile(lv_event_t* e);
-  static void pmPicked(void* ctx, const int16_t* v);
-  static void pmAuto(lv_event_t* e);
+  static void pmSecondary(lv_event_t* e);
   static void alEdit(lv_event_t* e);
   static void alPicked(void* ctx, const int16_t* v);
   static void alSwitched(lv_event_t* e);
@@ -114,7 +110,6 @@ private:
   static void cityAdd(lv_event_t* e);
   static void cityClicked(lv_event_t* e);
   static void cityAction(void* ctx, int row);
-  static void pmAutoCard(lv_event_t* e);
   static bool cityAdded(void* ctx, int city);
   static void cityPicked(void* ctx, int city);
 };

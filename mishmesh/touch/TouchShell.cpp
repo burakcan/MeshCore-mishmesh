@@ -415,6 +415,7 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
     case ScreenId::SystemInfo: scr = _systemInfo.build(_app, this); break;
     case ScreenId::Clock: scr = _clock.build(_app, _sound, this); break;
     case ScreenId::ClockSettings: scr = _clockSettings.build(_app, _sound, this); break;
+    case ScreenId::PomodoroSetup: scr = _pomodoroSetup.build(this); break;
     case ScreenId::Wheel:
       scr = _wheel.build(this, _wheelSpec.title, _wheelSpec.cols, _wheelSpec.n, _wheelSpec.done, _wheelSpec.ctx);
       break;

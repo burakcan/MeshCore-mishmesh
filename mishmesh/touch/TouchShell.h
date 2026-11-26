@@ -24,6 +24,7 @@
 #include "MessagesSettingsScreen.h"
 #include "Nav.h"
 #include "PathScreen.h"
+#include "PomodoroSetupScreen.h"
 #include "QuickRepliesScreen.h"
 #include "RadioSettingsScreen.h"
 #include "SettingsScreen.h"
@@ -73,7 +74,7 @@ public:
 private:
   enum class ScreenId : uint8_t {
     Home, Apps, Messages, Thread, Compose, Path, ChatSettings, MessagesSettings, Share, QuickReplies, TextEntry,
-    Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, Wheel,
+    Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, PomodoroSetup, Wheel,
     CityPicker, Settings, DisplaySettings, HomeSettings, BatterySettings, AdvertSettings, Radio,
     Experimental, SystemInfo
   };
@@ -127,6 +128,7 @@ private:
   ContactsSettingsScreen _contactsSettings;
   ClockScreen _clock;
   ClockSettingsScreen _clockSettings;
+  PomodoroSetupScreen _pomodoroSetup;
   WheelScreen _wheel;
   CityPickerScreen _cityPicker;
   SettingsScreen _settings;
@@ -229,6 +231,7 @@ private:
   void openWheel(const char* title, const WheelColumn* cols, int n, WheelFn done, void* ctx) override;
   void openCityPicker(const char* title, CityMarkFn marked, CityFn pick, void* ctx) override;
   void openClockSettings() override { push(ScreenId::ClockSettings); }
+  void openPomodoroSetup() override { push(ScreenId::PomodoroSetup); }
   void openSettingsSection(SettingsSection s) override;
   void applyTheme() override { themeChanged(); }
   void confirm(const char* title, const char* body, const char* action, ConfirmFn fn,

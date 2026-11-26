@@ -26,7 +26,7 @@ enum class Icon : uint8_t {
   Alarm, Users, Repeater, Timer, Pomodoro, Stopwatch, VolumeOff, Radio, Clock, Activity,
   Gamepad, Settings, Info, ChevronDown, Zap, Send, Globe, Backspace, Shift, Check, Sun, Moon, Volume, Star, Search, Cpu, UserPlus, Radar, Enter,
   Wifi, WifiHigh, WifiLow, WifiZero, WifiOff, Lock, Refresh,
-  Play, Pause, Flag, Reset, Bell,
+  Play, Pause, Flag, Reset, Bell, Sliders,
 };
 
 // Surfaces. Pressed* are for LV_STATE_PRESSED: one for things on the screen
@@ -37,6 +37,8 @@ enum class Style : uint8_t {
   Plain, Screen, Card, Button, AccentButton, Pill, Avatar, ListRow, PressedOnBg, PressedOnSurface,
   Scrollbar, Scrim, BubbleIn, BubbleOut, Field, Keyboard, Key, KeyControl, Cursor, SwitchTrack, SwitchOn, SwitchKnob, Chip, ChipOn, BarTop, BarBottom, Inset, ScrollbarScrolled, DangerButton, SliderKnob,
   Ring, RingOn, RingCalm, Wheel, WheelSelected, CalmFill,
+  // A panel in the phase color, and ink (OnAccent) for what sits on it.
+  PanelFocus, PanelRest, PanelInk,
 };
 
 // Builds the shared styles and installs them as the display's LVGL theme;

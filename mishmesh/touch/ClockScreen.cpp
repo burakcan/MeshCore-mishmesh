@@ -145,7 +145,7 @@ void ClockScreen::screenTurned(lv_event_t* e) {
 
 void ClockScreen::fill() {
   lv_obj_clean(_body);
-  _big = _small = _caption = _primary = _secondary = _ring = _phase = _laps = _dots = _switch = nullptr;
+  _big = _small = _caption = _primary = _secondary = _ring = _phase = _laps = _panel = _timeline = _switch = nullptr;
   memset(_chips, 0, sizeof(_chips));
   memset(_cities, 0, sizeof(_cities));
   _lapsShown = -1;
@@ -156,10 +156,7 @@ void ClockScreen::fill() {
       if (s.tmRunning() || s.tmPaused()) buildTimerRunning();
       else buildTimerIdle();
       break;
-    case Pomodoro:
-      if (s.pmActive()) buildPomodoroRunning();
-      else buildPomodoroIdle();
-      break;
+    case Pomodoro: buildPomodoro(); break;
     case Alarm: buildAlarm(); break;
     case World: buildWorld(); break;
   }
@@ -440,129 +437,114 @@ void ClockScreen::updateTimer(uint32_t now) {
   else setAction(_primary, Icon::Play, "Resume");
 }
 
-void ClockScreen::buildPomodoroIdle() {
+// The whole tab is one panel in the phase's color: blue to focus, green to
+// rest. The timeline under the readout is the set itself, each block and
+// break as long as it lasts.
+void ClockScreen::buildPomodoro() {
   ClockService& s = clockService();
-  static const int32_t COLS[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-  static const int32_t ROWS[] = {LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-  static const int32_t TALL[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
-  // 2x2 in portrait: a quarter of 240 is too narrow for the tiles.
-  bool tall = portrait();
-  int cols = tall ? 2 : 4;
-  lv_obj_t* grid = box(_body);
-  lv_obj_set_width(grid, LV_PCT(100));
-  lv_obj_set_flex_grow(grid, 1);
-  lv_obj_set_style_pad_column(grid, theme::space(2), 0);
-  lv_obj_set_style_pad_row(grid, theme::space(2), 0);
-  lv_obj_set_grid_dsc_array(grid, tall ? TALL : COLS, tall ? TALL : ROWS);
-  for (int i = 0; i < POMO_FIELD_COUNT; i++) {
-    lv_obj_t* t = tappableCard(grid, pmTile, this);
-    lv_obj_set_user_data(t, (void*)(intptr_t)i);
-    lv_obj_set_grid_cell(t, LV_GRID_ALIGN_STRETCH, i % cols, 1, LV_GRID_ALIGN_STRETCH, i / cols, 1);
-    lv_obj_set_flex_flow(t, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(t, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_hor(t, theme::space(3), 0);
-    lv_obj_set_style_pad_row(t, theme::space(1), 0);
-    oneLine(label(t, Type::Caption, Token::TextDim, pomoField(i).label));
-    char v[8];
-    formatPomoField(v, sizeof(v), i);
-    label(t, Type::Title, Token::Text, v);
-  }
+  _panel = box(_body);
+  lv_obj_add_style(_panel, theme::style(theme::Style::PanelFocus), 0);
+  lv_obj_add_style(_panel, theme::style(theme::Style::PanelRest), LV_STATE_USER_1);
+  lv_obj_set_width(_panel, LV_PCT(100));
+  lv_obj_set_flex_grow(_panel, 1);
+  lv_obj_set_style_pad_hor(_panel, theme::space(5), 0);
+  lv_obj_set_style_pad_ver(_panel, theme::space(4), 0);
+  lv_obj_set_flex_flow(_panel, LV_FLEX_FLOW_COLUMN);
 
-  // The whole set at a glance: N focus blocks, short breaks between, then the
-  // long break, each as long as it lasts.
-  lv_obj_t* strip = box(_body);
-  lv_obj_set_size(strip, LV_PCT(100), 14);
-  lv_obj_set_flex_flow(strip, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(strip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(strip, 3, 0);
+  lv_obj_t* top = box(_panel);
+  lv_obj_set_size(top, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  _phase = label(top, Type::Caption, Token::OnAccent, "");
+  lv_obj_set_style_text_letter_space(_phase, 1, 0);
+  _small = label(top, Type::Small, Token::OnAccent, "");
+  lv_obj_set_style_text_opa(_small, LV_OPA_80, 0);
+
+  lv_obj_t* mid = box(_panel);
+  lv_obj_set_width(mid, LV_PCT(100));
+  lv_obj_set_flex_grow(mid, 1);
+  lv_obj_set_flex_flow(mid, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  _big = label(mid, Type::Display, Token::OnAccent, "");
+  _caption = label(mid, Type::Small, Token::OnAccent, "");
+  lv_obj_set_style_text_opa(_caption, LV_OPA_80, 0);
+
+  _timeline = box(_panel);
+  lv_obj_set_size(_timeline, LV_PCT(100), 8);
+  lv_obj_set_flex_flow(_timeline, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(_timeline, 3, 0);
+  lv_obj_set_style_margin_bottom(_timeline, theme::space(4), 0);
   int n = s.pmSetCount();
   for (int b = 0; b < n; b++) {
-    lv_obj_t* f = fillPill(strip, false);
-    lv_obj_set_height(f, 6);
-    lv_obj_set_flex_grow(f, s.pmFocusMin());
-    lv_obj_t* r = fillPill(strip, true);
-    lv_obj_set_height(r, 6);
-    lv_obj_set_flex_grow(r, b + 1 < n ? s.pmShortMin() : s.pmLongMin());
+    for (int k = 0; k < 2; k++) {
+      int mins = k == 0 ? s.pmFocusMin() : b + 1 < n ? s.pmShortMin() : s.pmLongMin();
+      lv_obj_t* seg = box(_timeline);
+      lv_obj_add_style(seg, theme::style(theme::Style::PanelInk), 0);
+      lv_obj_set_style_radius(seg, 4, 0);
+      lv_obj_set_style_bg_opa(seg, LV_OPA_20, 0);
+      lv_obj_set_height(seg, LV_PCT(100));
+      lv_obj_set_flex_grow(seg, mins);
+      lv_obj_t* fill = box(seg);
+      lv_obj_add_style(fill, theme::style(theme::Style::PanelInk), 0);
+      lv_obj_set_style_radius(fill, 4, 0);
+      lv_obj_set_style_bg_opa(fill, LV_OPA_70, 0);
+      lv_obj_set_size(fill, 0, LV_PCT(100));
+    }
   }
-  char total[16];
-  fmtMinutes(total, sizeof(total), (uint32_t)n * s.pmFocusMin() + (uint32_t)(n - 1) * s.pmShortMin() + s.pmLongMin());
-  lv_obj_set_style_margin_left(label(strip, Type::Caption, Token::TextDim, total), theme::space(2), 0);
 
-  // Portrait has no room for the switch card beside Start: one above the other.
-  lv_obj_t* bottom = box(_body);
-  lv_obj_set_size(bottom, LV_PCT(100), tall ? LV_SIZE_CONTENT : theme::ROW_H);
-  lv_obj_set_flex_flow(bottom, tall ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
+  lv_obj_t* bottom = box(_panel);
+  lv_obj_set_size(bottom, LV_PCT(100), theme::ROW_H);
+  lv_obj_set_flex_flow(bottom, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(bottom, theme::space(3), 0);
-  lv_obj_set_style_pad_row(bottom, theme::space(3), 0);
-  lv_obj_t* autoCard = tappableCard(bottom, pmAutoCard, this);
-  if (tall) {
-    lv_obj_set_size(autoCard, LV_PCT(100), theme::ROW_H);
-  } else {
-    lv_obj_set_height(autoCard, LV_PCT(100));
-    lv_obj_set_flex_grow(autoCard, 1);
-  }
-  lv_obj_set_style_pad_hor(autoCard, theme::space(4), 0);
-  lv_obj_set_flex_flow(autoCard, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(autoCard, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  label(autoCard, Type::Body, Token::Text, "Auto-advance");
-  _switch = lv_switch_create(autoCard);
-  lv_obj_set_size(_switch, 40, 22);
-  if (s.pmAutoAdvance()) lv_obj_add_state(_switch, LV_STATE_CHECKED);
-  lv_obj_add_event_cb(_switch, pmAuto, LV_EVENT_VALUE_CHANGED, this);
-  _primary = actionButton(bottom, Icon::Play, "Start", true, pmToggle, this);
-  lv_obj_set_width(_primary, tall ? LV_PCT(100) : 112);
+  _secondary = button(bottom, pmSecondary, this);
+  lv_obj_add_style(_secondary, theme::style(theme::Style::PanelInk), 0);
+  lv_obj_set_style_bg_opa(_secondary, LV_OPA_20, 0);
+  lv_obj_set_size(_secondary, theme::ROW_H, LV_PCT(100));
+  lv_obj_center(iconLabel(_secondary, Icon::Sliders, 18, Token::OnAccent));
+  _primary = button(bottom, pmToggle, this);
+  lv_obj_add_style(_primary, theme::style(theme::Style::PanelInk), 0);
+  lv_obj_set_height(_primary, LV_PCT(100));
+  lv_obj_set_flex_grow(_primary, 1);
+  lv_obj_set_flex_flow(_primary, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(_primary, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(_primary, theme::space(2), 0);
+  iconLabel(_primary, Icon::Play, 18, Token::Text);
+  label(_primary, Type::BodyStrong, Token::Text, "Start");
 }
 
-void ClockScreen::buildPomodoroRunning() {
-  ClockService& s = clockService();
-  lv_obj_t* row = ringRow();
-  lv_obj_t* in = buildRing(row);
-  _phase = label(in, Type::Caption, Token::Accent, "");
-  _big = label(in, Type::Numeral, Token::Text, "");
-  _dots = box(in);
-  lv_obj_set_size(_dots, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(_dots, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(_dots, theme::space(1), 0);
-  for (int i = 0; i < s.pmSetCount(); i++) lv_obj_set_size(fillPill(_dots, false), 8, 8);
-
-  lv_obj_t* side = sideColumn(row);
-  lv_obj_t* text = box(side);
-  lv_obj_set_size(text, LV_PCT(100), LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
-  _small = label(text, Type::BodyStrong, Token::Text, "");
-  _caption = label(text, Type::Small, Token::TextDim, "");
-  ringActions(side, pmToggle, pmReset);
-}
-
+// The timeline's segments in order: focus, break, focus, ..., long break.
+// The one in progress fills as it runs; those before it are full.
 void ClockScreen::updatePomodoro(uint32_t now) {
   ClockService& s = clockService();
-  if (_ring == nullptr) {
-    if (_switch != nullptr && s.pmAutoAdvance() != lv_obj_has_state(_switch, LV_STATE_CHECKED)) {
-      if (s.pmAutoAdvance()) lv_obj_add_state(_switch, LV_STATE_CHECKED);
-      else lv_obj_remove_state(_switch, LV_STATE_CHECKED);
-    }
-    return;
-  }
-  PomoPhase p = s.pmPhase();
+  bool active = s.pmActive();
+  PomoPhase p = active ? s.pmPhase() : PomoPhase::Focus;
   bool rest = p == PomoPhase::ShortBreak || p == PomoPhase::LongBreak;
+  if (rest) lv_obj_add_state(_panel, LV_STATE_USER_1);
+  else lv_obj_remove_state(_panel, LV_STATE_USER_1);
   setText(_phase, pomoPhaseWord(p));
-  setColor(_phase, rest ? Token::Calm : Token::Accent);
-  char buf[32];
-  formatCountdown(buf, sizeof(buf), s.pmRemainingMs(now));
-  setText(_big, buf);
-  uint8_t pct = s.pmElapsedPct(now);
-  setRing(_ring, (100 - pct) * 10, rest);
 
-  int block = s.pmBlock();
-  for (int i = 0; i < (int)lv_obj_get_child_count(_dots); i++) {
-    // Done blocks full, the one in progress half, the rest faint.
-    lv_opa_t o = i < block - 1 || (i == block - 1 && rest) ? LV_OPA_COVER : i == block - 1 ? LV_OPA_60 : LV_OPA_20;
-    lv_obj_set_style_opa(lv_obj_get_child(_dots, i), o, 0);
+  int n = s.pmSetCount();
+  int block = active ? s.pmBlock() : 0;
+  uint8_t pct = active ? s.pmElapsedPct(now) : 0;
+  char buf[32];
+  if (active) {
+    snprintf(buf, sizeof(buf), "Block %d of %d", block, n);
+  } else {
+    char total[16];
+    fmtMinutes(total, sizeof(total), (uint32_t)n * s.pmFocusMin() + (uint32_t)(n - 1) * s.pmShortMin() + s.pmLongMin());
+    snprintf(buf, sizeof(buf), "%d blocks, %s", n, total);
   }
-  snprintf(buf, sizeof(buf), "Block %d of %u", block, (unsigned)s.pmSetCount());
   setText(_small, buf);
+
+  if (active) formatCountdown(buf, sizeof(buf), s.pmRemainingMs(now));
+  else formatDurationSecs(buf, sizeof(buf), (uint32_t)s.pmFocusMin() * 60u);
+  setText(_big, buf);
+
   buf[0] = '\0';
-  if (p == PomoPhase::Focus && block < s.pmSetCount())
+  if (!active)
+    snprintf(buf, sizeof(buf), "Then a %um %s", (unsigned)(n > 1 ? s.pmShortMin() : s.pmLongMin()),
+             n > 1 ? "short break" : "long break");
+  else if (p == PomoPhase::Focus && block < n)
     snprintf(buf, sizeof(buf), "Next: Short break %um", (unsigned)s.pmShortMin());
   else if (p == PomoPhase::Focus)
     snprintf(buf, sizeof(buf), "Next: Long break %um", (unsigned)s.pmLongMin());
@@ -570,9 +552,19 @@ void ClockScreen::updatePomodoro(uint32_t now) {
     snprintf(buf, sizeof(buf), "Next: Focus %um", (unsigned)s.pmFocusMin());
   setText(_caption, buf);
 
+  int cur = -1;
+  if (active) cur = p == PomoPhase::LongBreak ? 2 * n - 1 : 2 * (block - 1) + (rest ? 1 : 0);
+  int segs = (int)lv_obj_get_child_count(_timeline);
+  for (int i = 0; i < segs; i++) {
+    int w = i < cur ? 100 : i == cur ? pct : 0;
+    lv_obj_t* fill = lv_obj_get_child(lv_obj_get_child(_timeline, i), 0);
+    if (lv_obj_get_style_width(fill, LV_PART_MAIN) != lv_pct(w)) lv_obj_set_width(fill, lv_pct(w));
+  }
+
+  setText(lv_obj_get_child(_secondary, 0), theme::icon(active ? Icon::Reset : Icon::Sliders));
   // Without auto-advance each phase waits, armed, for Start.
   if (s.pmRunning()) setAction(_primary, Icon::Pause, "Pause");
-  else setAction(_primary, Icon::Play, pct == 0 ? "Start" : "Resume");
+  else setAction(_primary, Icon::Play, !active || pct == 0 ? "Start" : "Resume");
 }
 
 void ClockScreen::buildAlarm() {
@@ -834,41 +826,18 @@ void ClockScreen::pmToggle(lv_event_t* e) {
   ClockService& s = clockService();
   if (s.pmActive()) s.pmToggle(millis());
   else s.pmStart(millis());
-  self->_dirty = true;
+  self->update();
 }
 
-void ClockScreen::pmReset(lv_event_t* e) {
+// Setup while idle; once a set is going it resets it.
+void ClockScreen::pmSecondary(lv_event_t* e) {
   ClockScreen* self = (ClockScreen*)lv_event_get_user_data(e);
-  clockService().pmReset();
-  self->_dirty = true;
-}
-
-void ClockScreen::pmTile(lv_event_t* e) {
-  ClockScreen* self = (ClockScreen*)lv_event_get_user_data(e);
-  int row = (int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e));
-  const PomoFieldDef& f = pomoField(row);
-  self->_pmRow = row;
-  Nav::WheelColumn col = {f.min, f.max, pomoFieldValue(row), f.minutes ? "min" : nullptr, nullptr, false};
-  self->_nav->openWheel(f.title, &col, 1, pmPicked, self);
-}
-
-void ClockScreen::pmPicked(void* ctx, const int16_t* v) {
-  setPomoFieldValue(((ClockScreen*)ctx)->_pmRow, (uint8_t)v[0]);
-}
-
-void ClockScreen::pmAuto(lv_event_t* e) {
-  bool on = lv_obj_has_state((lv_obj_t*)lv_event_get_target(e), LV_STATE_CHECKED);
-  clockService().setPmAutoAdvance(on);
-}
-
-// A tap anywhere on the card flips the switch, as if the switch was tapped.
-void ClockScreen::pmAutoCard(lv_event_t* e) {
-  ClockScreen* self = (ClockScreen*)lv_event_get_user_data(e);
-  lv_obj_t* sw = self->_switch;
-  if (sw == nullptr) return;
-  if (lv_obj_has_state(sw, LV_STATE_CHECKED)) lv_obj_remove_state(sw, LV_STATE_CHECKED);
-  else lv_obj_add_state(sw, LV_STATE_CHECKED);
-  lv_obj_send_event(sw, LV_EVENT_VALUE_CHANGED, nullptr);
+  if (clockService().pmActive()) {
+    clockService().pmReset();
+    self->update();
+  } else {
+    self->_nav->openPomodoroSetup();
+  }
 }
 
 static const char* const AMPM[] = {"AM", "PM"};

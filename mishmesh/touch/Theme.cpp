@@ -76,11 +76,12 @@ static const char* const ICONS[] = {
   "\xEE\x83\x96",   // flag
   "\xEE\x85\x8C",   // rotate-ccw
   "\xEE\x81\x9D",   // bell
+  "\xEE\x8A\x9A",   // sliders-horizontal
 };
 
 static const uint8_t SPACE[] = {2, 4, 6, 8, 10, 12, 16};
 
-static const int STYLE_COUNT = (int)Style::CalmFill + 1;
+static const int STYLE_COUNT = (int)Style::PanelInk + 1;
 static const int TYPE_COUNT = (int)Type::Numeral + 1;
 static const int TOKEN_COUNT = (int)Token::Calm + 1;
 static lv_style_t s_styles[STYLE_COUNT];
@@ -220,6 +221,12 @@ static void build() {
   surface(&st[(int)Style::WheelSelected], Token::Surface, radius(Radius::Button), false);
   lv_style_set_text_color(&st[(int)Style::WheelSelected], color(Token::Text));
   surface(&st[(int)Style::CalmFill], Token::Calm, radius(Radius::Pill), false);
+  surface(&st[(int)Style::PanelFocus], Token::Accent, radius(Radius::Card), false);
+  lv_style_set_border_width(&st[(int)Style::PanelFocus], 0);
+  surface(&st[(int)Style::PanelRest], Token::Calm, radius(Radius::Card), false);
+  lv_style_set_border_width(&st[(int)Style::PanelRest], 0);
+  surface(&st[(int)Style::PanelInk], Token::OnAccent, radius(Radius::Button), false);
+  lv_style_set_border_width(&st[(int)Style::PanelInk], 0);
   // The transition sits on both ends so the fade runs into and out of press.
   static const Style FADED[] = {Style::Card, Style::Button, Style::AccentButton, Style::ListRow,
                                 Style::PressedOnBg, Style::PressedOnSurface, Style::Chip, Style::ChipOn,

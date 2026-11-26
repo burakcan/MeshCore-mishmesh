@@ -68,6 +68,7 @@ struct Nav {
   // The WorldClock city table; the picker closes after pick.
   virtual void openCityPicker(const char* title, CityMarkFn marked, CityFn pick, void* ctx) = 0;
   virtual void openClockSettings() = 0;
+  virtual void openPomodoroSetup() = 0;
   virtual void openSettingsSection(SettingsSection s) = 0;
   // The dark-mode pref changed: restyle what is on screen.
   virtual void applyTheme() = 0;
