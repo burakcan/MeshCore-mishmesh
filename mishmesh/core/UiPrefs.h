@@ -73,6 +73,18 @@ public:
   // Speaker volume 0..100 where the sound output has a fine one ("uivol").
   int  volume() const { return _volumePct; }
   void setVolume(int pct);
+  // Touch UI: the panel going off locks it behind slide-to-unlock ("uilck").
+  bool lockScreen() const { return _lock; }
+  void setLockScreen(bool on);
+
+  // Touch home shortcuts: AppsScreen::App ids (kept as plain ints so core does
+  // not include touch headers), or SHORTCUT_NONE for an empty slot ("uihs").
+  static constexpr int TOUCH_SHORTCUTS = 3;
+  static constexpr int SHORTCUT_NONE = -1;
+  static constexpr int TOUCH_APP_COUNT = 8;   // must match AppsScreen::App
+  int  touchShortcut(int slot) const;
+  void setTouchShortcut(int slot, int app);
+  void resetTouchShortcuts();
 
   void resetForTest();
 
@@ -87,6 +99,8 @@ private:
   char _qa[2][LABEL_CAP] = {{0}, {0}};
   int  _backlight = 153;
   int  _volumePct = 60;
+  bool _lock = true;
+  int8_t _hs[TOUCH_SHORTCUTS] = {0, 1, SHORTCUT_NONE};
 };
 
 UiPrefs& uiPrefs();

@@ -8,6 +8,8 @@ namespace mishmesh {
 static const char* const QA_KEY[2] = { "qa_l", "qa_r" };
 static const char* const QA_DEFAULT[2] = { "Contacts", "Messages" };
 
+static const int8_t HS_DEFAULT[UiPrefs::TOUCH_SHORTCUTS] = {0, 1, UiPrefs::SHORTCUT_NONE};
+
 static int clampCal(int pct) { return pct < 50 ? 50 : pct > 150 ? 150 : pct; }
 
 void UiPrefs::begin(AppletStorage* s, bool defaultDark) {
@@ -20,7 +22,9 @@ void UiPrefs::begin(AppletStorage* s, bool defaultDark) {
   _inputRot = INPUT_AUTO;
   _backlight = 153;
   _volumePct = 60;
+  _lock = true;
   _qa[0][0] = _qa[1][0] = 0;
+  memcpy(_hs, HS_DEFAULT, sizeof(_hs));
   if (!_st) return;
   uint8_t b = 0;
   if (_st->load("uibatt", &b, 1)) _battMode = b <= 2 ? (BattMode)b : BattMode::Gauge;
@@ -31,6 +35,14 @@ void UiPrefs::begin(AppletStorage* s, bool defaultDark) {
   if (_st->load("uiinr", &b, 1)) _inputRot = (b == 0) ? INPUT_AUTO : (int)(b - 1) % ROTATIONS;
   if (_st->load("uibl", &b, 1)) _backlight = b < BACKLIGHT_MIN ? BACKLIGHT_MIN : b;
   if (_st->load("uivol", &b, 1)) _volumePct = b > 100 ? 100 : b;
+  if (_st->load("uilck", &b, 1)) _lock = b != 0;
+  uint8_t hs[TOUCH_SHORTCUTS];
+  if (_st->load("uihs", hs, TOUCH_SHORTCUTS) == TOUCH_SHORTCUTS) {
+    for (int i = 0; i < TOUCH_SHORTCUTS; i++) {
+      if (hs[i] == 0xFF) _hs[i] = SHORTCUT_NONE;
+      else if (hs[i] < TOUCH_APP_COUNT) _hs[i] = (int8_t)hs[i];
+    }
+  }
   for (int i = 0; i < 2; i++) {
     uint8_t n = _st->load(QA_KEY[i], (uint8_t*)_qa[i], LABEL_CAP - 1);
     _qa[i][n] = 0;
@@ -116,13 +128,43 @@ void UiPrefs::setVolume(int pct) {
   if (_st) { uint8_t b = (uint8_t)_volumePct; _st->save("uivol", &b, 1); }
 }
 
+void UiPrefs::setLockScreen(bool on) {
+  _lock = on;
+  if (_st) { uint8_t b = on ? 1 : 0; _st->save("uilck", &b, 1); }
+}
+
+int UiPrefs::touchShortcut(int slot) const {
+  if (slot < 0 || slot >= TOUCH_SHORTCUTS) return SHORTCUT_NONE;
+  return _hs[slot];
+}
+
+static void saveShortcuts(AppletStorage* st, const int8_t* hs) {
+  if (!st) return;
+  uint8_t b[UiPrefs::TOUCH_SHORTCUTS];
+  for (int i = 0; i < UiPrefs::TOUCH_SHORTCUTS; i++) b[i] = hs[i] < 0 ? 0xFF : (uint8_t)hs[i];
+  st->save("uihs", b, UiPrefs::TOUCH_SHORTCUTS);
+}
+
+void UiPrefs::setTouchShortcut(int slot, int app) {
+  if (slot < 0 || slot >= TOUCH_SHORTCUTS) return;
+  _hs[slot] = (app >= 0 && app < TOUCH_APP_COUNT) ? (int8_t)app : (int8_t)SHORTCUT_NONE;
+  saveShortcuts(_st, _hs);
+}
+
+void UiPrefs::resetTouchShortcuts() {
+  memcpy(_hs, HS_DEFAULT, sizeof(_hs));
+  saveShortcuts(_st, _hs);
+}
+
 void UiPrefs::resetForTest() {
   _st = nullptr;
   _backlight = 153;
+  _lock = true;
   _battMode = BattMode::Gauge;
   _battCal = 100;
   _dark = true;
   _qa[0][0] = _qa[1][0] = 0;
+  memcpy(_hs, HS_DEFAULT, sizeof(_hs));
 }
 
 UiPrefs& uiPrefs() {

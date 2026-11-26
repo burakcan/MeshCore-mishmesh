@@ -162,3 +162,66 @@ TEST(UiPrefs, StoredThemeBeatsPanelDefault) {
   uiPrefs().begin(&mem, false);
   EXPECT_TRUE(uiPrefs().darkMode());
 }
+
+TEST(UiPrefs, TouchShortcutDefaults) {
+  UiPrefs p;
+  p.begin(nullptr);
+  EXPECT_EQ(0, p.touchShortcut(0));
+  EXPECT_EQ(1, p.touchShortcut(1));
+  EXPECT_EQ(UiPrefs::SHORTCUT_NONE, p.touchShortcut(2));
+  EXPECT_EQ(UiPrefs::SHORTCUT_NONE, p.touchShortcut(-1));
+  EXPECT_EQ(UiPrefs::SHORTCUT_NONE, p.touchShortcut(UiPrefs::TOUCH_SHORTCUTS));
+}
+
+TEST(UiPrefs, TouchShortcutRoundTrip) {
+  MemStorage mem;
+  UiPrefs a;
+  a.begin(&mem);
+  a.setTouchShortcut(2, 6);
+  a.setTouchShortcut(0, UiPrefs::SHORTCUT_NONE);
+
+  UiPrefs b;
+  b.begin(&mem);
+  EXPECT_EQ(UiPrefs::SHORTCUT_NONE, b.touchShortcut(0));
+  EXPECT_EQ(1, b.touchShortcut(1));
+  EXPECT_EQ(6, b.touchShortcut(2));
+}
+
+TEST(UiPrefs, TouchShortcutBadStoredId) {
+  MemStorage mem;
+  mem.kv["uihs"] = {9, 0xFF, 3};
+  UiPrefs p;
+  p.begin(&mem);
+  EXPECT_EQ(0, p.touchShortcut(0));
+  EXPECT_EQ(UiPrefs::SHORTCUT_NONE, p.touchShortcut(1));
+  EXPECT_EQ(3, p.touchShortcut(2));
+}
+
+TEST(UiPrefs, TouchShortcutResetRestoresDefaults) {
+  MemStorage mem;
+  UiPrefs a;
+  a.begin(&mem);
+  a.setTouchShortcut(0, 5);
+  a.setTouchShortcut(2, 4);
+  a.resetTouchShortcuts();
+  EXPECT_EQ(0, a.touchShortcut(0));
+  EXPECT_EQ(1, a.touchShortcut(1));
+  EXPECT_EQ(UiPrefs::SHORTCUT_NONE, a.touchShortcut(2));
+
+  UiPrefs b;
+  b.begin(&mem);
+  EXPECT_EQ(0, b.touchShortcut(0));
+  EXPECT_EQ(UiPrefs::SHORTCUT_NONE, b.touchShortcut(2));
+}
+
+TEST(UiPrefs, LockScreenDefaultsOnAndPersists) {
+  MemStorage mem;
+  UiPrefs a;
+  a.begin(&mem);
+  EXPECT_TRUE(a.lockScreen());
+  a.setLockScreen(false);
+
+  UiPrefs b;
+  b.begin(&mem);
+  EXPECT_FALSE(b.lockScreen());
+}

@@ -4,24 +4,34 @@
 
 #include "AppsScreen.h"
 #include "ChatSettingsScreen.h"
+#include "CityPickerScreen.h"
+#include "ClockScreen.h"
+#include "ClockSettingsScreen.h"
 #include "ComposeScreen.h"
 #include "ContactDetailScreen.h"
 #include "ContactsScreen.h"
 #include "ContactsSettingsScreen.h"
 #include "DiscoverScreen.h"
+#include "DisplaySettingsScreen.h"
+#include "HomeSettingsScreen.h"
+#include "LockScreen.h"
+#include "WifiScreen.h"
 #include "Drawer.h"
 #include "MessagesScreen.h"
 #include "MessagesSettingsScreen.h"
 #include "Nav.h"
 #include "PathScreen.h"
 #include "QuickRepliesScreen.h"
+#include "SettingsScreen.h"
 #include "ShareScreen.h"
 #include "TelemetryScreen.h"
 #include "TextEntryScreen.h"
 #include "ThreadScreen.h"
+#include "WheelScreen.h"
 #include "LvPort.h"
 #include <helpers/ui/DisplayDriver.h>
 #include <mishmesh/core/Applet.h>
+#include <mishmesh/core/ClockRinger.h>
 #include <mishmesh/core/UiShell.h>
 #include <lvgl.h>
 
@@ -31,7 +41,7 @@ namespace touch {
 // The LVGL UI for touch panels. Screens are built when shown and deleted when
 // left, except a thread kept alive under Compose, Path or its settings; alerts
 // and sheets live on the top layer.
-class TouchShell : public UiShell, private Nav, private Drawer::Host {
+class TouchShell : public UiShell, private Nav, private Drawer::Host, private LockScreen::Host {
 public:
   // panel is the variant's driver for the same LGFX device: it owns panel
   // sleep and the backlight.
@@ -55,7 +65,8 @@ public:
 private:
   enum class ScreenId : uint8_t {
     Home, Apps, Messages, Thread, Compose, Path, ChatSettings, MessagesSettings, Share, QuickReplies, TextEntry,
-    Contacts, ContactDetail, Telemetry, Discover, ContactsSettings
+    Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, Wheel,
+    CityPicker, Settings, DisplaySettings, HomeSettings
   };
   static const int MAX_DEPTH = 8;
   // Messages are 160 bytes; a written-out path is longer.
@@ -103,7 +114,30 @@ private:
   ContactDetailScreen _contactDetail;
   TelemetryScreen _telemetry;
   DiscoverScreen _discover;
+  WifiScreen _wifi;
   ContactsSettingsScreen _contactsSettings;
+  ClockScreen _clock;
+  ClockSettingsScreen _clockSettings;
+  WheelScreen _wheel;
+  CityPickerScreen _cityPicker;
+  SettingsScreen _settings;
+  DisplaySettingsScreen _displaySettings;
+  HomeSettingsScreen _homeSettings;
+  LockScreen _lock;
+  // What the next Wheel and CityPicker screens show and report to.
+  struct {
+    char title[24];
+    Nav::WheelColumn cols[WheelScreen::MAX_COLUMNS];
+    int n;
+    WheelFn done;
+    void* ctx;
+  } _wheelSpec = {};
+  struct {
+    char title[24];
+    CityMarkFn marked;
+    CityFn pick;
+    void* ctx;
+  } _citySpec = {};
   uint8_t _contactKey[PUBKEY_LEN] = {};
   char _threadName[33] = {0};
   // What the next TextEntry screen shows and reports to.
@@ -119,6 +153,7 @@ private:
   lv_obj_t* _banner = nullptr;
   lv_obj_t* _modal = nullptr;
   ClockEvent _modalClock = ClockEvent::None;
+  ClockRinger _ringer;
   ConfirmFn _confirmFn = nullptr;
   void* _confirmCtx = nullptr;
   lv_obj_t* _sheet = nullptr;
@@ -136,12 +171,14 @@ private:
   void show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay = 0, bool deleteOld = true);
   void load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay = 0, bool fresh = true,
             bool deleteOld = true);
-  static bool keepOnWake(ScreenId id);
+  bool keepOnWake(ScreenId id) const;
   lv_obj_t* buildHome();
   void closeBanner();
   void showModal(const char* title, const char* body, ClockEvent clock, const char* action = nullptr);
   void closeModal();
   void closeSheet();
+  void unlocked() override { focusTop(); }
+  void lockBack() override { sleep(millis()); }
 
   void back(int levels = 1) override;
   void drawerOpened(lv_obj_t* scrim) override;
@@ -162,8 +199,17 @@ private:
   void openContact(const uint8_t* pubKey) override;
   void openTelemetry(const uint8_t* pubKey) override;
   void openDiscover() override { push(ScreenId::Discover); }
+  // Also the drawer's: its panel closes under the new screen.
+  void openWifi() override {
+    _drawer.closeNow();
+    push(ScreenId::Wifi);
+  }
   void openContactsSettings() override { push(ScreenId::ContactsSettings); }
-  static void openContacts(lv_event_t* e);
+  void openWheel(const char* title, const WheelColumn* cols, int n, WheelFn done, void* ctx) override;
+  void openCityPicker(const char* title, CityMarkFn marked, CityFn pick, void* ctx) override;
+  void openClockSettings() override { push(ScreenId::ClockSettings); }
+  void openSettingsSection(SettingsSection s) override;
+  void applyTheme() override { themeChanged(); }
   void confirm(const char* title, const char* body, const char* action, ConfirmFn fn,
                void* ctx) override;
 #ifdef MISHMESH_FRAME_PROFILE
@@ -183,6 +229,8 @@ private:
   static void openApps(lv_event_t* e);
   static bool appAvailable(AppsScreen::App app);
   static void appOpened(void* self, AppsScreen::App app);
+  static void shortcutClicked(lv_event_t* e);
+  void openApp(AppsScreen::App app);
   static void chatOpened(void* self, const ConvoKey& key);
   static void backFromScreen(void* self);
   static void backClicked(lv_event_t* e);

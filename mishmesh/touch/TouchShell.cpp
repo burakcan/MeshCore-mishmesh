@@ -6,6 +6,7 @@
 #include "Ui.h"
 #include <Arduino.h>
 #include <mishmesh/core/ChatList.h>
+#include <mishmesh/core/ClockText.h>
 #include <mishmesh/core/MessagesService.h>
 #include <mishmesh/core/StatusIndicators.h>
 #include <mishmesh/core/UiPrefs.h>
@@ -24,6 +25,8 @@ static const uint32_t MODAL_FADE_MS = 120;
 static const uint32_t SLIDE_MS = 220;
 static const int QUICK_H = 40;
 static const int MAX_INDICATORS = 8;
+// Nobody reads a lock screen for long: it goes dark sooner than the rest.
+static const uint32_t LOCK_IDLE_MS = 10000;
 
 bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const AppletContext& ctx,
                        uint32_t autoOffMs, uint32_t wakeHomeMs, int backPin) {
@@ -66,6 +69,8 @@ void TouchShell::loop(uint32_t nowMs) {
 #ifdef MISHMESH_FRAME_PROFILE
   pollDevSerial();
 #endif
+  // A clock alert rings until dismissed or rung out, screen on or off.
+  if (_modalClock != ClockEvent::None && !_ringer.poll(_sound, nowMs)) closeModal();
   if (!_on) return;
   // LVGL counts touches and Back; a user wake reports itself.
   uint32_t idle = lv_display_get_inactive_time(nullptr);
@@ -74,7 +79,11 @@ void TouchShell::loop(uint32_t nowMs) {
   // input: the unread reminder keys on real presses.
   uint32_t quiet = nowMs - _lastInputMs;
   if (nowMs - _wokeAt < quiet) quiet = nowMs - _wokeAt;
-  if (_autoOffMs > 0 && quiet >= _autoOffMs) {
+  // A running stopwatch is being watched, unless the lock is over it.
+  bool locked = _lock.shown();
+  bool held = !locked && _depth > 0 && _stack[_depth - 1] == ScreenId::Clock && _clock.blocksSleep();
+  uint32_t autoOff = locked && _autoOffMs > LOCK_IDLE_MS ? LOCK_IDLE_MS : _autoOffMs;
+  if (autoOff > 0 && quiet >= autoOff && !held) {
     sleep(nowMs);
     return;
   }
@@ -84,6 +93,14 @@ void TouchShell::loop(uint32_t nowMs) {
 void TouchShell::sleep(uint32_t nowMs) {
   if (!_on) return;
   _drawer.closeNow();
+  if (uiPrefs().lockScreen() && !_lock.shown()) {
+    // A sheet or a confirm belongs to the screen the lock now covers.
+    closeSheet();
+    if (_confirmFn != nullptr) closeModal();
+    _lock.show(this, _sound);
+    lv_group_add_obj(_keys, _lock.root());
+    focusTop();
+  }
   lvPortSetActive(false);
   _panel->turnOff();
   _on = false;
@@ -129,7 +146,8 @@ void TouchShell::readBack(lv_indev_t* indev, lv_indev_data_t* data) {
 
 void TouchShell::focusTop() {
   // In the order they stack: a banner shows over the drawer, so Back closes it first.
-  lv_obj_t* top = _modal ? _modal : _sheet ? _sheet : _banner ? _banner : _drawerScrim ? _drawerScrim : _screen;
+  lv_obj_t* top = _modal ? _modal : _sheet ? _sheet : _banner ? _banner : _lock.shown() ? _lock.root()
+                 : _drawerScrim ? _drawerScrim : _screen;
   if (top != nullptr) lv_group_focus_obj(top);
 }
 
@@ -182,7 +200,8 @@ void TouchShell::goHome() {
 
 // Screens inside a chat, and anything with typing in it, survive the screen
 // going off; the rest return home after the wake-home delay.
-bool TouchShell::keepOnWake(ScreenId id) {
+bool TouchShell::keepOnWake(ScreenId id) const {
+  if (id == ScreenId::Clock) return _clock.keepOnWake();
   return id == ScreenId::Thread || id == ScreenId::Compose || id == ScreenId::Path ||
          id == ScreenId::ChatSettings || id == ScreenId::Share || id == ScreenId::TextEntry;
 }
@@ -224,6 +243,36 @@ void TouchShell::openTextEntry(const char* title, const char* initial, int maxBy
   push(ScreenId::TextEntry);
 }
 
+// The screen below is rebuilt on return, so it shows what done stored.
+void TouchShell::openWheel(const char* title, const WheelColumn* cols, int n, WheelFn done, void* ctx) {
+  snprintf(_wheelSpec.title, sizeof(_wheelSpec.title), "%s", title);
+  _wheelSpec.n = n < WheelScreen::MAX_COLUMNS ? n : WheelScreen::MAX_COLUMNS;
+  for (int i = 0; i < _wheelSpec.n; i++) _wheelSpec.cols[i] = cols[i];
+  _wheelSpec.done = done;
+  _wheelSpec.ctx = ctx;
+  push(ScreenId::Wheel);
+}
+
+void TouchShell::openCityPicker(const char* title, CityMarkFn marked, CityFn pick, void* ctx) {
+  snprintf(_citySpec.title, sizeof(_citySpec.title), "%s", title);
+  _citySpec.marked = marked;
+  _citySpec.pick = pick;
+  _citySpec.ctx = ctx;
+  push(ScreenId::CityPicker);
+}
+
+void TouchShell::openSettingsSection(SettingsSection s) {
+  switch (s) {
+    case SettingsSection::Contacts: openContactsSettings(); break;
+    case SettingsSection::Messages: openMessagesSettings(); break;
+    case SettingsSection::Wifi: openWifi(); break;
+    case SettingsSection::Time: openClockSettings(); break;
+    case SettingsSection::Display: push(ScreenId::DisplaySettings); break;
+    case SettingsSection::Home: push(ScreenId::HomeSettings); break;
+    default: break;
+  }
+}
+
 void TouchShell::settingsFromMessages(void* self) { ((TouchShell*)self)->openMessagesSettings(); }
 
 void TouchShell::openChat(const ConvoKey& k, const char* name) {
@@ -241,10 +290,6 @@ void TouchShell::openContact(const uint8_t* pubKey) {
 void TouchShell::openTelemetry(const uint8_t* pubKey) {
   memcpy(_contactKey, pubKey, PUBKEY_LEN);
   push(ScreenId::Telemetry);
-}
-
-void TouchShell::openContacts(lv_event_t* e) {
-  ((TouchShell*)lv_event_get_user_data(e))->push(ScreenId::Contacts);
 }
 
 // Compose and Path sit on top of the thread without closing it.
@@ -297,7 +342,19 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
       break;
     }
     case ScreenId::Discover: scr = _discover.build(_contacts, _app, this); break;
+    case ScreenId::Wifi: scr = _wifi.build(_app, this); break;
     case ScreenId::ContactsSettings: scr = _contactsSettings.build(_contacts, this); break;
+    case ScreenId::Settings: scr = _settings.build(_app, this); break;
+    case ScreenId::DisplaySettings: scr = _displaySettings.build(this); break;
+    case ScreenId::HomeSettings: scr = _homeSettings.build(this, appAvailable); break;
+    case ScreenId::Clock: scr = _clock.build(_app, _sound, this); break;
+    case ScreenId::ClockSettings: scr = _clockSettings.build(_app, _sound, this); break;
+    case ScreenId::Wheel:
+      scr = _wheel.build(this, _wheelSpec.title, _wheelSpec.cols, _wheelSpec.n, _wheelSpec.done, _wheelSpec.ctx);
+      break;
+    case ScreenId::CityPicker:
+      scr = _cityPicker.build(this, _citySpec.title, _citySpec.marked, _citySpec.pick, _citySpec.ctx);
+      break;
     case ScreenId::TextEntry:
       scr = _textEntry.build(_storage, this, _text.title, _text.initial, _text.maxBytes, _text.done, _text.ctx);
       break;
@@ -404,15 +461,19 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_set_size(row, LV_PCT(100), QUICK_H);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(row, theme::space(3), 0);
-  static const theme::Icon QUICK[] = {theme::Icon::Chat, theme::Icon::User, theme::Icon::Pin, theme::Icon::Grid};
-  for (int i = 0; i < 4; i++) {
-    // The map arrives with its slice.
-    lv_event_cb_t onClick = i == 0 ? openMessages : i == 1 ? openContacts : i == 3 ? openApps : nullptr;
-    lv_obj_t* b = button(row, onClick, this);
+  for (int i = 0; i < UiPrefs::TOUCH_SHORTCUTS; i++) {
+    int app = uiPrefs().touchShortcut(i);
+    bool live = app != UiPrefs::SHORTCUT_NONE && appAvailable((AppsScreen::App)app);
+    lv_obj_t* b = button(row, live ? shortcutClicked : nullptr, this);
+    lv_obj_set_user_data(b, (void*)(uintptr_t)app);
     lv_obj_set_height(b, LV_PCT(100));
     lv_obj_set_flex_grow(b, 1);
-    lv_obj_center(iconLabel(b, QUICK[i], 18, onClick ? Token::Text : Token::TextDim));
+    if (live) lv_obj_center(iconLabel(b, AppsScreen::appIcon((AppsScreen::App)app), 18, Token::Text));
   }
+  lv_obj_t* grid = button(row, openApps, this);
+  lv_obj_set_height(grid, LV_PCT(100));
+  lv_obj_set_flex_grow(grid, 1);
+  lv_obj_center(iconLabel(grid, theme::Icon::Grid, 18, Token::Text));
   _drawer.attach(scr, bar, _app, _sound, _panel, this);
   return scr;
 }
@@ -448,12 +509,26 @@ void TouchShell::openApps(lv_event_t* e) {
 }
 
 bool TouchShell::appAvailable(AppsScreen::App app) {
-  return app == AppsScreen::App::Messages || app == AppsScreen::App::Contacts;
+  return app == AppsScreen::App::Messages || app == AppsScreen::App::Contacts || app == AppsScreen::App::Clock ||
+         app == AppsScreen::App::Settings;
 }
 
-void TouchShell::appOpened(void* self, AppsScreen::App app) {
-  if (app == AppsScreen::App::Messages) ((TouchShell*)self)->push(ScreenId::Messages);
-  else if (app == AppsScreen::App::Contacts) ((TouchShell*)self)->push(ScreenId::Contacts);
+void TouchShell::appOpened(void* self, AppsScreen::App app) { ((TouchShell*)self)->openApp(app); }
+
+void TouchShell::openApp(AppsScreen::App app) {
+  if (app == AppsScreen::App::Messages) push(ScreenId::Messages);
+  else if (app == AppsScreen::App::Contacts) push(ScreenId::Contacts);
+  else if (app == AppsScreen::App::Settings) push(ScreenId::Settings);
+  else if (app == AppsScreen::App::Clock) {
+    _clock.resetTab();
+    push(ScreenId::Clock);
+  }
+}
+
+void TouchShell::shortcutClicked(lv_event_t* e) {
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  int app = (int)(uintptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e));
+  self->openApp((AppsScreen::App)app);
 }
 
 void TouchShell::chatOpened(void* self, const ConvoKey& key) {
@@ -532,9 +607,11 @@ void TouchShell::bannerDeleted(lv_event_t* e) {
 }
 
 void TouchShell::showClockAlert(ClockEvent ev) {
-  static const char* const TITLES[] = {"", "Timer done", "Alarm", "Break time", "Back to focus", "Session done"};
   wake(millis(), false);
-  showModal(TITLES[(int)ev < 6 ? (int)ev : 0], "", ev);
+  char detail[16];
+  formatClockAlertDetail(detail, sizeof(detail), ev, _app != nullptr && _app->timeFormat12h());
+  showModal(clockAlertTitle(ev), detail, ev);
+  _ringer.start(ev);
 }
 
 void TouchShell::showContactsFull(uint16_t used, uint16_t max) {
@@ -590,7 +667,10 @@ void TouchShell::showModal(const char* title, const char* body, ClockEvent clock
 // keeps swallowing touches until it is gone.
 void TouchShell::closeModal() {
   if (_modal == nullptr) return;
-  if (_modalClock != ClockEvent::None) clockService().acknowledge();
+  if (_modalClock != ClockEvent::None) {
+    clockService().acknowledge();
+    _ringer.stop(_sound);
+  }
   _modalClock = ClockEvent::None;
   _confirmFn = nullptr;
   lv_obj_t* m = _modal;
