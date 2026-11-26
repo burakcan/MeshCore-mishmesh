@@ -122,6 +122,11 @@ If you own EmojiMania, you can build with emoji yourself: drop your sheet in and
 run the generator per
 [`mishmesh/text/emoji-tools/README.md`](./mishmesh/text/emoji-tools/README.md).
 
+The touch UI (Wio Tracker L2) uses color [Twemoji](https://github.com/jdecked/twemoji)
+instead, (c) Twitter, Inc and other contributors, licensed
+[CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). They are committed and
+built into every touch UI build; `mishmesh/touch/emoji/build_emoji.py` regenerates them.
+
 ### How mishmesh fits
 
 The framework lives under [`mishmesh/`](./mishmesh); a thin adapter in

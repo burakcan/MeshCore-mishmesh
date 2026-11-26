@@ -1,0 +1,6 @@
+The color emoji in EmojiData.cpp are Twemoji 15.1
+(https://github.com/jdecked/twemoji), Copyright 2019 Twitter, Inc and other
+contributors, licensed under CC-BY 4.0:
+https://creativecommons.org/licenses/by/4.0/
+
+They were scaled to 14 px and converted to RGB565A8 by build_emoji.py.
