@@ -13,6 +13,14 @@ namespace touch {
 // compose these and only set layout (size, flex, spacing from theme::space),
 // never colors, fonts, borders or radii.
 
+// Taller than wide, from the live display resolution (it changes on rotation).
+bool portrait();
+// In an LV_EVENT_SIZE_CHANGED handler: true when the object went between
+// portrait and landscape shape. A screen gets this event from a rotation
+// before its children are laid out again, so such a handler sets layout
+// (flow, cells, sizes) and must not read laid-out sizes.
+bool turned(lv_event_t* e);
+
 lv_obj_t* newScreen();
 // A bare container for layout: not scrollable, not clickable.
 lv_obj_t* box(lv_obj_t* parent);
@@ -52,12 +60,20 @@ lv_obj_t* settingsList(lv_obj_t* scr);
 // they are.
 void groupGap(lv_obj_t* list);
 // Label left, value (rowValue) right; drill shows a chevron. The value label
-// is empty until set.
-lv_obj_t* settingsRow(lv_obj_t* list, const char* text, lv_event_cb_t onClick, void* ctx, bool drill = false);
+// is empty until set. lead (a theme::Icon, -1 for none) draws before the label
+// and shifts the value to child 2, so rowValue() is for rows without one.
+lv_obj_t* settingsRow(lv_obj_t* list, const char* text, lv_event_cb_t onClick, void* ctx, bool drill = false,
+                      int lead = -1);
 lv_obj_t* rowValue(lv_obj_t* row);
 // A row ending in an lv_switch; onChange gets LV_EVENT_VALUE_CHANGED from the
 // switch. Returns the switch.
 lv_obj_t* switchRow(lv_obj_t* list, const char* text, bool on, lv_event_cb_t onChange, void* ctx);
+
+// Label left, slider right. onChange gets LV_EVENT_VALUE_CHANGED while it is
+// dragged (preview) and LV_EVENT_RELEASED at the end (commit); read the value
+// from the returned slider. Returns the slider.
+lv_obj_t* sliderRow(lv_obj_t* list, const char* text, int min, int max, int value, lv_event_cb_t onChange,
+                    void* ctx);
 
 // A horizontally scrolling row of filter chips; one is checked at a time.
 lv_obj_t* chipRow(lv_obj_t* parent);
@@ -74,6 +90,9 @@ void fadeShow(lv_obj_t* obj, bool show);
 // A segmented control's segment: icon only, or icon and text while checked.
 lv_obj_t* tab(lv_obj_t* parent, theme::Icon icon, const char* text, lv_event_cb_t onClick, void* ctx);
 void setTabChecked(lv_obj_t* tab, bool on);
+// Narrower, and icon only even while checked: five tabs in a portrait header.
+// Takes effect on the label at the next setTabChecked().
+void setTabCompact(lv_obj_t* tab, bool compact);
 
 // Icon and text; accent marks the screen's main action. setAction swaps both
 // (Start becomes Pause) without rebuilding the button.

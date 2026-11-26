@@ -2,7 +2,9 @@
 
 #ifdef MISHMESH_TOUCH_UI
 
+#include "AdvertSettingsScreen.h"
 #include "AppsScreen.h"
+#include "BatterySettingsScreen.h"
 #include "ChatSettingsScreen.h"
 #include "CityPickerScreen.h"
 #include "ClockScreen.h"
@@ -13,6 +15,7 @@
 #include "ContactsSettingsScreen.h"
 #include "DiscoverScreen.h"
 #include "DisplaySettingsScreen.h"
+#include "ExperimentalSettingsScreen.h"
 #include "HomeSettingsScreen.h"
 #include "LockScreen.h"
 #include "WifiScreen.h"
@@ -22,8 +25,10 @@
 #include "Nav.h"
 #include "PathScreen.h"
 #include "QuickRepliesScreen.h"
+#include "RadioSettingsScreen.h"
 #include "SettingsScreen.h"
 #include "ShareScreen.h"
+#include "SystemInfoScreen.h"
 #include "TelemetryScreen.h"
 #include "TextEntryScreen.h"
 #include "ThreadScreen.h"
@@ -61,12 +66,16 @@ public:
   void showContactsFull(uint16_t used, uint16_t max) override;
   void setAutoOffMillis(uint32_t ms) override { _autoOffMs = ms; }
   void setWakeHomeMillis(uint32_t ms) override { _wakeHomeMs = ms; }
+#ifdef MISHMESH_TOUCH_ROTATION
+  void setRotation(int quarters) override;
+#endif
 
 private:
   enum class ScreenId : uint8_t {
     Home, Apps, Messages, Thread, Compose, Path, ChatSettings, MessagesSettings, Share, QuickReplies, TextEntry,
     Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, Wheel,
-    CityPicker, Settings, DisplaySettings, HomeSettings
+    CityPicker, Settings, DisplaySettings, HomeSettings, BatterySettings, AdvertSettings, Radio,
+    Experimental, SystemInfo
   };
   static const int MAX_DEPTH = 8;
   // Messages are 160 bytes; a written-out path is longer.
@@ -123,6 +132,11 @@ private:
   SettingsScreen _settings;
   DisplaySettingsScreen _displaySettings;
   HomeSettingsScreen _homeSettings;
+  BatterySettingsScreen _batterySettings;
+  AdvertSettingsScreen _advertSettings;
+  RadioSettingsScreen _radio;
+  ExperimentalSettingsScreen _experimental;
+  SystemInfoScreen _systemInfo;
   LockScreen _lock;
   // What the next Wheel and CityPicker screens show and report to.
   struct {
@@ -159,6 +173,12 @@ private:
   lv_obj_t* _sheet = nullptr;
   PickFn _sheetPick = nullptr;
   void* _sheetCtx = nullptr;
+#ifdef MISHMESH_TOUCH_ROTATION
+  int _rotApplied = 0;   // what the panel is turned to; the pref can run ahead
+  bool _rotQueued = false;
+  static void applyRotation(void* self);
+  void rotationFailed();
+#endif
 
   void sleep(uint32_t nowMs);
   void wake(uint32_t nowMs, bool user);
@@ -167,6 +187,7 @@ private:
   void showSplash();
   void push(ScreenId id, bool keepBelow = false);
   void pop();
+  void leaving(ScreenId id);
   void goHome();
   void show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay = 0, bool deleteOld = true);
   void load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay = 0, bool fresh = true,
@@ -236,6 +257,7 @@ private:
   static void backClicked(lv_event_t* e);
   static void bannerClicked(lv_event_t* e);
   static void bannerDeleted(lv_event_t* e);
+  static void topResized(lv_event_t* e);
   static void modalDismiss(lv_event_t* e);
   static void confirmClicked(lv_event_t* e);
   static void sheetRowClicked(lv_event_t* e);

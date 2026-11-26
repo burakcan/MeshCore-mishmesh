@@ -2,6 +2,7 @@
 
 #ifdef MISHMESH_TOUCH_UI
 
+#include "Theme.h"
 #include <lvgl.h>
 
 namespace mishmesh {
@@ -15,6 +16,9 @@ public:
   typedef void (*OpenFn)(void* ctx, App app);
   typedef bool (*AvailableFn)(App app);
   typedef void (*BackFn)(void* ctx);
+
+  static const char* appLabel(App a);
+  static theme::Icon appIcon(App a);
 
   lv_obj_t* build(AvailableFn available, OpenFn onOpen, BackFn onBack, void* ctx);
 

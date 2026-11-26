@@ -3,9 +3,9 @@
 #include <mishmesh/applets/SoundPickerApplet.h>
 #include <mishmesh/applets/TimezonePickerApplet.h>
 #include <mishmesh/core/WorldClock.h>
-#include <mishmesh/core/Actions.h>   // volumeLevelName
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/Canvas.h>
+#include <mishmesh/core/ClockRinger.h>
 #include <mishmesh/core/ClockService.h>
 #include <mishmesh/core/TimeFormat.h>
 #include <mishmesh/sound/Sounds.h>
@@ -31,11 +31,6 @@ const char* TimeSettingsPanel::Model::label(int i) const {
                                   "Timer sound", "Timer volume",
                                   "Set automatically", "Set date & time" };
   return (i >= 0 && i < 9) ? LABELS[i] : "";
-}
-
-// 0 = follow the shared sound volume; 1..3 = fixed level (rings through Mute).
-static const char* ringVolumeName(uint8_t v) {
-  return v == 0 ? "System" : volumeLevelName(v);
 }
 
 const char* TimeSettingsPanel::Model::value(int i) const {
@@ -129,11 +124,7 @@ bool TimeSettingsPanel::onInput(InputEvent ev) {
       ClockService& cs = clockService();
       uint8_t v = ((alarm ? cs.alarmVolume() : cs.timerVolume()) + 1) & 3;
       if (alarm) cs.setAlarmVolume(v); else cs.setTimerVolume(v);
-      if (_snd) {
-        sound::SoundId id = sound::clockToneId(alarm ? cs.alarmToneIdx() : cs.timerToneIdx());
-        if (v) _snd->play(id, (sound::VolumeLevel)v);
-        else   _snd->play(id);
-      }
+      playClockRing(_snd, alarm);
     } else if (i == Model::SetAuto) {
       _app->setAutoTimeSync(!_app->autoTimeSync());
       // count may shrink to 3; keep selection in range.

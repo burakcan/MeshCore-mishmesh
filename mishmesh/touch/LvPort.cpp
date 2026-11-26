@@ -16,6 +16,11 @@ namespace touch {
 static lgfx::LGFX_Device* s_dev = nullptr;
 static lv_display_t* s_disp = nullptr;
 static int s_w = 0, s_h = 0;
+// As passed to lvPortBegin, i.e. rotation 0.
+static int s_baseW = 0, s_baseH = 0;
+static int s_rotation = 0;
+static void* s_frameBuf = nullptr;
+static size_t s_frameBytes = 0;
 static bool s_active = true;
 static bool s_waitLift = false;
 static int s_dirtyTop, s_dirtyBottom;
@@ -28,6 +33,9 @@ static volatile bool s_pushing = false;
 static const int BOUNCE_ROWS = 8;
 static const int PIN_LCD_CS = 46;
 static uint8_t* s_bounce[2];
+static size_t s_bounceBytes = 0;
+// Rows per band, so a band of the current width fills a bounce buffer.
+static int s_bandRows = BOUNCE_ROWS;
 static lgfx::IBus* s_bus = nullptr;
 
 #ifdef MISHMESH_FRAME_PROFILE
@@ -50,7 +58,7 @@ static void sendFrame(const uint8_t* src, int y, int rows) {
   bool inFlight = false;
   int b = 0;
   while (rows > 0) {
-    int n = rows < BOUNCE_ROWS ? rows : BOUNCE_ROWS;
+    int n = rows < s_bandRows ? rows : s_bandRows;
     uint32_t len = (uint32_t)n * s_w * 2;
     memcpy(s_bounce[b], src, len);
     if (inFlight) {
@@ -141,8 +149,11 @@ bool lvPortReadTouch(int& x, int& y) {
 #else
   if (s_dev->getTouch(&tp, 1) == 0) return false;
 #endif
-  x = tp.x;
-  y = tp.y;
+  // LovyanGFX already maps raw points through the panel rotation plus the
+  // touch offset_rotation, so these are logical for the current rotation.
+  // GT911 can report a pixel or two past the edge.
+  x = tp.x < 0 ? 0 : tp.x >= s_w ? s_w - 1 : tp.x;
+  y = tp.y < 0 ? 0 : tp.y >= s_h ? s_h - 1 : tp.y;
   return true;
 }
 
@@ -185,15 +196,21 @@ static void touchCb(lv_indev_t*, lv_indev_data_t* data) {
 static uint32_t tickCb() { return millis(); }
 
 bool lvPortBegin(lgfx::LGFX_Device* dev, int w, int h) {
-  s_w = w;
-  s_h = h;
+  s_w = s_baseW = w;
+  s_h = s_baseH = h;
   s_dirtyTop = h;
   s_dirtyBottom = -1;
   size_t bytes = (size_t)w * h * 2;
   void* b1 = heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_SPIRAM);
-  s_bounce[0] = (uint8_t*)heap_caps_malloc(w * BOUNCE_ROWS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-  s_bounce[1] = (uint8_t*)heap_caps_malloc(w * BOUNCE_ROWS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  // Sized for the wider side, so a band fits in either orientation.
+  int wide = w > h ? w : h;
+  s_bounceBytes = (size_t)wide * BOUNCE_ROWS * 2;
+  s_bounce[0] = (uint8_t*)heap_caps_malloc(s_bounceBytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  s_bounce[1] = (uint8_t*)heap_caps_malloc(s_bounceBytes, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
   if (b1 == nullptr || s_bounce[0] == nullptr || s_bounce[1] == nullptr) return false;
+  s_frameBuf = b1;
+  s_frameBytes = bytes;
+  s_bandRows = (int)(s_bounceBytes / ((size_t)w * 2));
 
   dev->setColorDepth(16);
   s_bus = dev->getPanel()->getBus();
@@ -227,6 +244,34 @@ bool lvPortBegin(lgfx::LGFX_Device* dev, int w, int h) {
   lv_indev_set_read_cb(indev, touchCb);
   s_dev = dev;
   xTaskCreatePinnedToCore(pushTask, "lvpush", 4096, nullptr, 3, &s_pushTask, 1);
+  return true;
+}
+
+bool lvPortSetRotation(int quarters) {
+  if (s_disp == nullptr || quarters < 0 || quarters > 3) return false;
+  if (quarters == s_rotation) return true;
+  int w = (quarters & 1) ? s_baseH : s_baseW;
+  int h = (quarters & 1) ? s_baseW : s_baseH;
+  if ((size_t)w * 2 > s_bounceBytes || (size_t)w * h * 2 > s_frameBytes) return false;
+  flushWaitCb(s_disp);
+  // The push task only reads s_w and the bands while a frame is in flight,
+  // and none is now. MADCTL goes out from this (the UI) core.
+  s_dev->setRotation(quarters);
+  s_w = w;
+  s_h = h;
+  s_bandRows = (int)(s_bounceBytes / ((size_t)w * 2));
+  s_dirtyTop = h;
+  s_dirtyBottom = -1;
+  s_lastFrame = nullptr;
+  s_rotation = quarters;
+  // Hardware rotation: LVGL renders straight into the new shape. Re-setting
+  // the same buffer rebuilds its header for the new width and stride.
+  lv_display_set_resolution(s_disp, w, h);
+  lv_display_set_buffers(s_disp, s_frameBuf, nullptr, s_frameBytes, LV_DISPLAY_RENDER_MODE_DIRECT);
+  // A press that started in the old frame would land somewhere else.
+  lv_indev_reset(nullptr, nullptr);
+  s_waitLift = true;
+  lv_obj_invalidate(lv_screen_active());
   return true;
 }
 

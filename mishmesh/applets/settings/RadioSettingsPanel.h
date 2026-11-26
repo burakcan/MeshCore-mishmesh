@@ -2,6 +2,7 @@
 
 #include <mishmesh/core/SettingsPanel.h>
 #include <mishmesh/applets/settings/RadioStaging.h>
+#include <mishmesh/applets/settings/RadioDraft.h>
 #include <mishmesh/widgets/ListMenu.h>
 
 namespace mishmesh {
@@ -17,7 +18,7 @@ public:
   bool onInput(InputEvent ev) override;
 
   // RadioStagingTarget
-  const RadioConfig& stagedConfig() const override { return _staged; }
+  const RadioConfig& stagedConfig() const override { return _draft.cfg; }
   void stageFrequency(float mhz) override;
   void stageBandwidth(float khz) override;
   void stageSf(uint8_t sf) override;
@@ -47,8 +48,7 @@ private:
   void editFrequency();
   void editTxPower();
 
-  RadioConfig  _staged{915.0f, 250.0f, 10, 5, 20, false};
-  bool         _dirty = false;
+  RadioDraft   _draft;
   AppServices* _app = nullptr;
   AppletHost*  _host = nullptr;
   char         _scratch[16] = {0};

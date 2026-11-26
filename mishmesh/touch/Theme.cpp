@@ -64,6 +64,13 @@ static const char* const ICONS[] = {
   "\xEE\x86\xA2",   // UserPlus (user-plus)
   "\xEE\x92\x9C",   // Radar
   "\xEE\x82\xA5",   // Enter (corner-down-left)
+  "\xEE\x86\xAE",   // wifi
+  "\xEE\x97\xBC",   // wifi-high
+  "\xEE\x97\xBD",   // wifi-low
+  "\xEE\x97\xBE",   // wifi-zero
+  "\xEE\x86\xAF",   // wifi-off
+  "\xEE\x84\x8F",   // lock
+  "\xEE\x85\x89",   // refresh-cw
   "\xEE\x85\x80",   // play
   "\xEE\x84\xB2",   // pause
   "\xEE\x83\x96",   // flag

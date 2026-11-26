@@ -1,6 +1,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "Drawer.h"
+#include <mishmesh/core/Wifi.h>
 #include "State.h"
 #include "Ui.h"
 #include <string.h>
@@ -36,6 +37,7 @@ static Icon tileIcon(QuickTile t) {
     case QuickTile::Ble: return Icon::Bluetooth;
     case QuickTile::Gps: return Icon::Satellite;
     case QuickTile::Advert: return Icon::Radio;
+    case QuickTile::Wifi: return Icon::Wifi;
     default: return Icon::Moon;
   }
 }
@@ -114,21 +116,24 @@ void Drawer::attach(lv_obj_t* home, lv_obj_t* statusBar, AppServices* app, sound
   lv_obj_set_style_pad_hor(_panel, theme::SIDE_PAD, 0);
   lv_obj_set_style_pad_top(_panel, _padTop + theme::STATUS_BAR_H + theme::space(2), 0);
   lv_obj_set_style_pad_bottom(_panel, theme::space(2), 0);
-  lv_obj_set_style_pad_row(_panel, theme::space(3), 0);
   lv_obj_set_flex_flow(_panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(_panel, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_user_data(_panel, this);
 
-  // Bluetooth and GPS as pills, the sliders with their buttons, then Advert.
+  // Bluetooth and GPS as pills, the sliders with their buttons, then Wi-Fi and
+  // Advert.
   QuickTile all[QUICK_TILE_COUNT];
   int n = quickTiles(app, all);
   _count = 0;
-  lv_obj_t* pills = row(_panel);
+  _pills = row(_panel);
   for (int t = 0; t < n; t++)
-    if (all[t] == QuickTile::Ble || all[t] == QuickTile::Gps) pill(pills, all[t]);
+    if (all[t] == QuickTile::Ble || all[t] == QuickTile::Gps) pill(_pills, all[t]);
+  _middle = row(_panel);
   lv_obj_t* lightRow = row(_panel);
   _brightness = pillSlider(lightRow, Icon::Sun, UiPrefs::BACKLIGHT_MIN, 255, brightnessChanged);
   round(lightRow, QuickTile::Theme, Icon::Moon);
+  for (int t = 0; t < n; t++)
+    if (all[t] == QuickTile::Rotate) round(lightRow, all[t], Icon::Reset);
   lv_obj_t* soundRow = row(_panel);
   // A speaker takes any level; a buzzer has its four steps.
   _fine = snd != nullptr && snd->hasFineVolume();
@@ -138,7 +143,11 @@ void Drawer::attach(lv_obj_t* home, lv_obj_t* statusBar, AppServices* app, sound
   lv_obj_center(iconLabel(_mute, Icon::VolumeOff, 18, Token::Text));
   lv_obj_add_event_cb(_mute, muteClicked, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(_mute, dragEvent, LV_EVENT_ALL, this);
-  pill(_panel, QuickTile::Advert);
+  _bottom = row(_panel);
+  for (int t = 0; t < n; t++)
+    if (all[t] == QuickTile::Wifi) pill(_bottom, all[t]);
+  pill(_bottom, QuickTile::Advert);
+  arrange();
 
   // The handle says the panel can be pushed back up.
   lv_obj_t* handle = box(_panel);
@@ -157,8 +166,62 @@ void Drawer::attach(lv_obj_t* home, lv_obj_t* statusBar, AppServices* app, sound
   lv_obj_add_event_cb(_scrim, scrimClicked, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(_scrim, cancel, LV_EVENT_CANCEL, this);
   lv_obj_add_event_cb(home, homeDeleted, LV_EVENT_DELETE, this);
+  lv_obj_add_event_cb(home, homeResized, LV_EVENT_SIZE_CHANGED, this);
+  lv_obj_add_event_cb(_panel, panelResized, LV_EVENT_SIZE_CHANGED, this);
   _timer = lv_timer_create(tick, 1000, this);
   lv_timer_pause(_timer);
+}
+
+// Landscape: Bluetooth and GPS, then Wi-Fi and Advert, side by side. A
+// portrait pill is too narrow for "Bluetooth" or "Send advert" beside
+// another, so those two get a row each and GPS and Wi-Fi share one. Wi-Fi
+// goes back in front of Advert. The panel is sized after layout, in
+// panelResized().
+void Drawer::arrange() {
+  bool tall = portrait();
+  for (int i = 0; i < _count; i++) {
+    QuickTile t = _tiles[i];
+    lv_obj_t* b = _tile[i];
+    lv_obj_t* to = t == QuickTile::Ble    ? _pills
+                   : t == QuickTile::Gps  ? (tall ? _middle : _pills)
+                   : t == QuickTile::Wifi ? (tall ? _middle : _bottom)
+                   : t == QuickTile::Advert ? _bottom
+                                            : nullptr;
+    if (to == nullptr || lv_obj_get_parent(b) == to) continue;
+    lv_obj_set_parent(b, to);
+    if (to == _bottom) lv_obj_move_to_index(b, 0);
+  }
+  if (lv_obj_get_child_count(_middle) > 0) lv_obj_remove_flag(_middle, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(_middle, LV_OBJ_FLAG_HIDDEN);
+  // Three pill rows: tighter, so a tap below the panel still closes it.
+  lv_obj_set_style_pad_row(_panel, theme::space(tall ? 2 : 3), 0);
+}
+
+// Home turned with the drawer up or down: the cover follows the display, the
+// pills rearrange, and the panel's new height arrives in panelResized().
+void Drawer::homeResized(lv_event_t* e) {
+  Drawer* d = (Drawer*)lv_event_get_user_data(e);
+  if (d->_home != lv_event_get_target(e)) return;
+  int32_t w = lv_display_get_horizontal_resolution(nullptr);
+  lv_obj_set_size(d->_scrim, w, lv_display_get_vertical_resolution(nullptr));
+  lv_obj_set_width(d->_panel, w);
+  d->arrange();
+}
+
+// Open stays open and shut stays shut at the new height.
+void Drawer::panelResized(lv_event_t* e) {
+  Drawer* d = (Drawer*)lv_event_get_user_data(e);
+  if (d->_panel != lv_event_get_target(e)) return;
+  int32_t h = lv_obj_get_height(d->_panel);
+  if (h == d->_height) return;
+  bool open = d->_target == 0;
+  lv_anim_delete(d->_panel, animY);
+  d->_dragging = false;
+  d->_height = h;
+  d->_target = open ? 0 : -h;
+  d->setY(d->_target);
+  // A close cut short here never reaches animDone().
+  if (!open) d->release();
 }
 
 // A round button; on (checked) fills with the accent.
@@ -207,7 +270,7 @@ void Drawer::track(lv_obj_t* b, QuickTile t) {
   _tile[i] = b;
   lv_obj_set_user_data(b, (void*)(intptr_t)i);
   lv_obj_add_event_cb(b, tileShort, LV_EVENT_SHORT_CLICKED, this);
-  if (t == QuickTile::Advert) lv_obj_add_event_cb(b, tileLong, LV_EVENT_LONG_PRESSED, this);
+  if (t == QuickTile::Advert || t == QuickTile::Wifi) lv_obj_add_event_cb(b, tileLong, LV_EVENT_LONG_PRESSED, this);
   lv_obj_add_event_cb(b, dragEvent, LV_EVENT_ALL, this);
 }
 
@@ -235,9 +298,9 @@ void Drawer::refresh() {
   for (int i = 0; i < _count; i++) {
     lv_obj_t* b = _tile[i];
     QuickTile t = _tiles[i];
-    // Theme's button is lit while the dark scheme is on.
+    // Theme's button is lit while the dark scheme is on, Rotate's in portrait.
     bool on = t == QuickTile::Theme ? !quickTileOn(t, _app, _snd) : quickTileOn(t, _app, _snd);
-    if (t == QuickTile::Theme) {
+    if (t == QuickTile::Theme || t == QuickTile::Rotate) {
       if (on) lv_obj_add_state(b, LV_STATE_CHECKED);
       else lv_obj_remove_state(b, LV_STATE_CHECKED);
       setColor(lv_obj_get_child(b, 0), on ? Token::OnAccent : Token::Text);
@@ -247,9 +310,8 @@ void Drawer::refresh() {
     lv_obj_set_style_bg_color(dot, theme::color(on ? Token::Accent : Token::Line), 0);
     setColor(lv_obj_get_child(dot, 0), on ? Token::OnAccent : Token::Text);
     if (i == _flashTile && (int32_t)(_flashUntil - lv_tick_get()) > 0) continue;
-    char st[24];
-    quickTileState(t, _app, _snd, st, sizeof(st));
-    if (st[0] >= 'a' && st[0] <= 'z') st[0] -= 32;
+    char st[36];
+    quickTileState(t, _app, _snd, st, sizeof(st), true);
     setText(lv_obj_get_child(lv_obj_get_child(b, PILL_TEXT), TEXT_STATE), st);
   }
   bool muted = level() == 0;
@@ -434,6 +496,13 @@ void Drawer::scrimClicked(lv_event_t* e) {
 void Drawer::cancel(lv_event_t* e) { ((Drawer*)lv_event_get_user_data(e))->snap(false); }
 
 void Drawer::activate(int i, bool longPress) {
+  // Wi-Fi's settings: on a hold, or when switching on has nothing to join.
+  if (_tiles[i] == QuickTile::Wifi && _app->wifi() != nullptr &&
+      (longPress || (!_app->wifi()->enabled() && _app->wifi()->savedCount() == 0))) {
+    if (!_app->wifi()->enabled()) _app->wifi()->setEnabled(true);
+    _host->openWifi();
+    return;
+  }
   const char* msg = quickTileActivate(_tiles[i], longPress, _app, _snd);
   if (_tiles[i] == QuickTile::Theme) _host->themeChanged();
   refresh();

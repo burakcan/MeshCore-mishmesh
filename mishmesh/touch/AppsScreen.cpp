@@ -3,6 +3,7 @@
 #include "AppsScreen.h"
 #include "State.h"
 #include "Ui.h"
+#include <mishmesh/core/UiPrefs.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -13,7 +14,6 @@ using theme::Icon;
 using theme::Token;
 using theme::Type;
 
-static const int COLS = 4;
 static const int BADGE_H = 16;
 
 struct Tile {
@@ -33,9 +33,40 @@ static const Tile TILES[] = {
   {AppsScreen::App::About, "About", Icon::Info},
 };
 static const int TILE_COUNT = sizeof(TILES) / sizeof(TILES[0]);
+static_assert(UiPrefs::TOUCH_APP_COUNT == (int)AppsScreen::App::About + 1,
+              "UiPrefs::TOUCH_APP_COUNT must track AppsScreen::App");
+
+const char* AppsScreen::appLabel(App a) {
+  for (int i = 0; i < TILE_COUNT; i++)
+    if (TILES[i].app == a) return TILES[i].label;
+  return "";
+}
+
+Icon AppsScreen::appIcon(App a) {
+  for (int i = 0; i < TILE_COUNT; i++)
+    if (TILES[i].app == a) return TILES[i].icon;
+  return Icon::Grid;
+}
 
 static const int32_t COL_DSC[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
 static const int32_t ROW_DSC[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+static const int32_t TALL_COL_DSC[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+static const int32_t TALL_ROW_DSC[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+static_assert(TILE_COUNT <= 8, "the landscape grid holds 4x2 tiles");
+
+// Four columns in landscape, three in portrait.
+static void layTiles(lv_obj_t* grid) {
+  bool tall = portrait();
+  int cols = tall ? 3 : 4;
+  lv_obj_set_grid_dsc_array(grid, tall ? TALL_COL_DSC : COL_DSC, tall ? TALL_ROW_DSC : ROW_DSC);
+  for (int i = 0; i < (int)lv_obj_get_child_count(grid); i++)
+    lv_obj_set_grid_cell(lv_obj_get_child(grid, i), LV_GRID_ALIGN_STRETCH, i % cols, 1, LV_GRID_ALIGN_STRETCH,
+                         i / cols, 1);
+}
+
+static void screenTurned(lv_event_t* e) {
+  if (turned(e)) layTiles((lv_obj_t*)lv_event_get_user_data(e));
+}
 
 lv_obj_t* AppsScreen::build(AvailableFn available, OpenFn onOpen, BackFn onBack, void* ctx) {
   _onOpen = onOpen;
@@ -53,14 +84,12 @@ lv_obj_t* AppsScreen::build(AvailableFn available, OpenFn onOpen, BackFn onBack,
   lv_obj_set_style_pad_bottom(grid, theme::SIDE_PAD, 0);
   lv_obj_set_style_pad_row(grid, theme::space(3), 0);
   lv_obj_set_style_pad_column(grid, theme::space(3), 0);
-  lv_obj_set_grid_dsc_array(grid, COL_DSC, ROW_DSC);
 
   for (int i = 0; i < TILE_COUNT; i++) {
     const Tile& t = TILES[i];
     bool live = available(t.app);
     lv_obj_t* tile = button(grid, live ? tileClicked : nullptr, this);
     lv_obj_set_user_data(tile, (void*)(uintptr_t)t.app);
-    lv_obj_set_grid_cell(tile, LV_GRID_ALIGN_STRETCH, i % COLS, 1, LV_GRID_ALIGN_STRETCH, i / COLS, 1);
     lv_obj_set_flex_flow(tile, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(tile, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(tile, theme::space(2), 0);
@@ -75,6 +104,8 @@ lv_obj_t* AppsScreen::build(AvailableFn available, OpenFn onOpen, BackFn onBack,
       lv_subject_add_observer_obj(state::unreadCount(), unreadChanged, b, nullptr);
     }
   }
+  layTiles(grid);
+  lv_obj_add_event_cb(scr, screenTurned, LV_EVENT_SIZE_CHANGED, grid);
   return scr;
 }
 

@@ -41,6 +41,8 @@ private:
   uint32_t _newestStamp = 0;  // newest message's time: where it went tells what arrived
   int _divider = -1;          // first unread message when the chat was opened
   bool _unseenBelow = false;  // a message arrived below the view and was not seen yet
+  bool _pinPending = false;   // a resize is in progress; see listResized()
+  bool _pinBottom = false;
 
   int _actionIndex = -1;      // follows the message when the log rotates; -1 once dropped
   MsgActions _actions;
@@ -62,6 +64,8 @@ private:
   static void measured(void* ctx, int index, const MessageView& m);
   static void changed(lv_observer_t* o, lv_subject_t* s);
   static void scrolled(lv_event_t* e);
+  static void listResized(lv_event_t* e);
+  static void pinAfterResize(lv_timer_t* t);
   static void deleted(lv_event_t* e);
   static void backClicked(lv_event_t* e);
   static void settingsClicked(lv_event_t* e);

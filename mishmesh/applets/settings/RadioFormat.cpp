@@ -16,6 +16,12 @@ const char* formatRadioField(char* buf, size_t cap, int idx, const RadioConfig& 
   return buf;
 }
 
+const char* formatRepeater(char* buf, size_t cap, const RadioConfig& cfg) {
+  if (cfg.repeater) snprintf(buf, cap, "%.3f MHz", (double)cfg.freqMhz);
+  else snprintf(buf, cap, "Off");
+  return buf;
+}
+
 bool txPaOutputDeciDbm(const TxPaTable* pa, int setting, int16_t& out) {
   if (!pa || !pa->deciDbm) return false;
   int i = setting - pa->firstSetting;

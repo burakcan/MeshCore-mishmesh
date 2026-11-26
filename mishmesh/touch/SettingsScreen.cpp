@@ -19,21 +19,20 @@ struct Entry {
 };
 
 bool always(AppServices*) { return true; }
-bool never(AppServices*) { return false; }
 bool hasWifi(AppServices* app) { return app != nullptr && app->wifi() != nullptr; }
 
 const Entry ENTRIES[] = {
   {SettingsSection::Home, "Home", Icon::Grid, always},
   {SettingsSection::Display, "Display", Icon::Sun, always},
-  {SettingsSection::Battery, "Battery", Icon::BatteryFull, never},
+  {SettingsSection::Battery, "Battery", Icon::BatteryFull, always},
   {SettingsSection::Contacts, "Contacts", Icon::Users, always},
   {SettingsSection::Messages, "Messages", Icon::Chat, always},
-  {SettingsSection::Advert, "Advert", Icon::Radio, never},
-  {SettingsSection::Radio, "Radio", Icon::Radio, never},
+  {SettingsSection::Advert, "Advert", Icon::Radio, always},
+  {SettingsSection::Radio, "Radio", Icon::Radar, always},
   {SettingsSection::Wifi, "Wi-Fi", Icon::Wifi, hasWifi},
   {SettingsSection::Time, "Time & date", Icon::Clock, always},
-  {SettingsSection::Experimental, "Experimental", Icon::Cpu, never},
-  {SettingsSection::SystemInfo, "System info", Icon::Info, never},
+  {SettingsSection::Experimental, "Experimental", Icon::Cpu, always},
+  {SettingsSection::SystemInfo, "System info", Icon::Info, always},
 };
 
 }  // namespace

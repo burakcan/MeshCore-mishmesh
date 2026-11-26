@@ -97,8 +97,8 @@ lv_obj_t* ClockScreen::build(AppServices* app, sound::SoundEngine* sound, Nav* n
   for (int i = 0; i < TAB_COUNT; i++) {
     _tabs[i] = tab(tabs, TABS[i].icon, TABS[i].label, tabClicked, this);
     lv_obj_set_user_data(_tabs[i], (void*)(intptr_t)i);
-    setTabChecked(_tabs[i], i == _tab);
   }
+  fitTabs();
   headerAction(h, Icon::Settings, settingsClicked, this);
 
   _body = box(scr);
@@ -112,6 +112,8 @@ lv_obj_t* ClockScreen::build(AppServices* app, sound::SoundEngine* sound, Nav* n
 
   _screen = scr;
   lv_obj_add_event_cb(scr, deleted, LV_EVENT_DELETE, this);
+  // The body follows through shape() on the next tick.
+  lv_obj_add_event_cb(scr, screenTurned, LV_EVENT_SIZE_CHANGED, this);
   fill();
   // A screen still sliding out shares this instance; its timer goes first.
   if (_tick != nullptr) lv_timer_delete(_tick);
@@ -124,7 +126,21 @@ uint32_t ClockScreen::shape() const {
   bool timer = s.tmRunning() || s.tmPaused();
   bool fmt12h = _app != nullptr && _app->timeFormat12h();
   return (uint32_t)_tab | (timer ? 1u << 4 : 0) | (s.pmActive() ? 1u << 5 : 0) | ((uint32_t)s.cityCount() << 6) |
-         (fmt12h ? 1u << 10 : 0);
+         (fmt12h ? 1u << 10 : 0) | (portrait() ? 1u << 11 : 0);
+}
+
+// Five tabs with a label on the checked one, back and gear fill 320 px; at
+// 240 the tabs go icon only.
+void ClockScreen::fitTabs() {
+  for (int i = 0; i < TAB_COUNT; i++) {
+    setTabCompact(_tabs[i], portrait());
+    setTabChecked(_tabs[i], i == _tab);
+  }
+}
+
+void ClockScreen::screenTurned(lv_event_t* e) {
+  ClockScreen* self = (ClockScreen*)lv_event_get_user_data(e);
+  if (self->_screen == lv_event_get_target(e) && turned(e)) self->fitTabs();
 }
 
 void ClockScreen::fill() {
@@ -163,14 +179,48 @@ void ClockScreen::update() {
   }
 }
 
-// A row of the body: the ring or readout on the left, actions on the right.
+// The body around a ring: the ring on the left and a side column on the
+// right, or in portrait the ring above it.
+lv_obj_t* ClockScreen::ringRow() {
+  bool tall = portrait();
+  lv_obj_t* row = box(_body);
+  lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_flex_flow(row, tall ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(row, theme::space(6), 0);
+  lv_obj_set_style_pad_row(row, theme::space(3), 0);
+  return row;
+}
+
 lv_obj_t* ClockScreen::sideColumn(lv_obj_t* parent) {
   lv_obj_t* col = box(parent);
   lv_obj_set_height(col, LV_SIZE_CONTENT);
-  lv_obj_set_flex_grow(col, 1);
+  if (portrait()) lv_obj_set_width(col, LV_PCT(100));
+  else lv_obj_set_flex_grow(col, 1);
   lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(col, theme::space(3), 0);
   return col;
+}
+
+// Pause and Reset: stacked full width beside a ring, side by side under one
+// (a stack does not fit below the 160 px ring in portrait).
+void ClockScreen::ringActions(lv_obj_t* side, lv_event_cb_t toggle, lv_event_cb_t reset) {
+  lv_obj_t* at = side;
+  if (portrait()) {
+    at = box(side);
+    lv_obj_set_size(at, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(at, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(at, theme::space(3), 0);
+  }
+  _primary = actionButton(at, Icon::Pause, "Pause", true, toggle, this);
+  _secondary = actionButton(at, Icon::Reset, "Reset", false, reset, this);
+  if (at == side) {
+    lv_obj_set_width(_primary, LV_PCT(100));
+    lv_obj_set_width(_secondary, LV_PCT(100));
+  } else {
+    lv_obj_set_flex_grow(_primary, 1);
+    lv_obj_set_flex_grow(_secondary, 1);
+  }
 }
 
 lv_obj_t* ClockScreen::buildRing(lv_obj_t* parent) {
@@ -184,16 +234,23 @@ lv_obj_t* ClockScreen::buildRing(lv_obj_t* parent) {
   return in;
 }
 
+// Portrait stacks the readout, the laps and the actions in one column.
 void ClockScreen::buildStopwatch() {
+  bool tall = portrait();
   lv_obj_t* row = box(_body);
   lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_flow(row, tall ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(row, theme::space(5), 0);
 
-  lv_obj_t* left = box(row);
-  lv_obj_set_height(left, LV_PCT(100));
-  lv_obj_set_flex_grow(left, 1);
-  lv_obj_set_flex_flow(left, LV_FLEX_FLOW_COLUMN);
+  lv_obj_t* left = row;
+  if (tall) {
+    lv_obj_set_style_pad_row(row, theme::space(3), 0);
+  } else {
+    left = box(row);
+    lv_obj_set_height(left, LV_PCT(100));
+    lv_obj_set_flex_grow(left, 1);
+    lv_obj_set_flex_flow(left, LV_FLEX_FLOW_COLUMN);
+  }
   lv_obj_set_flex_align(left, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
   lv_obj_t* readout = box(left);
@@ -220,7 +277,13 @@ void ClockScreen::buildStopwatch() {
   lv_obj_set_flex_grow(_primary, 1);
 
   _laps = card(row);
-  lv_obj_set_size(_laps, 112, LV_PCT(100));
+  if (tall) {
+    lv_obj_set_width(_laps, LV_PCT(100));
+    lv_obj_set_flex_grow(_laps, 1);
+    lv_obj_move_to_index(_laps, 1);
+  } else {
+    lv_obj_set_size(_laps, 112, LV_PCT(100));
+  }
   lv_obj_set_flex_flow(_laps, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_ver(_laps, theme::space(1), 0);
   lv_obj_add_flag(_laps, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
@@ -306,11 +369,15 @@ void ClockScreen::buildTimerIdle() {
 
   lv_obj_t* presets = box(_body);
   lv_obj_set_size(presets, LV_PCT(100), LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(presets, LV_FLEX_FLOW_ROW);
+  // Six chips are too narrow for their labels at 240: two lines of three.
+  bool tall = portrait();
+  lv_obj_set_flex_flow(presets, tall ? LV_FLEX_FLOW_ROW_WRAP : LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(presets, theme::space(2), 0);
+  lv_obj_set_style_pad_row(presets, theme::space(2), 0);
   for (int i = 0; i < PRESET_COUNT; i++) {
     _chips[i] = chip(presets, PRESET_LABELS[i], tmPreset, this);
     lv_obj_set_user_data(_chips[i], (void*)(intptr_t)i);
+    if (tall) lv_obj_set_width(_chips[i], LV_PCT(30));
     lv_obj_set_flex_grow(_chips[i], 1);
     lv_obj_set_height(_chips[i], 32);
   }
@@ -320,11 +387,7 @@ void ClockScreen::buildTimerIdle() {
 }
 
 void ClockScreen::buildTimerRunning() {
-  lv_obj_t* row = box(_body);
-  lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(row, theme::space(6), 0);
+  lv_obj_t* row = ringRow();
   lv_obj_t* in = buildRing(row);
   _big = label(in, Type::Numeral, Token::Text, "");
   _caption = label(in, Type::Small, Token::TextDim, "");
@@ -337,10 +400,7 @@ void ClockScreen::buildTimerRunning() {
   lv_obj_set_style_pad_column(_small, theme::space(2), 0);
   iconLabel(_small, Icon::Bell, 14, Token::TextDim);
   label(_small, Type::Small, Token::TextDim, "");
-  _primary = actionButton(side, Icon::Pause, "Pause", true, tmToggle, this);
-  lv_obj_set_width(_primary, LV_PCT(100));
-  _secondary = actionButton(side, Icon::Reset, "Reset", false, tmReset, this);
-  lv_obj_set_width(_secondary, LV_PCT(100));
+  ringActions(side, tmToggle, tmReset);
 }
 
 void ClockScreen::updateTimer(uint32_t now) {
@@ -384,15 +444,20 @@ void ClockScreen::buildPomodoroIdle() {
   ClockService& s = clockService();
   static const int32_t COLS[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
   static const int32_t ROWS[] = {LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  static const int32_t TALL[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  // 2x2 in portrait: a quarter of 240 is too narrow for the tiles.
+  bool tall = portrait();
+  int cols = tall ? 2 : 4;
   lv_obj_t* grid = box(_body);
   lv_obj_set_width(grid, LV_PCT(100));
   lv_obj_set_flex_grow(grid, 1);
   lv_obj_set_style_pad_column(grid, theme::space(2), 0);
-  lv_obj_set_grid_dsc_array(grid, COLS, ROWS);
+  lv_obj_set_style_pad_row(grid, theme::space(2), 0);
+  lv_obj_set_grid_dsc_array(grid, tall ? TALL : COLS, tall ? TALL : ROWS);
   for (int i = 0; i < POMO_FIELD_COUNT; i++) {
     lv_obj_t* t = tappableCard(grid, pmTile, this);
     lv_obj_set_user_data(t, (void*)(intptr_t)i);
-    lv_obj_set_grid_cell(t, LV_GRID_ALIGN_STRETCH, i, 1, LV_GRID_ALIGN_STRETCH, 0, 1);
+    lv_obj_set_grid_cell(t, LV_GRID_ALIGN_STRETCH, i % cols, 1, LV_GRID_ALIGN_STRETCH, i / cols, 1);
     lv_obj_set_flex_flow(t, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(t, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_hor(t, theme::space(3), 0);
@@ -423,13 +488,19 @@ void ClockScreen::buildPomodoroIdle() {
   fmtMinutes(total, sizeof(total), (uint32_t)n * s.pmFocusMin() + (uint32_t)(n - 1) * s.pmShortMin() + s.pmLongMin());
   lv_obj_set_style_margin_left(label(strip, Type::Caption, Token::TextDim, total), theme::space(2), 0);
 
+  // Portrait has no room for the switch card beside Start: one above the other.
   lv_obj_t* bottom = box(_body);
-  lv_obj_set_size(bottom, LV_PCT(100), theme::ROW_H);
-  lv_obj_set_flex_flow(bottom, LV_FLEX_FLOW_ROW);
+  lv_obj_set_size(bottom, LV_PCT(100), tall ? LV_SIZE_CONTENT : theme::ROW_H);
+  lv_obj_set_flex_flow(bottom, tall ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(bottom, theme::space(3), 0);
+  lv_obj_set_style_pad_row(bottom, theme::space(3), 0);
   lv_obj_t* autoCard = tappableCard(bottom, pmAutoCard, this);
-  lv_obj_set_height(autoCard, LV_PCT(100));
-  lv_obj_set_flex_grow(autoCard, 1);
+  if (tall) {
+    lv_obj_set_size(autoCard, LV_PCT(100), theme::ROW_H);
+  } else {
+    lv_obj_set_height(autoCard, LV_PCT(100));
+    lv_obj_set_flex_grow(autoCard, 1);
+  }
   lv_obj_set_style_pad_hor(autoCard, theme::space(4), 0);
   lv_obj_set_flex_flow(autoCard, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(autoCard, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -439,16 +510,12 @@ void ClockScreen::buildPomodoroIdle() {
   if (s.pmAutoAdvance()) lv_obj_add_state(_switch, LV_STATE_CHECKED);
   lv_obj_add_event_cb(_switch, pmAuto, LV_EVENT_VALUE_CHANGED, this);
   _primary = actionButton(bottom, Icon::Play, "Start", true, pmToggle, this);
-  lv_obj_set_width(_primary, 112);
+  lv_obj_set_width(_primary, tall ? LV_PCT(100) : 112);
 }
 
 void ClockScreen::buildPomodoroRunning() {
   ClockService& s = clockService();
-  lv_obj_t* row = box(_body);
-  lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(row, theme::space(6), 0);
+  lv_obj_t* row = ringRow();
   lv_obj_t* in = buildRing(row);
   _phase = label(in, Type::Caption, Token::Accent, "");
   _big = label(in, Type::Numeral, Token::Text, "");
@@ -464,10 +531,7 @@ void ClockScreen::buildPomodoroRunning() {
   lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
   _small = label(text, Type::BodyStrong, Token::Text, "");
   _caption = label(text, Type::Small, Token::TextDim, "");
-  _primary = actionButton(side, Icon::Pause, "Pause", true, pmToggle, this);
-  lv_obj_set_width(_primary, LV_PCT(100));
-  _secondary = actionButton(side, Icon::Reset, "Reset", false, pmReset, this);
-  lv_obj_set_width(_secondary, LV_PCT(100));
+  ringActions(side, pmToggle, pmReset);
 }
 
 void ClockScreen::updatePomodoro(uint32_t now) {
@@ -512,9 +576,11 @@ void ClockScreen::updatePomodoro(uint32_t now) {
 }
 
 void ClockScreen::buildAlarm() {
+  // The display digits, suffix and switch need ~240 px; portrait has 216.
+  bool tall = portrait();
   lv_obj_t* c = tappableCard(_body, alEdit, this);
   lv_obj_set_size(c, LV_PCT(100), 100);
-  lv_obj_set_style_pad_hor(c, theme::space(6), 0);
+  lv_obj_set_style_pad_hor(c, theme::space(tall ? 4 : 6), 0);
   lv_obj_set_flex_flow(c, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_t* left = box(c);
@@ -527,9 +593,9 @@ void ClockScreen::buildAlarm() {
   lv_obj_set_flex_flow(time, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(time, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
   lv_obj_set_style_pad_column(time, theme::space(2), 0);
-  _big = label(time, Type::Display, Token::Text, "");
+  _big = label(time, tall ? Type::Numeral : Type::Display, Token::Text, "");
   _small = label(time, Type::Title, Token::TextDim, "");
-  lv_obj_set_style_pad_bottom(_small, theme::space(3), 0);
+  lv_obj_set_style_pad_bottom(_small, theme::space(tall ? 1 : 3), 0);
   _caption = label(left, Type::Small, Token::Accent, "");
   _switch = lv_switch_create(c);
   lv_obj_set_size(_switch, 52, 30);
@@ -570,18 +636,25 @@ void ClockScreen::buildWorld() {
   ClockService& s = clockService();
   static const int32_t COLS[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
   static const int32_t ROWS[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  static const int32_t TALL_COLS[] = {LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  static const int32_t TALL_ROWS[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  // Portrait: half of 240 is narrower than a time, so one city per row with
+  // the time on the right (see wideCard()).
+  static_assert(ClockService::MAX_CITIES <= 4, "the World grids hold four cards");
+  bool tall = portrait();
+  int cols = tall ? 1 : 2;
   lv_obj_t* grid = box(_body);
   lv_obj_set_size(grid, LV_PCT(100), LV_PCT(100));
   lv_obj_set_style_pad_row(grid, theme::space(3), 0);
   lv_obj_set_style_pad_column(grid, theme::space(3), 0);
-  lv_obj_set_grid_dsc_array(grid, COLS, ROWS);
+  lv_obj_set_grid_dsc_array(grid, tall ? TALL_COLS : COLS, tall ? TALL_ROWS : ROWS);
   int n = s.cityCount();
   for (int i = 0; i < n; i++) {
     lv_obj_t* c = tappableCard(grid, cityClicked, this);
     _cities[i] = c;
     lv_obj_set_user_data(c, (void*)(intptr_t)i);
-    lv_obj_set_grid_cell(c, LV_GRID_ALIGN_STRETCH, i % 2, 1, LV_GRID_ALIGN_STRETCH, i / 2, 1);
-    lv_obj_set_style_pad_hor(c, theme::space(5), 0);
+    lv_obj_set_grid_cell(c, LV_GRID_ALIGN_STRETCH, i % cols, 1, LV_GRID_ALIGN_STRETCH, i / cols, 1);
+    lv_obj_set_style_pad_hor(c, theme::space(tall ? 4 : 5), 0);
     lv_obj_set_style_pad_ver(c, theme::space(3), 0);
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(c, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
@@ -601,10 +674,11 @@ void ClockScreen::buildWorld() {
     label(time, Type::Numeral, Token::Text, "");
     lv_obj_set_style_pad_bottom(label(time, Type::Small, Token::TextDim, ""), theme::space(1), 0);
     label(c, Type::Caption, Token::TextDim, "");
+    if (tall) wideCard(c);
   }
   if (n < ClockService::MAX_CITIES) {
     lv_obj_t* add = tappableCard(grid, cityAdd, this);
-    lv_obj_set_grid_cell(add, LV_GRID_ALIGN_STRETCH, n % 2, 1, LV_GRID_ALIGN_STRETCH, n / 2, 1);
+    lv_obj_set_grid_cell(add, LV_GRID_ALIGN_STRETCH, n % cols, 1, LV_GRID_ALIGN_STRETCH, n / cols, 1);
     lv_obj_set_flex_flow(add, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(add, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(add, theme::space(1), 0);
@@ -612,6 +686,19 @@ void ClockScreen::buildWorld() {
     iconLabel(add, Icon::Plus, 18, Token::TextDim);
     label(add, Type::Small, Token::TextDim, "Add city");
   }
+}
+
+// A city card on one row: name over caption on the left, the time on the
+// right across both. The children keep buildWorld()'s order.
+void ClockScreen::wideCard(lv_obj_t* c) {
+  static const int32_t COLS[] = {LV_GRID_FR(1), LV_GRID_CONTENT, LV_GRID_TEMPLATE_LAST};
+  static const int32_t ROWS[] = {LV_GRID_CONTENT, LV_GRID_CONTENT, LV_GRID_TEMPLATE_LAST};
+  lv_obj_set_grid_dsc_array(c, COLS, ROWS);
+  lv_obj_set_grid_align(c, LV_GRID_ALIGN_STRETCH, LV_GRID_ALIGN_SPACE_EVENLY);
+  lv_obj_set_style_pad_column(c, theme::space(3), 0);
+  lv_obj_set_grid_cell(lv_obj_get_child(c, CITY_TOP), LV_GRID_ALIGN_STRETCH, 0, 1, LV_GRID_ALIGN_CENTER, 0, 1);
+  lv_obj_set_grid_cell(lv_obj_get_child(c, CITY_TIME), LV_GRID_ALIGN_END, 1, 1, LV_GRID_ALIGN_CENTER, 0, 2);
+  lv_obj_set_grid_cell(lv_obj_get_child(c, CITY_CAPTION), LV_GRID_ALIGN_START, 0, 1, LV_GRID_ALIGN_CENTER, 1, 1);
 }
 
 void ClockScreen::updateWorld() {

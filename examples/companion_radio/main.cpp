@@ -107,6 +107,28 @@ MultiSerialInterface interface_manager;
 #endif
 
 /* GLOBAL OBJECTS */
+// [mishmesh] With MISHMESH_GLOBALS_IN_PSRAM the two largest globals (the mesh
+// state with its contact table, and the UI) are built in PSRAM, leaving the
+// internal RAM to WiFi, Bluetooth and the display. PSRAM is already on the heap
+// when global constructors run (SPIRAM_BOOT_INIT).
+#ifdef MISHMESH_GLOBALS_IN_PSRAM
+  #include <esp_heap_caps.h>
+  #include <new>
+  #include <utility>
+  template <typename T, typename... A> static T& inPsram(A&&... a) {
+    void* p = heap_caps_malloc(sizeof(T), MALLOC_CAP_SPIRAM);
+    if (p == nullptr) p = ::operator new(sizeof(T));
+    return *new (p) T(std::forward<A>(a)...);
+  }
+  #ifdef DISPLAY_CLASS
+    #include "UITask.h"
+    UITask& ui_task = inPsram<UITask>(&board, &interface_manager);
+  #endif
+  StdRNG fast_rng;
+  SimpleMeshTables tables;
+  MyMesh& the_mesh = inPsram<MyMesh>(radio_driver, fast_rng, rtc_clock, tables, store);
+#else
+// [/mishmesh]
 #ifdef DISPLAY_CLASS
   #include "UITask.h"
   UITask ui_task(&board, &interface_manager);
@@ -115,6 +137,9 @@ MultiSerialInterface interface_manager;
 StdRNG fast_rng;
 SimpleMeshTables tables;
 MyMesh the_mesh(radio_driver, fast_rng, rtc_clock, tables, store);
+// [mishmesh]
+#endif
+// [/mishmesh]
 
 /* END GLOBAL OBJECTS */
 

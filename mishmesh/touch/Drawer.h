@@ -25,6 +25,7 @@ public:
     virtual void drawerOpened(lv_obj_t* scrim) = 0;
     virtual void drawerClosed() = 0;
     virtual void themeChanged() = 0;
+    virtual void openWifi() = 0;
   };
 
   // statusBar is Home's own; it stays drawn over the panel.
@@ -40,6 +41,11 @@ private:
   lv_obj_t* _scrim = nullptr;
   lv_obj_t* _hint = nullptr;
   lv_obj_t* _panel = nullptr;
+  // Pill rows. _middle only holds pills in portrait, where two long names
+  // do not fit side by side.
+  lv_obj_t* _pills = nullptr;
+  lv_obj_t* _middle = nullptr;
+  lv_obj_t* _bottom = nullptr;
   DisplayDriver* _display = nullptr;
   lv_obj_t* _volume = nullptr;
   lv_obj_t* _brightness = nullptr;
@@ -73,6 +79,7 @@ private:
   int level() const;
   void apply(int v, bool save);
   void refresh();
+  void arrange();
   void setY(int32_t y);
   void snap(bool open);
   void release();
@@ -88,6 +95,8 @@ private:
   static void brightnessChanged(lv_event_t* e);
   static void muteClicked(lv_event_t* e);
   static void homeDeleted(lv_event_t* e);
+  static void homeResized(lv_event_t* e);
+  static void panelResized(lv_event_t* e);
   static void animY(void* panel, int32_t y);
   static void animDone(lv_anim_t* a);
 };

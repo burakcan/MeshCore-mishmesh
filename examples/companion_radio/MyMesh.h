@@ -486,4 +486,10 @@ private:
   AdvertPath advert_paths[ADVERT_PATH_TABLE_SIZE]; // circular table
 };
 
+// [mishmesh] built in PSRAM by main.cpp on boards that set this
+#ifdef MISHMESH_GLOBALS_IN_PSRAM
+extern MyMesh& the_mesh;
+#else
 extern MyMesh the_mesh;
+#endif
+// [/mishmesh]

@@ -28,9 +28,24 @@ static const int MAX_INDICATORS = 8;
 // Nobody reads a lock screen for long: it goes dark sooner than the rest.
 static const uint32_t LOCK_IDLE_MS = 10000;
 
+#ifdef MISHMESH_TOUCH_ROTATION
+// UiPrefs rotation choice to the panel's quarter turns. Which way quarter 1
+// turns the glass is not verified yet: if Portrait comes out upside down,
+// swap 1 and 3 here.
+static const int PANEL_QUARTERS[UiPrefs::ROTATIONS] = {0, 1, 2, 3};
+
+static bool turnPanel(int choice) { return lvPortSetRotation(PANEL_QUARTERS[choice & 3]); }
+#endif
+
 bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const AppletContext& ctx,
                        uint32_t autoOffMs, uint32_t wakeHomeMs, int backPin) {
   if (!lvPortBegin(dev, dev->width(), dev->height())) return false;
+#ifdef MISHMESH_TOUCH_ROTATION
+  // Landscape is what the port came up in; a saved turn that cannot be made
+  // falls back to it so the setting matches the glass.
+  if (!turnPanel(uiPrefs().rotation())) uiPrefs().setRotation(0);
+  _rotApplied = uiPrefs().rotation();
+#endif
   theme::begin(lv_display_get_default());
   // Mono's dark-mode preference picks the touch scheme too.
   theme::setScheme(uiPrefs().darkMode() ? theme::Scheme::Dark : theme::Scheme::Light);
@@ -58,6 +73,7 @@ bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const Apple
     lv_indev_set_user_data(back, this);
     lv_indev_set_group(back, _keys);
   }
+  lv_obj_add_event_cb(lv_layer_top(), topResized, LV_EVENT_SIZE_CHANGED, this);
   lv_timer_create(stateTick, 1000, this);
   refreshState();
   _lastInputMs = _wokeAt = millis();
@@ -178,6 +194,7 @@ void TouchShell::push(ScreenId id, bool keepBelow) {
 
 void TouchShell::pop() {
   if (_depth <= 1) return;
+  leaving(_stack[_depth - 1]);
   _depth--;
   lv_obj_t* kept = _kept[_depth - 1];
   _kept[_depth - 1] = nullptr;
@@ -190,12 +207,19 @@ void TouchShell::pop() {
 }
 
 void TouchShell::goHome() {
+  for (int i = _depth - 1; i > 0; i--) leaving(_stack[i]);
   for (int i = 0; i < MAX_DEPTH; i++) {
     if (_kept[i] != nullptr) lv_obj_delete(_kept[i]);
     _kept[i] = nullptr;
   }
   _depth = 1;
   show(ScreenId::Home, LV_SCREEN_LOAD_ANIM_NONE);
+}
+
+// Called for every stack entry that is removed. The radio draft is applied
+// here so one reconfigure covers all the edits made on the screen.
+void TouchShell::leaving(ScreenId id) {
+  if (id == ScreenId::Radio) _radio.commit();
 }
 
 // Screens inside a chat, and anything with typing in it, survive the screen
@@ -210,6 +234,7 @@ bool TouchShell::keepOnWake(ScreenId id) const {
 // animates.
 void TouchShell::back(int levels) {
   while (levels-- > 1 && _depth > 2) {
+    leaving(_stack[_depth - 1]);
     _depth--;
     if (_kept[_depth - 1] != nullptr) {
       lv_obj_delete(_kept[_depth - 1]);
@@ -269,6 +294,14 @@ void TouchShell::openSettingsSection(SettingsSection s) {
     case SettingsSection::Time: openClockSettings(); break;
     case SettingsSection::Display: push(ScreenId::DisplaySettings); break;
     case SettingsSection::Home: push(ScreenId::HomeSettings); break;
+    case SettingsSection::Battery: push(ScreenId::BatterySettings); break;
+    case SettingsSection::Advert: push(ScreenId::AdvertSettings); break;
+    case SettingsSection::Radio:
+      _radio.begin(_app);
+      push(ScreenId::Radio);
+      break;
+    case SettingsSection::Experimental: push(ScreenId::Experimental); break;
+    case SettingsSection::SystemInfo: push(ScreenId::SystemInfo); break;
     default: break;
   }
 }
@@ -306,6 +339,34 @@ void TouchShell::openPath(const ConvoKey& k, int msgIndex) {
 }
 
 void TouchShell::alert(const char* title, const char* body) { showModal(title, body, ClockEvent::None); }
+
+#ifdef MISHMESH_TOUCH_ROTATION
+void TouchShell::setRotation(int quarters) {
+  uiPrefs().setRotation(quarters);
+  if (_rotQueued) return;
+  _rotQueued = true;
+  if (lv_async_call(applyRotation, this) != LV_RESULT_OK) {
+    _rotQueued = false;
+    rotationFailed();
+  }
+}
+
+// Runs from lv_timer_handler, outside any event and any render.
+void TouchShell::applyRotation(void* p) {
+  TouchShell* self = (TouchShell*)p;
+  self->_rotQueued = false;
+  int q = uiPrefs().rotation();
+  if (q == self->_rotApplied) return;
+  if (turnPanel(q)) self->_rotApplied = q;
+  else self->rotationFailed();
+}
+
+void TouchShell::rotationFailed() {
+  uiPrefs().setRotation(_rotApplied);
+  if (_stack[_depth - 1] == ScreenId::DisplaySettings) _displaySettings.showOrientation();
+  alert("Orientation", "Could not rotate the screen.");
+}
+#endif
 
 void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, bool deleteOld) {
   // A sheet or a confirm belongs to the screen it was opened on. Alerts and
@@ -345,8 +406,13 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
     case ScreenId::Wifi: scr = _wifi.build(_app, this); break;
     case ScreenId::ContactsSettings: scr = _contactsSettings.build(_contacts, this); break;
     case ScreenId::Settings: scr = _settings.build(_app, this); break;
-    case ScreenId::DisplaySettings: scr = _displaySettings.build(this); break;
+    case ScreenId::DisplaySettings: scr = _displaySettings.build(_app, _panel, this); break;
     case ScreenId::HomeSettings: scr = _homeSettings.build(this, appAvailable); break;
+    case ScreenId::BatterySettings: scr = _batterySettings.build(_app, this); break;
+    case ScreenId::AdvertSettings: scr = _advertSettings.build(_app, this); break;
+    case ScreenId::Radio: scr = _radio.build(_app, this); break;
+    case ScreenId::Experimental: scr = _experimental.build(_app, this); break;
+    case ScreenId::SystemInfo: scr = _systemInfo.build(_app, this); break;
     case ScreenId::Clock: scr = _clock.build(_app, _sound, this); break;
     case ScreenId::ClockSettings: scr = _clockSettings.build(_app, _sound, this); break;
     case ScreenId::Wheel:
@@ -542,6 +608,8 @@ void TouchShell::backFromScreen(void* self) { ((TouchShell*)self)->pop(); }
 
 void TouchShell::backClicked(lv_event_t* e) { ((TouchShell*)lv_event_get_user_data(e))->pop(); }
 
+static int32_t bannerWidth() { return lv_display_get_horizontal_resolution(nullptr) - 2 * theme::space(3); }
+
 void TouchShell::showMessageAlert(const ConvoKey& c, MsgAlert how) {
   if (how == MsgAlert::WakeAndBanner) wake(millis(), false);
   refreshState();
@@ -553,9 +621,8 @@ void TouchShell::showMessageAlert(const ConvoKey& c, MsgAlert how) {
   formatMentions(found ? row.preview : "", preview, sizeof(preview));
 
   closeBanner();
-  int w = lv_display_get_horizontal_resolution(nullptr);
   _banner = card(lv_layer_top());
-  lv_obj_set_size(_banner, w - 2 * theme::space(3), LV_SIZE_CONTENT);
+  lv_obj_set_size(_banner, bannerWidth(), LV_SIZE_CONTENT);
   lv_obj_set_style_pad_all(_banner, theme::space(4), 0);
   lv_obj_set_flex_flow(_banner, LV_FLEX_FLOW_COLUMN);
   lv_obj_add_flag(_banner, LV_OBJ_FLAG_CLICKABLE);
@@ -589,6 +656,12 @@ void TouchShell::showMessageAlert(const ConvoKey& c, MsgAlert how) {
   lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
   lv_anim_set_completed_cb(&a, lv_obj_delete_anim_completed_cb);
   lv_anim_start(&a);
+}
+
+// A banner up across a rotation keeps its margins.
+void TouchShell::topResized(lv_event_t* e) {
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  if (self->_banner != nullptr) lv_obj_set_width(self->_banner, bannerWidth());
 }
 
 void TouchShell::closeBanner() {
@@ -905,7 +978,13 @@ void TouchShell::pollDevSerial() {
       push(ScreenId::Thread);
     }
     else if (strcmp(line, "BACK") == 0) pop();
-    else if (strcmp(line, "WAKE") == 0) userWake(millis());
+    else if (strcmp(line, "NOSLEEP") == 0) _autoOffMs = 0;
+    else if (strcmp(line, "WAKE") == 0) {
+      // Counts as input even when already awake, so scripted runs never sleep.
+      userWake(millis());
+      _lastInputMs = millis();
+      lv_display_trigger_activity(nullptr);
+    }
     else if (strcmp(line, "SCROLLEND") == 0) {
       lv_obj_t* list = lv_obj_get_child(lv_screen_active(), 1);
       if (list != nullptr) lv_obj_scroll_to_y(list, LV_COORD_MAX, LV_ANIM_OFF);
@@ -921,14 +1000,21 @@ void TouchShell::pollDevSerial() {
     }
     else if (strcmp(line, "CONFIRM") == 0) confirm("Delete message?", "It is removed from this device only.", "Delete", nullptr, nullptr);
     else if (strncmp(line, "DRAG ", 5) == 0) {
-      // A finger moving straight down or up at x 160 over ~200 ms.
-      int y1 = 0, y2 = 0;
-      if (sscanf(line + 5, "%d %d", &y1, &y2) == 2) {
+      // "DRAG y1 y2" moves straight down or up at x 160; "DRAG x1 y1 x2 y2"
+      // goes anywhere (the lock's slider). Either takes ~200 ms.
+      int a = 0, b = 0, c = 0, d = 0;
+      int n = sscanf(line + 5, "%d %d %d %d", &a, &b, &c, &d);
+      if (n == 2) {
+        d = b;
+        b = a;
+        a = c = 160;
+      }
+      if (n == 2 || n == 4) {
         for (int i = 0; i <= 12; i++) {
-          lvPortFakeTouch(true, 160, y1 + (y2 - y1) * i / 12);
+          lvPortFakeTouch(true, a + (c - a) * i / 12, b + (d - b) * i / 12);
           settle(16);
         }
-        lvPortFakeTouch(false, 160, y2);
+        lvPortFakeTouch(false, c, d);
       }
     }
     else if (strncmp(line, "TAP ", 4) == 0 || strncmp(line, "HOLD ", 5) == 0) {
@@ -938,6 +1024,17 @@ void TouchShell::pollDevSerial() {
         lvPortFakeTouch(true, x, y);
         settle(hold ? 800 : 80);
         lvPortFakeTouch(false, x, y);
+      }
+    }
+    else if (strncmp(line, "ROT ", 4) == 0) {
+      // Port only: screens keep their landscape layout until rebuilt.
+      int q = 0;
+      if (sscanf(line + 4, "%d", &q) == 1) {
+        bool ok = lvPortSetRotation(q);
+        Serial.printf("ROT %d %s %ldx%ld\n", q, ok ? "ok" : "fail", (long)lv_display_get_horizontal_resolution(nullptr),
+                      (long)lv_display_get_vertical_resolution(nullptr));
+      } else {
+        Serial.println("ROT bad");
       }
     }
     else if (strcmp(line, "SHOT") == 0) lvPortDumpFrame(Serial);

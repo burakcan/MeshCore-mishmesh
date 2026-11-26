@@ -1,7 +1,7 @@
 #include <mishmesh/applets/RepeaterApplet.h>
+#include <mishmesh/applets/settings/RadioDraft.h>
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/text/Fonts.h>
-#include <math.h>
 #include <stdio.h>
 
 namespace mishmesh {
@@ -28,7 +28,7 @@ bool RepeaterApplet::radioOn(int i) const {
   const RadioConfig& c = _tgt->stagedConfig();
   if (i == 0) return !c.repeater;
   if (!c.repeater || !_app) return false;
-  return fabsf(_app->repeatFreqMhz(i - 1) - c.freqMhz) < 0.001f;
+  return repeatRowOf(c, *_app) == i;
 }
 
 void RepeaterApplet::onStart(AppletContext& ctx) {
@@ -67,16 +67,13 @@ bool RepeaterApplet::onInput(InputEvent ev) {
   if (ev == InputEvent::Select && _tgt) {
     int i = _list.selected();
     const RadioConfig& c = _tgt->stagedConfig();
-    if (i == 0) {                                   // Off -> restore + disable
-      if (!c.repeater) return true;                 // already off: no-op (avoid a needless apply)
-      if (_app) { float s = _app->savedRepeatFreq(); if (s > 0.0f) _tgt->stageFrequency(s); }
-      _tgt->stageRepeater(false);
-    } else {                                        // enable on a chosen frequency
-      float f = _app ? _app->repeatFreqMhz(i - 1) : 0.0f;
-      if (c.repeater && fabsf(c.freqMhz - f) < 0.001f) return true;   // already on this freq: no-op
-      if (!c.repeater && _app) _app->setSavedRepeatFreq(c.freqMhz);   // remember pre-repeat freq
-      if (_app) _tgt->stageFrequency(f);
-      _tgt->stageRepeater(true);
+    if (!_app) { _tgt->stageRepeater(i != 0); return true; }
+    RadioDraft d;
+    d.load(c, _app->txPowerMax());
+    applyRepeatRow(d, i, *_app);
+    if (d.dirty) {
+      _tgt->stageFrequency(d.cfg.freqMhz);
+      _tgt->stageRepeater(d.cfg.repeater);
     }
     return true;   // radio mark refreshes from stagedConfig() next render
   }

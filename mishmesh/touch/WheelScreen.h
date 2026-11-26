@@ -22,6 +22,7 @@ private:
   static const int OPTIONS_MAX = 400;
 
   Nav* _nav = nullptr;
+  lv_obj_t* _screen = nullptr;
   Nav::WheelFn _done = nullptr;
   void* _ctx = nullptr;
   int _n = 0;
@@ -29,6 +30,9 @@ private:
   lv_obj_t* _wheels[MAX_COLUMNS] = {};
   char _options[MAX_COLUMNS][OPTIONS_MAX];
 
+  void sizeWheels();
+
+  static void screenTurned(lv_event_t* e);
   static void doneClicked(lv_event_t* e);
   static void backClicked(lv_event_t* e);
 };

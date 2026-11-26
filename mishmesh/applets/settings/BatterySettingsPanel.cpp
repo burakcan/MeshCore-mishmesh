@@ -7,15 +7,13 @@ namespace mishmesh {
 // Live voltage in the stepper label. The preview trim is applied before this
 // render, so batteryMillivoltsLive() already reflects the stepped percent.
 static AppServices* g_calApp = nullptr;
+
 static void calStepLabel(int pct, char* out, uint16_t cap) {
-  uint16_t mv = g_calApp ? g_calApp->batteryMillivoltsLive() : 0;
-  snprintf(out, cap, "%d%%  %u.%02uV", pct,
-           (unsigned)(mv / 1000), (unsigned)((mv % 1000) / 10));
+  battCalLabel(out, cap, pct, g_calApp ? g_calApp->batteryMillivoltsLive() : 0);
 }
 
 static void modeStepLabel(int idx, char* out, uint16_t cap) {
-  const char* n = idx == 1 ? "Percent" : idx == 2 ? "Voltage" : "Gauge";
-  snprintf(out, cap, "%s", n);
+  snprintf(out, cap, "%s", battModeLabel(idx));
 }
 
 const char* BatterySettingsPanel::Model::label(int i) const {
@@ -24,11 +22,7 @@ const char* BatterySettingsPanel::Model::label(int i) const {
 
 const char* BatterySettingsPanel::Model::value(int i) const {
   if (i == Display) {
-    switch (uiPrefs().battMode()) {
-      case UiPrefs::BattMode::Percent: return "Percent";
-      case UiPrefs::BattMode::Voltage: return "Voltage";
-      default:                         return "Gauge";
-    }
+    return battModeLabel((int)uiPrefs().battMode());
   }
   if (i == Calibration && app) {
     snprintf(_buf, sizeof(_buf), "%d%%", app->batteryCalPercent());

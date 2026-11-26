@@ -8,8 +8,6 @@ namespace touch {
 
 using theme::Token;
 
-static const int KEYBOARD_H = 140;
-
 lv_obj_t* TextEntryScreen::build(AppletStorage* storage, Nav* nav, const char* title, const char* initial,
                                  int maxBytes, Nav::TextFn done, void* ctx) {
   _nav = nav;
@@ -33,7 +31,7 @@ lv_obj_t* TextEntryScreen::build(AppletStorage* storage, Nav* nav, const char* t
   lv_textarea_set_text(_ta, initial ? initial : "");
 
   lv_obj_t* kb = _keyboard.create(scr, _ta, storage, nav, false);
-  lv_obj_set_size(kb, LV_PCT(100), KEYBOARD_H);
+  lv_obj_set_width(kb, LV_PCT(100));
   return scr;
 }
 

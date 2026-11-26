@@ -12,6 +12,7 @@ class AppletHost;
 struct ContactsService;   // mishmesh/core/ContactsService.h
 namespace sound { class SoundEngine; }
 class AirtimeHistory;     // mishmesh/core/AirtimeHistory.h
+class WifiService;        // mishmesh/core/Wifi.h
 
 // Snapshot of device health for the System stats screen. Plain integers so the
 // framework stays free of companion/platform types. 0 (or nullptr) means
@@ -85,6 +86,8 @@ struct AppServices {
   virtual bool     bleConnected() const { return false; }   // a client is paired
   virtual uint32_t blePin()       const { return 0; }       // 0 = hide PIN
   virtual void     setBleEnabled(bool) {}
+  // WiFi where the board has it and the build turns it on; nullptr otherwise.
+  virtual WifiService* wifi() { return nullptr; }
   // Broadcast a self-advert now. false = zero hop (neighbours only, no relay),
   // true = flood routed (propagates multi-hop across the mesh). Returns false if
   // it could not be sent (e.g. packet pool exhausted). Default: no-op.
@@ -163,6 +166,10 @@ struct AppServices {
   // Apply a brightness index to the panel live without persisting it, so the
   // stepper can preview each level; Cancel re-applies the saved index.
   virtual void    previewScreenBrightnessIndex(uint8_t) {}
+  // Live screen rotation (touch UI behind MISHMESH_TOUCH_ROTATION). The toggle
+  // flips landscape/portrait and keeps the flipped sense (0<->1, 2<->3).
+  virtual bool    rotationSupported() const { return false; }
+  virtual void    toggleOrientation() {}
   // Set + persist the device (advert) name. Rejects invalid/empty names
   // (isValidNodeName). Returns true if applied. Save only - no advert is sent.
   // Defaults keep the framework companion-agnostic (not settable).

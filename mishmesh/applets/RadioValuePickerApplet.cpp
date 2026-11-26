@@ -1,5 +1,6 @@
 #include <mishmesh/applets/RadioValuePickerApplet.h>
 #include <mishmesh/applets/AppletChrome.h>
+#include <mishmesh/applets/settings/RadioDraft.h>
 #include <mishmesh/core/StrUtil.h>
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/text/Fonts.h>
@@ -9,13 +10,12 @@
 
 namespace mishmesh {
 
-// Standard LoRa bandwidth set (kHz). SF/CR are contiguous ranges.
-static const float BW_OPTS[] = {7.8f, 10.4f, 15.6f, 20.8f, 31.25f, 41.7f, 62.5f, 125.0f, 250.0f, 500.0f};
 static const float SF_OPTS[] = {5, 6, 7, 8, 9, 10, 11, 12};
 static const float CR_OPTS[] = {5, 6, 7, 8};
-static const int BW_N = (int)(sizeof(BW_OPTS) / sizeof(BW_OPTS[0]));
 static const int SF_N = (int)(sizeof(SF_OPTS) / sizeof(SF_OPTS[0]));
 static const int CR_N = (int)(sizeof(CR_OPTS) / sizeof(CR_OPTS[0]));
+static_assert(SF_N == RADIO_SF_MAX - RADIO_SF_MIN + 1, "SF_OPTS out of sync with RADIO_SF_*");
+static_assert(CR_N == RADIO_CR_MAX - RADIO_CR_MIN + 1, "CR_OPTS out of sync with RADIO_CR_*");
 
 RadioValuePickerApplet::RadioValuePickerApplet() : Applet("Radio") {}
 
@@ -25,13 +25,13 @@ void RadioValuePickerApplet::configure(RadioStagingTarget* tgt, RadioField field
 }
 
 const float* RadioValuePickerApplet::options() const {
-  if (_field == RadioField::Bandwidth) return BW_OPTS;
+  if (_field == RadioField::Bandwidth) return RADIO_BW_OPTS;
   if (_field == RadioField::CR) return CR_OPTS;
   return SF_OPTS;
 }
 
 int RadioValuePickerApplet::count() const {
-  if (_field == RadioField::Bandwidth) return BW_N;
+  if (_field == RadioField::Bandwidth) return RADIO_BW_COUNT;
   if (_field == RadioField::CR) return CR_N;
   return SF_N;
 }

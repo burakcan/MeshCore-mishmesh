@@ -298,7 +298,11 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   // mishmesh has no on-device mute toggle yet, so honoring a stale muted flag left by a
   // previously-flashed firmware would strand the device silent with no way to unmute.
   // Default audible; a future mishmesh sound-settings screen will own master mute.
+#ifdef MISHMESH_SILENT
+  _sound.setMasterMute(true);
+#else
   _sound.setMasterMute(false);
+#endif
   mishmesh::sound::setActiveEngine(&_sound);
 
   mishmesh::AppletContext ctx;
@@ -319,6 +323,10 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
     _display->setDisplayRotation(mishmesh::uiPrefs().rotation());
   mishmesh::clockService().begin(&_theStorage);   // alarm / world cities / timer duration
   ctx.sound = &_sound;
+#ifdef MISHMESH_WIFI
+  _wifiDriver.setHostname(nodeName());
+  _wifi.begin(&_wifiDriver, &_theStorage);
+#endif
 #ifdef MISHMESH_TOUCH_UI
   // No onboarding wizard on touch yet: a fresh node starts on home.
   // Without a shell the radio keeps running; the panel just stays on the splash.
@@ -492,6 +500,9 @@ void UITask::tickUnreadReminder() {
 }
 
 void UITask::loop() {
+#ifdef MISHMESH_WIFI
+  _wifi.loop(millis());
+#endif
   // debounced message-store persistence. Each change pushes the quiet
   // window out, but _msgDirtySince caps total deferral so a continuously-active
   // convo can't starve the write forever (which would lose mark-as-read across a

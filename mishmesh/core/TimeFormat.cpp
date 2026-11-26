@@ -123,4 +123,49 @@ void formatOffset(char* out, uint16_t cap, int16_t offsetMinutes) {
   snprintf(out, cap, "UTC%c%02d:%02d", sign, mag / 60, mag % 60);
 }
 
+static void clampDay(LocalTime& lt) {
+  uint8_t dim = daysInMonth(lt.year, lt.month);
+  if (lt.day > dim) lt.day = dim;
+  if (lt.day < 1) lt.day = 1;
+}
+
+void stepLocalTime(LocalTime& lt, TimeField f, int delta) {
+  switch (f) {
+    case TimeField::Day: {
+      uint8_t dim = daysInMonth(lt.year, lt.month);
+      int d = lt.day + delta;
+      while (d < 1) d += dim;
+      while (d > dim) d -= dim;
+      lt.day = (uint8_t)d;
+      break;
+    }
+    case TimeField::Month: {
+      int m = lt.month + delta;
+      while (m < 1) m += 12;
+      while (m > 12) m -= 12;
+      lt.month = (uint8_t)m;
+      clampDay(lt);
+      break;
+    }
+    case TimeField::Year:
+      lt.year = (int16_t)(lt.year + delta);
+      if (lt.year < 2020) lt.year = 2020;
+      if (lt.year > 2099) lt.year = 2099;
+      clampDay(lt);
+      break;
+    case TimeField::Hour: {
+      int hh = (lt.hour + delta) % 24;
+      if (hh < 0) hh += 24;
+      lt.hour = (uint8_t)hh;
+      break;
+    }
+    case TimeField::Minute: {
+      int mm = (lt.minute + delta) % 60;
+      if (mm < 0) mm += 60;
+      lt.minute = (uint8_t)mm;
+      break;
+    }
+  }
+}
+
 }  // namespace mishmesh

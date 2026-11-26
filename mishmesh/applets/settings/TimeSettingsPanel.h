@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mishmesh/applets/settings/SettingsText.h>
 #include <mishmesh/core/SettingsPanel.h>
 #include <mishmesh/widgets/ListMenu.h>
 #include <mishmesh/widgets/StepperDialog.h>

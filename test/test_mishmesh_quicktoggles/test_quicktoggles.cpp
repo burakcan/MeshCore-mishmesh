@@ -2,6 +2,7 @@
 #include <string>
 #include <mishmesh/core/QuickToggles.h>
 #include <mishmesh/core/UiPrefs.h>
+#include <mishmesh/core/Wifi.h>
 #include <mishmesh/sound/SoundEngine.h>
 
 using namespace mishmesh;
@@ -27,6 +28,8 @@ struct FakeApp : AppServices {
   void setGpsEnabled(bool on) override { gps = on; }
   bool gpsHasFix() const override { return fix; }
   int gpsSatellites() const override { return sats; }
+  WifiService* wifiSvc = nullptr;
+  WifiService* wifi() override { return wifiSvc; }
   bool sendAdvert(bool flood) override {
     adverts++;
     lastFlood = flood;
@@ -39,6 +42,18 @@ std::string state(QuickTile t, FakeApp& app) {
   quickTileState(t, &app, nullptr, buf, sizeof(buf));
   return buf;
 }
+
+struct LinkedDriver : WifiDriver {
+  void power(bool) override {}
+  void connect(const char*, const char*) override {}
+  void disconnect() override {}
+  bool linked() const override { return true; }
+  int8_t rssi() const override { return -50; }
+  void address(char* out, int cap) const override { snprintf(out, cap, "x"); }
+  void startScan() override {}
+  int scanDone() override { return 0; }
+  bool scanResult(int, WifiNetwork&) override { return false; }
+};
 }  // namespace
 
 TEST(QuickToggles, BluetoothLeftOutWithoutIt) {
@@ -94,4 +109,96 @@ TEST(QuickToggles, ActionsReportWhatHappened) {
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+TEST(QuickToggles, WifiOnlyWhereTheAppHasIt) {
+  FakeApp app;
+  QuickTile tiles[QUICK_TILE_COUNT];
+  int n = quickTiles(&app, tiles);
+  for (int i = 0; i < n; i++) EXPECT_NE(QuickTile::Wifi, tiles[i]);
+  WifiService w;
+  app.wifiSvc = &w;
+  EXPECT_EQ(n + 1, quickTiles(&app, tiles));
+  EXPECT_EQ(QuickTile::Wifi, tiles[1]);
+}
+
+TEST(QuickToggles, WifiStatesAndToggle) {
+  FakeApp app;
+  WifiService w;
+  app.wifiSvc = &w;
+  EXPECT_EQ("off", state(QuickTile::Wifi, app));
+  EXPECT_FALSE(quickTileOn(QuickTile::Wifi, &app, nullptr));
+  EXPECT_STREQ("Wi-Fi on", quickTileActivate(QuickTile::Wifi, false, &app, nullptr));
+  EXPECT_TRUE(quickTileOn(QuickTile::Wifi, &app, nullptr));
+  EXPECT_EQ("not connected", state(QuickTile::Wifi, app));
+  EXPECT_STREQ("Wi-Fi off", quickTileActivate(QuickTile::Wifi, false, &app, nullptr));
+}
+
+TEST(QuickToggles, SentenceCaseLeavesANetworkNameAlone) {
+  FakeApp app;
+  LinkedDriver d;
+  WifiService w;
+  w.begin(&d, nullptr);
+  w.join("myhome", "pw");
+  w.loop(10);
+  ASSERT_TRUE(w.online());
+  app.wifiSvc = &w;
+  char buf[40];
+  quickTileState(QuickTile::Wifi, &app, nullptr, buf, sizeof(buf), true);
+  EXPECT_STREQ("myhome", buf);
+  quickTileState(QuickTile::Ble, &app, nullptr, buf, sizeof(buf), true);
+  EXPECT_STREQ("Off", buf);
+}
+
+TEST(QuickToggles, RotateOnlyWhereTheAppCanTurn) {
+  FakeApp app;
+  QuickTile tiles[QUICK_TILE_COUNT];
+  int n = quickTiles(&app, tiles);
+  for (int i = 0; i < n; i++) EXPECT_NE(QuickTile::Rotate, tiles[i]);
+  n = quickTiles(nullptr, tiles);
+  for (int i = 0; i < n; i++) EXPECT_NE(QuickTile::Rotate, tiles[i]);
+}
+
+namespace {
+struct TurningApp : FakeApp {
+  int quarters = 0;
+  int toggles = 0;
+  bool rotationSupported() const override { return true; }
+  void toggleOrientation() override {
+    toggles++;
+    quarters ^= 1;
+    uiPrefs().setRotation(quarters);
+  }
+};
+}  // namespace
+
+TEST(QuickToggles, RotateTogglesOrientation) {
+  TurningApp app;
+  uiPrefs().setRotation(0);
+  QuickTile tiles[QUICK_TILE_COUNT];
+  int n = quickTiles(&app, tiles);
+  ASSERT_LE(n, QUICK_TILE_COUNT);
+  bool found = false;
+  for (int i = 0; i < n; i++) found = found || tiles[i] == QuickTile::Rotate;
+  EXPECT_TRUE(found);
+  EXPECT_STREQ("Rotate", quickTileName(QuickTile::Rotate));
+  EXPECT_FALSE(quickTileOn(QuickTile::Rotate, &app, nullptr));
+  EXPECT_EQ("landscape", state(QuickTile::Rotate, app));
+  char buf[32];
+  quickTileState(QuickTile::Rotate, &app, nullptr, buf, sizeof(buf), true);
+  EXPECT_STREQ("Landscape", buf);
+
+  bool dark = uiPrefs().darkMode();
+  EXPECT_EQ(nullptr, quickTileActivate(QuickTile::Rotate, false, &app, nullptr));
+  EXPECT_EQ(1, app.toggles);
+  EXPECT_EQ(dark, uiPrefs().darkMode());
+  EXPECT_TRUE(quickTileOn(QuickTile::Rotate, &app, nullptr));
+  quickTileState(QuickTile::Rotate, &app, nullptr, buf, sizeof(buf), true);
+  EXPECT_STREQ("Portrait", buf);
+
+  uiPrefs().setRotation(3);
+  EXPECT_TRUE(quickTileOn(QuickTile::Rotate, &app, nullptr));
+  uiPrefs().setRotation(2);
+  EXPECT_FALSE(quickTileOn(QuickTile::Rotate, &app, nullptr));
+  uiPrefs().setRotation(0);
 }

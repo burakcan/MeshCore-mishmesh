@@ -80,8 +80,13 @@ private:
   void updateAlarm();
   void updateWorld();
   lv_obj_t* buildRing(lv_obj_t* parent);
+  lv_obj_t* ringRow();
   lv_obj_t* sideColumn(lv_obj_t* parent);
+  void ringActions(lv_obj_t* side, lv_event_cb_t toggle, lv_event_cb_t reset);
+  void wideCard(lv_obj_t* card);
+  void fitTabs();
 
+  static void screenTurned(lv_event_t* e);
   static void tabClicked(lv_event_t* e);
   static void settingsClicked(lv_event_t* e);
   static void backClicked(lv_event_t* e);

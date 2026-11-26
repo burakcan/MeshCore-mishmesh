@@ -85,36 +85,20 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_remove_flag(_track, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_size(_track, LV_PCT(100), TRACK_H);
   lv_obj_set_style_pad_all(_track, theme::space(1), 0);
-  lv_obj_update_layout(_root);
-  int32_t inner = lv_obj_get_content_width(_track);
-  _travel = inner - KNOB_W;
 
   _hint = box(_track);
-  lv_obj_set_size(_hint, inner - KNOB_W, LV_PCT(100));
+  lv_obj_set_height(_hint, LV_PCT(100));
   lv_obj_set_x(_hint, KNOB_W);
-  lv_obj_t* dim = label(_hint, Type::Body, Token::TextDim, "slide to unlock");
-  lv_obj_set_width(dim, inner - KNOB_W);
-  lv_obj_set_style_text_align(dim, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(dim, LV_ALIGN_LEFT_MID, 0, 0);
+  _dim = label(_hint, Type::Body, Token::TextDim, "slide to unlock");
+  lv_obj_set_style_text_align(_dim, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(_dim, LV_ALIGN_LEFT_MID, 0, 0);
   // The shine is the same text, brighter, seen through a window that sweeps
   // across: the window clips it, and the text moves against the window so it
   // stays lined up with the dim copy.
   _shine = box(_hint);
   lv_obj_set_size(_shine, SHINE_W, LV_PCT(100));
   _shineText = label(_shine, Type::Body, Token::Text, "slide to unlock");
-  lv_obj_set_width(_shineText, inner - KNOB_W);
   lv_obj_set_style_text_align(_shineText, LV_TEXT_ALIGN_CENTER, 0);
-  shineAnim(this, -SHINE_W);
-
-  lv_anim_t a;
-  lv_anim_init(&a);
-  lv_anim_set_var(&a, this);
-  lv_anim_set_exec_cb(&a, shineAnim);
-  lv_anim_set_values(&a, -SHINE_W, inner - KNOB_W);
-  lv_anim_set_duration(&a, SHINE_MS);
-  lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-  lv_anim_set_repeat_delay(&a, SHINE_PAUSE_MS);
-  lv_anim_start(&a);
 
   _knob = pressable(_track);
   lv_obj_add_style(_knob, theme::style(theme::Style::AccentButton), 0);
@@ -122,7 +106,37 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_set_size(_knob, KNOB_W, LV_PCT(100));
   lv_obj_center(iconLabel(_knob, theme::Icon::Forward, 24, Token::OnAccent));
   lv_obj_add_event_cb(_knob, knobEvent, LV_EVENT_ALL, this);
+  lv_obj_update_layout(_root);
+  layoutTrack();
+  lv_obj_add_event_cb(_track, trackResized, LV_EVENT_SIZE_CHANGED, this);
+}
+
+// Everything along the track follows its width, which a rotation changes
+// while the lock is up.
+void LockScreen::layoutTrack() {
+  int32_t inner = lv_obj_get_content_width(_track);
+  _travel = inner - KNOB_W;
+  lv_obj_set_width(_hint, _travel);
+  lv_obj_set_width(_dim, _travel);
+  lv_obj_set_width(_shineText, _travel);
+  lv_anim_delete(this, nullptr);
+  shineAnim(this, -SHINE_W);
+
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, this);
+  lv_anim_set_exec_cb(&a, shineAnim);
+  lv_anim_set_values(&a, -SHINE_W, _travel);
+  lv_anim_set_duration(&a, SHINE_MS);
+  lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+  lv_anim_set_repeat_delay(&a, SHINE_PAUSE_MS);
+  lv_anim_start(&a);
   setKnob(0);
+}
+
+void LockScreen::trackResized(lv_event_t* e) {
+  LockScreen* self = (LockScreen*)lv_event_get_user_data(e);
+  if (self->_root != nullptr && self->_track == lv_event_get_target(e)) self->layoutTrack();
 }
 
 void LockScreen::setKnob(int32_t x) {

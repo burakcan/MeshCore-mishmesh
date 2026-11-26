@@ -47,6 +47,12 @@ static const int POPUP_KEY = 34;
 static const int POPUP_H = 40;
 static const int LIST_MAX_H = 150;
 static const int BOTTOM_ROW_H = 36;
+static const int LANDSCAPE_H = 140;
+static const int LANDSCAPE_KEYS = 12;
+// At 240 px wide, ten keys with 2 px gaps and edges come out 21-22 px; the
+// landscape 4 px would leave them under 20. Longer rows split (touchKeyRows).
+static const int PORTRAIT_KEYS = 10;
+static const int PORTRAIT_ROW_H = 32;
 
 // Key labels in Inter, then Lucide for the control glyphs, then emoji for the
 // emoji key. The font structs are const, so the chain is built on copies.
@@ -138,6 +144,7 @@ lv_obj_t* Keyboard::create(lv_obj_t* parent, lv_obj_t* textarea, AppletStorage* 
   _catcher = nullptr;
   _picker = nullptr;
   _parent = parent;
+  _portrait = portrait();
 
   _kb = lv_keyboard_create(parent);
   // Our keys are not LVGL's symbols, so LVGL's own key handling cannot read them.
@@ -170,6 +177,7 @@ lv_obj_t* Keyboard::create(lv_obj_t* parent, lv_obj_t* textarea, AppletStorage* 
     if (index < 0) index = 0;
   }
   setLayout(index, false);
+  lv_obj_add_event_cb(lv_obj_get_screen(parent), screenResized, LV_EVENT_SIZE_CHANGED, this);
   return _kb;
 }
 
@@ -197,31 +205,36 @@ void Keyboard::buildSymbols() {
   lv_keyboard_set_map(_kb, LV_KEYBOARD_MODE_SPECIAL, _symMap, _symCtrl);
 }
 
-// The language's own three letter rows; shift and backspace close the third.
+// The language's letter rows; shift and backspace close the last.
 void Keyboard::buildLetters(int upper) {
   const TouchKeymap& k = touchKeymap(kbdLayoutAt(_layout).code);
   const char** map = _letterMap[upper];
   lv_buttonmatrix_ctrl_t* ctrl = _letterCtrl[upper];
+  int counts[4];
+  int rows = touchKeyRows(k, upper, _portrait ? PORTRAIT_KEYS : LANDSCAPE_KEYS, counts);
+  const char* const* text = upper ? k.upper : k.lower;
+  char* p = _keyText[upper];
+  snprintf(p, sizeof(_keyText[upper]), "%s %s %s", text[0], text[1], text[2]);
   int m = 0, c = 0;
-  for (int r = 0; r < 3; r++) {
-    char* buf = _keyText[upper][r];
-    snprintf(buf, sizeof(_keyText[upper][r]), "%s", upper ? k.upper[r] : k.lower[r]);
-    if (r == 2) {
+  for (int r = 0; r < rows; r++) {
+    bool last = r == rows - 1;
+    if (last) {
       map[m++] = SHIFT;
       ctrl[c++] = C;
     }
-    for (char* p = buf; *p;) {
+    for (int n = 0; n < counts[r] && *p; n++) {
       map[m++] = p;
       ctrl[c++] = L;
       while (*p && *p != ' ') p++;
       if (*p) *p++ = '\0';
     }
-    if (r == 2) {
+    if (last) {
       map[m++] = BKSP;
       ctrl[c++] = B;
     }
     map[m++] = "\n";
   }
+  _rows = rows;
   bottomRow(SYMBOLS, map, ctrl, m, c);
   lv_keyboard_set_map(_kb, upper ? LV_KEYBOARD_MODE_TEXT_UPPER : LV_KEYBOARD_MODE_TEXT_LOWER, map, ctrl);
 }
@@ -230,10 +243,42 @@ void Keyboard::setLayout(int index, bool save) {
   _layout = index;
   buildLetters(0);
   buildLetters(1);
+  applyShape();
   const KbdLayout& l = kbdLayoutAt(index);
   if (save && _storage != nullptr) _storage->save("kbdl", (const uint8_t*)l.code, (uint8_t)strlen(l.code));
   lv_dropdown_set_selected(_languages, (uint32_t)index);
   lv_keyboard_set_mode(_kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+}
+
+// Portrait gives each letter row (and the bottom row) PORTRAIT_ROW_H.
+void Keyboard::applyShape() {
+  int h = LANDSCAPE_H;
+  if (_portrait) {
+    int gap = theme::space(0);
+    lv_obj_set_style_pad_all(_kb, gap, 0);
+    lv_obj_set_style_pad_gap(_kb, gap, 0);
+    h = (_rows + 1) * PORTRAIT_ROW_H + (_rows + 2) * gap;
+  } else {
+    // The theme's Keyboard style applies again.
+    static const lv_style_prop_t PADS[] = {LV_STYLE_PAD_TOP, LV_STYLE_PAD_BOTTOM, LV_STYLE_PAD_LEFT,
+                                           LV_STYLE_PAD_RIGHT, LV_STYLE_PAD_ROW, LV_STYLE_PAD_COLUMN};
+    for (lv_style_prop_t p : PADS) lv_obj_remove_local_style_prop(_kb, p, 0);
+  }
+  lv_obj_set_height(_kb, h);
+  if (_picker != nullptr) lv_obj_set_height(_picker, h);
+}
+
+// A rotation: the letter rows re-split for the new width; the mode, the text
+// and the emoji picker stay as they are. Popups sized for the old shape go.
+void Keyboard::screenResized(lv_event_t* e) {
+  Keyboard* self = (Keyboard*)lv_event_get_user_data(e);
+  if (portrait() == self->_portrait) return;
+  self->_portrait = !self->_portrait;
+  self->closeVariants();
+  self->closeLanguages();
+  self->buildLetters(0);
+  self->buildLetters(1);
+  self->applyShape();
 }
 
 // A clear, full-screen layer on the screen: it catches taps around whatever
@@ -348,9 +393,11 @@ void Keyboard::showVariants(const char* base, const char* variants) {
   lv_obj_add_style(strip, theme::style(theme::Style::Card), 0);
   lv_obj_set_style_text_font(strip, keyFont(), LV_PART_ITEMS);
   int w = n * POPUP_KEY;
+  int hres = lv_display_get_horizontal_resolution(nullptr);
+  if (w > hres - 4) w = hres - 4;
   lv_point_t p;
   lv_indev_get_point(lv_indev_active(), &p);
-  int x = p.x - w / 2, maxX = lv_display_get_horizontal_resolution(nullptr) - w - 2;
+  int x = p.x - w / 2, maxX = hres - w - 2;
   lv_obj_set_size(strip, w, POPUP_H);
   lv_obj_set_pos(strip, x < 2 ? 2 : x > maxX ? maxX : x, p.y - POPUP_H - 16 < 0 ? 0 : p.y - POPUP_H - 16);
   lv_obj_add_event_cb(strip, variantPicked, LV_EVENT_VALUE_CHANGED, this);

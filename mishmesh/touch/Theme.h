@@ -25,6 +25,7 @@ enum class Icon : uint8_t {
   BatteryFull, BatteryMedium, BatteryLow, BatteryEmpty, Satellite, Muted, Close,
   Alarm, Users, Repeater, Timer, Pomodoro, Stopwatch, VolumeOff, Radio, Clock, Activity,
   Gamepad, Settings, Info, ChevronDown, Zap, Send, Globe, Backspace, Shift, Check, Sun, Moon, Volume, Star, Search, Cpu, UserPlus, Radar, Enter,
+  Wifi, WifiHigh, WifiLow, WifiZero, WifiOff, Lock, Refresh,
   Play, Pause, Flag, Reset, Bell,
 };
 

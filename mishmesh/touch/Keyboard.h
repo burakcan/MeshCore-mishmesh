@@ -22,6 +22,8 @@ void deleteBack(lv_obj_t* textarea);
 // Q, QWERTZ, AZERTY, JCUKEN... Letters that do not fit come up when their base
 // key is held. The globe opens LVGL's dropdown of languages; the choice is the
 // mono keypad's "kbdl" preference, so both UIs type the same language.
+// It sets its own height (portrait re-splits long layouts into four rows);
+// the host sets the width.
 class Keyboard {
 public:
   // multiline adds a newline key; one-line fields give its room to space.
@@ -43,10 +45,12 @@ private:
   Nav* _nav = nullptr;
   bool _multiline = false;
   bool _held = false;   // a hold opened variants; its lift types nothing
+  bool _portrait = false;
   int _layout = 0;
+  int _rows = 3;   // letter rows of the current layout and shape
 
   // lv_keyboard keeps pointers to its maps, so they live here.
-  char _keyText[2][3][96];
+  char _keyText[2][288];
   const char* _letterMap[2][MAP_CAP];
   lv_buttonmatrix_ctrl_t _letterCtrl[2][MAP_CAP];
   const char* _symMap[MAP_CAP];
@@ -58,6 +62,7 @@ private:
   void buildSymbols();
   void buildLetters(int upper);
   void setLayout(int index, bool save);
+  void applyShape();
   void key(const char* text);
   void type(const char* text);
   void showVariants(const char* base, const char* variants);
@@ -72,6 +77,7 @@ private:
   static void languagePicked(lv_event_t* e);
   static void languagesDismissed(lv_event_t* e);
   static void emojiDone(void* ctx);
+  static void screenResized(lv_event_t* e);
 };
 
 }  // namespace touch

@@ -8,6 +8,11 @@
 namespace mishmesh {
 namespace touch {
 
+// Hub order follows mono's Settings app.
+enum class SettingsSection : uint8_t {
+  Home, Display, Battery, Contacts, Messages, Advert, Radio, Wifi, Time, Experimental, SystemInfo
+};
+
 // What a screen may ask of the shell: navigation and the shared overlays.
 // Keeps screens from depending on the shell's stack and focus bookkeeping.
 struct Nav {
@@ -54,6 +59,7 @@ struct Nav {
   virtual void openTelemetry(const uint8_t* pubKey) = 0;
   virtual void openDiscover() = 0;
   virtual void openContactsSettings() = 0;
+  virtual void openWifi() = 0;
   // A text field over the keyboard; done gets the text when Done is tapped.
   virtual void openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx) = 0;
   // Up to WheelScreen::MAX_COLUMNS columns; done gets the picked values and
@@ -62,6 +68,14 @@ struct Nav {
   // The WorldClock city table; the picker closes after pick.
   virtual void openCityPicker(const char* title, CityMarkFn marked, CityFn pick, void* ctx) = 0;
   virtual void openClockSettings() = 0;
+  virtual void openSettingsSection(SettingsSection s) = 0;
+  // The dark-mode pref changed: restyle what is on screen.
+  virtual void applyTheme() = 0;
+#ifdef MISHMESH_TOUCH_ROTATION
+  // A UiPrefs rotation choice. Saved now, turned on the next LVGL pass: the
+  // turn re-lays out and reparents objects, the tapped one included.
+  virtual void setRotation(int quarters) = 0;
+#endif
 };
 
 }  // namespace touch

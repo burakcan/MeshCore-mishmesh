@@ -27,49 +27,9 @@ void SetTimeApplet::configure(AppServices* app) {
   _field = 0;
 }
 
-static void clampDay(LocalTime& lt) {
-  uint8_t dim = daysInMonth(lt.year, lt.month);
-  if (lt.day > dim) lt.day = dim;
-  if (lt.day < 1) lt.day = 1;
-}
-
 void SetTimeApplet::step(int delta) {
-  switch (activeField()) {
-    case Day: {
-      uint8_t dim = daysInMonth(_lt.year, _lt.month);
-      int d = _lt.day + delta;
-      while (d < 1) d += dim;
-      while (d > dim) d -= dim;
-      _lt.day = (uint8_t)d;
-      break;
-    }
-    case Month: {
-      int m = _lt.month + delta;
-      while (m < 1) m += 12;
-      while (m > 12) m -= 12;
-      _lt.month = (uint8_t)m;
-      clampDay(_lt);
-      break;
-    }
-    case Year:
-      _lt.year = (int16_t)(_lt.year + delta);
-      if (_lt.year < 2020) _lt.year = 2020;
-      if (_lt.year > 2099) _lt.year = 2099;
-      clampDay(_lt);
-      break;
-    case Hour: {
-      int hh = (_lt.hour + delta) % 24;
-      if (hh < 0) hh += 24;
-      _lt.hour = (uint8_t)hh;
-      break;
-    }
-    case Minute: {
-      int mm = (_lt.minute + delta) % 60;
-      if (mm < 0) mm += 60;
-      _lt.minute = (uint8_t)mm;
-      break;
-    }
-  }
+  // Field and TimeField share ordering.
+  stepLocalTime(_lt, (TimeField)activeField(), delta);
 }
 
 bool SetTimeApplet::onInput(InputEvent ev) {

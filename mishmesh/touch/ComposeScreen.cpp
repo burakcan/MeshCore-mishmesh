@@ -12,8 +12,6 @@ namespace touch {
 using theme::Token;
 using theme::Type;
 
-static const int KEYBOARD_H = 140;
-
 static struct {
   ConvoKey key;
   char text[MAX_TEXT + 1];
@@ -57,7 +55,7 @@ lv_obj_t* ComposeScreen::build(MessagesService* messages, AppServices* app, Appl
   lv_textarea_set_text(_ta, start);
 
   lv_obj_t* kb = _keyboard.create(scr, _ta, storage, nav, true);
-  lv_obj_set_size(kb, LV_PCT(100), KEYBOARD_H);
+  lv_obj_set_width(kb, LV_PCT(100));
 
   _screen = scr;
   lv_obj_add_event_cb(scr, deleted, LV_EVENT_DELETE, this);

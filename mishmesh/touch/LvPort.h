@@ -17,6 +17,10 @@ void lvPortLoop();
 // for the frame in flight, so the panel can be put to sleep right after.
 void lvPortSetActive(bool on);
 bool lvPortReadTouch(int& x, int& y);
+// 0 = landscape as mounted, 1..3 quarter turns from it. Reuses the buffers
+// from lvPortBegin; false leaves the rotation as it was. The caller rebuilds
+// its screens for the new size.
+bool lvPortSetRotation(int quarters);
 #ifdef MISHMESH_FRAME_PROFILE
 // Dev builds only: the last frame sent, as "SHOT <w> <h>\n" plus big-endian
 // RGB565, for the host screenshot tool.

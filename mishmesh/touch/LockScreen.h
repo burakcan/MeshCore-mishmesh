@@ -34,12 +34,14 @@ private:
   lv_obj_t* _track = nullptr;
   lv_obj_t* _knob = nullptr;
   lv_obj_t* _hint = nullptr;    // the dim "slide to unlock" and its shine
+  lv_obj_t* _dim = nullptr;
   lv_obj_t* _shine = nullptr;   // a narrow window sweeping across the hint
   lv_obj_t* _shineText = nullptr;
   int32_t _travel = 0;          // knob x at the far end
   int32_t _pressX = 0;
   int32_t _pressKnobX = 0;
 
+  void layoutTrack();
   void setKnob(int32_t x);
   void springBack();
   void unlock();
@@ -47,6 +49,7 @@ private:
   static void knobEvent(lv_event_t* e);
   static void backEvent(lv_event_t* e);
   static void rootDeleted(lv_event_t* e);
+  static void trackResized(lv_event_t* e);
   static void knobAnim(void* self, int32_t x);
   static void shineAnim(void* self, int32_t x);
 };

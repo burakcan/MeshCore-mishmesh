@@ -197,23 +197,6 @@ TEST(UiPrefs, TouchShortcutBadStoredId) {
   EXPECT_EQ(3, p.touchShortcut(2));
 }
 
-TEST(UiPrefs, TouchShortcutResetRestoresDefaults) {
-  MemStorage mem;
-  UiPrefs a;
-  a.begin(&mem);
-  a.setTouchShortcut(0, 5);
-  a.setTouchShortcut(2, 4);
-  a.resetTouchShortcuts();
-  EXPECT_EQ(0, a.touchShortcut(0));
-  EXPECT_EQ(1, a.touchShortcut(1));
-  EXPECT_EQ(UiPrefs::SHORTCUT_NONE, a.touchShortcut(2));
-
-  UiPrefs b;
-  b.begin(&mem);
-  EXPECT_EQ(0, b.touchShortcut(0));
-  EXPECT_EQ(UiPrefs::SHORTCUT_NONE, b.touchShortcut(2));
-}
-
 TEST(UiPrefs, LockScreenDefaultsOnAndPersists) {
   MemStorage mem;
   UiPrefs a;

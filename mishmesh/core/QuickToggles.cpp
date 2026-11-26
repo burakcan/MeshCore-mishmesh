@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <mishmesh/core/Actions.h>
 #include <mishmesh/core/UiPrefs.h>
+#include <mishmesh/core/Wifi.h>
 #include <mishmesh/sound/SoundEngine.h>
 
 namespace mishmesh {
@@ -10,10 +11,12 @@ int quickTiles(AppServices* app, QuickTile* out) {
   int n = 0;
   // No app (host tests) keeps every tile.
   if (app == nullptr || app->bleSupported()) out[n++] = QuickTile::Ble;
+  if (app != nullptr && app->wifi() != nullptr) out[n++] = QuickTile::Wifi;
   out[n++] = QuickTile::Sound;
   out[n++] = QuickTile::Gps;
   out[n++] = QuickTile::Advert;
   out[n++] = QuickTile::Theme;
+  if (app != nullptr && app->rotationSupported()) out[n++] = QuickTile::Rotate;
   return n;
 }
 
@@ -23,6 +26,8 @@ const char* quickTileName(QuickTile t) {
     case QuickTile::Sound: return "Sound";
     case QuickTile::Gps: return "GPS";
     case QuickTile::Advert: return "Advert";
+    case QuickTile::Wifi: return "Wi-Fi";
+    case QuickTile::Rotate: return "Rotate";
     default: return "Theme";
   }
 }
@@ -32,12 +37,16 @@ bool quickTileOn(QuickTile t, AppServices* app, sound::SoundEngine* snd) {
     case QuickTile::Ble: return app && app->bleEnabled();
     case QuickTile::Sound: return snd && snd->volume() != sound::VolumeLevel::Mute;
     case QuickTile::Gps: return app && app->gpsEnabled();
+    case QuickTile::Wifi: return app && app->wifi() && app->wifi()->enabled();
     case QuickTile::Theme: return !uiPrefs().darkMode();
+    case QuickTile::Rotate: return (uiPrefs().rotation() & 1) != 0;
     default: return false;
   }
 }
 
-void quickTileState(QuickTile t, AppServices* app, sound::SoundEngine* snd, char* out, int cap) {
+void quickTileState(QuickTile t, AppServices* app, sound::SoundEngine* snd, char* out, int cap, bool sentence) {
+  if (cap <= 0) return;
+  bool name = false;
   switch (t) {
     case QuickTile::Ble:
       if (!(app && app->bleEnabled())) snprintf(out, cap, "off");
@@ -59,10 +68,24 @@ void quickTileState(QuickTile t, AppServices* app, sound::SoundEngine* snd, char
     case QuickTile::Advert:
       snprintf(out, cap, "hold: flood");
       break;
+    case QuickTile::Wifi: {
+      WifiService* w = app ? app->wifi() : nullptr;
+      if (w == nullptr || !w->enabled()) snprintf(out, cap, "off");
+      else if (w->online()) {
+        snprintf(out, cap, "%s", w->ssid());
+        name = true;
+      } else if (w->state() == WifiState::Connecting) snprintf(out, cap, "connecting");
+      else snprintf(out, cap, "%s", w->savedCount() > 0 ? "searching" : "not connected");
+      break;
+    }
+    case QuickTile::Rotate:
+      snprintf(out, cap, "%s", (uiPrefs().rotation() & 1) ? "portrait" : "landscape");
+      break;
     default:
       snprintf(out, cap, "%s", uiPrefs().darkMode() ? "dark" : "light");
       break;
   }
+  if (sentence && !name && out[0] >= 'a' && out[0] <= 'z') out[0] -= 32;
 }
 
 const char* quickTileActivate(QuickTile t, bool longPress, AppServices* app, sound::SoundEngine* snd) {
@@ -77,6 +100,16 @@ const char* quickTileActivate(QuickTile t, bool longPress, AppServices* app, sou
       if (!app) return nullptr;
       if (!app->gpsSupported()) return "No GPS";
       app->setGpsEnabled(!app->gpsEnabled());
+      return nullptr;
+    case QuickTile::Wifi: {
+      WifiService* w = app ? app->wifi() : nullptr;
+      if (w == nullptr) return nullptr;
+      w->setEnabled(!w->enabled());
+      return w->enabled() ? "Wi-Fi on" : "Wi-Fi off";
+    }
+    case QuickTile::Rotate:
+      // The screen turning is its own feedback.
+      if (app) app->toggleOrientation();
       return nullptr;
     case QuickTile::Advert:
       if (!app) return nullptr;

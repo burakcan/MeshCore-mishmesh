@@ -84,7 +84,6 @@ public:
   static constexpr int TOUCH_APP_COUNT = 8;   // must match AppsScreen::App
   int  touchShortcut(int slot) const;
   void setTouchShortcut(int slot, int app);
-  void resetTouchShortcuts();
 
   void resetForTest();
 

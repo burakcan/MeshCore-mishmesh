@@ -60,6 +60,7 @@ lv_obj_t* ThreadScreen::build(MessagesService* messages, AppServices* app, Nav* 
   lv_obj_set_flex_grow(list, 1);
   lv_obj_set_style_pad_hor(list, theme::SIDE_PAD, 0);
   lv_obj_add_event_cb(list, scrolled, LV_EVENT_SCROLL, this);
+  lv_obj_add_event_cb(list, listResized, LV_EVENT_SIZE_CHANGED, this);
 
   lv_obj_t* bar = box(scr);
   lv_obj_add_style(bar, theme::style(Style::BarBottom), 0);
@@ -310,6 +311,36 @@ void ThreadScreen::changed(lv_observer_t* o, lv_subject_t* s) {
   if (self->_screen == lv_observer_get_target_obj(o)) self->refresh();
 }
 
+// A rotation re-wraps every bubble to the new width, and reading at the
+// bottom stays at the bottom. Layout sets the list's width and height in
+// separate steps, each with its own event, and the rows are only placed after
+// both, so "at the bottom" is judged once against the size before the first
+// event and the scroll waits for a timer, after layout.
+void ThreadScreen::listResized(lv_event_t* e) {
+  ThreadScreen* self = (ThreadScreen*)lv_event_get_user_data(e);
+  const lv_area_t* was = (const lv_area_t*)lv_event_get_param(e);
+  lv_obj_t* list = (lv_obj_t*)lv_event_get_target(e);
+  if (self->_screen != lv_obj_get_screen(list) || was == nullptr) return;
+  if (!self->_pinPending) {
+    self->_pinPending = true;
+    self->_pinBottom = lv_obj_get_scroll_bottom(list) + (lv_obj_get_height(list) - lv_area_get_height(was)) <= 2;
+    lv_timer_t* t = lv_timer_create(pinAfterResize, 0, self);
+    lv_timer_set_repeat_count(t, 1);
+  }
+  if (lv_area_get_width(was) != lv_obj_get_width(list)) {
+    self->remeasure();
+    self->_list.setCount(self->_measured);
+  }
+}
+
+void ThreadScreen::pinAfterResize(lv_timer_t* t) {
+  ThreadScreen* self = (ThreadScreen*)lv_timer_get_user_data(t);
+  self->_pinPending = false;
+  if (self->_screen == nullptr) return;
+  if (self->_pinBottom) self->_list.scrollToEnd(false);
+  self->updateJump();
+}
+
 void ThreadScreen::scrolled(lv_event_t* e) { ((ThreadScreen*)lv_event_get_user_data(e))->updateJump(); }
 
 // Leaving with something still unseen below keeps the chat unread, as on mono.
@@ -321,6 +352,8 @@ void ThreadScreen::deleted(lv_event_t* e) {
     if (self->_unseenBelow) self->_svc->markUnread(self->_key);
   }
   self->_screen = nullptr;
+  self->_pinPending = false;
+  self->_pinBottom = false;
 }
 
 void ThreadScreen::backClicked(lv_event_t* e) { ((ThreadScreen*)lv_event_get_user_data(e))->_nav->back(); }

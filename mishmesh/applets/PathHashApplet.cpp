@@ -1,21 +1,14 @@
 #include <mishmesh/applets/PathHashApplet.h>
+#include <mishmesh/applets/settings/ExperimentalSettingsPanel.h>
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/text/Fonts.h>
 
 namespace mishmesh {
 
-static const char* INFO =
-  "1 byte is safest. 2/3 need fw 1.14+ repeaters.";
-
 PathHashApplet::PathHashApplet() : Applet("Path hash size") {}
 
 const char* PathHashApplet::label(int i) const {
-  switch (i) {
-    case 0: return "1 byte";
-    case 1: return "2 byte";
-    case 2: return "3 byte";
-    default: return "";
-  }
+  return i >= 0 && i <= 2 ? pathHashLabel((uint8_t)i) : "";
 }
 
 bool PathHashApplet::radioOn(int i) const {
@@ -42,8 +35,8 @@ int PathHashApplet::onRender(Canvas& c) {
   _bar.setBattery(_app ? _app->batteryMillivolts() : 0);
   _bar.draw(c, 0, 0, w, barH);
 
-  _info.text = INFO;
-  _lastCaptionH = c.measureTextWrapped(fontBody(), w - 4, INFO);
+  _info.text = PATH_HASH_INFO;
+  _lastCaptionH = c.measureTextWrapped(fontBody(), w - 4, PATH_HASH_INFO);
   _list.setHeader(&_info, _lastCaptionH);
   int y = barH + 1;
   _lastBodyH = h - y;

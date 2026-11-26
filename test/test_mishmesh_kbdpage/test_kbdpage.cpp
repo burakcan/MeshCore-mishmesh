@@ -105,6 +105,66 @@ TEST(TouchKeymaps, EveryLetterIsInTheTouchFont) {
   }
 }
 
+// Landscape holds up to twelve keys a row: every language keeps its own rows.
+TEST(TouchKeymaps, LandscapeKeepsOwnRows) {
+  for (int i = 0; i < kbdLayoutCount(); i++) {
+    const TouchKeymap& k = touchKeymap(kbdLayoutAt(i).code);
+    for (int up = 0; up < 2; up++) {
+      int counts[4];
+      ASSERT_EQ(3, touchKeyRows(k, up, 12, counts)) << k.code;
+      const char* const* rows = up ? k.upper : k.lower;
+      for (int r = 0; r < 3; r++) EXPECT_EQ((int)keys(rows[r]).size(), counts[r]) << k.code;
+    }
+  }
+}
+
+// Portrait holds ten: no row is longer, the last still has shift and
+// backspace, and no letter is lost.
+TEST(TouchKeymaps, PortraitRowsFitTen) {
+  for (int i = 0; i < kbdLayoutCount(); i++) {
+    const TouchKeymap& k = touchKeymap(kbdLayoutAt(i).code);
+    for (int up = 0; up < 2; up++) {
+      int counts[4];
+      int rows = touchKeyRows(k, up, 10, counts);
+      ASSERT_TRUE(rows == 3 || rows == 4) << k.code;
+      const char* const* text = up ? k.upper : k.lower;
+      int total = 0, shown = 0;
+      for (int r = 0; r < 3; r++) total += (int)keys(text[r]).size();
+      for (int r = 0; r < rows; r++) {
+        int width = counts[r] + (r == rows - 1 ? 2 : 0);
+        EXPECT_LE(width, 10) << k.code << " row " << r;
+        EXPECT_GE(counts[r], 1) << k.code << " row " << r;
+        shown += counts[r];
+      }
+      EXPECT_EQ(total, shown) << k.code;
+    }
+  }
+}
+
+// The keyboard's height comes from one case's rows; both cases must agree.
+TEST(TouchKeymaps, BothCasesSplitAlike) {
+  for (int i = 0; i < kbdLayoutCount(); i++) {
+    const TouchKeymap& k = touchKeymap(kbdLayoutAt(i).code);
+    for (int maxKeys : {10, 12}) {
+      int lower[4], upper[4];
+      EXPECT_EQ(touchKeyRows(k, false, maxKeys, lower), touchKeyRows(k, true, maxKeys, upper))
+          << k.code << " at " << maxKeys;
+    }
+  }
+}
+
+TEST(TouchKeymaps, PortraitSplitsOnlyLongRows) {
+  int counts[4];
+  EXPECT_EQ(3, touchKeyRows(touchKeymap("EN"), false, 10, counts));
+  EXPECT_EQ(3, touchKeyRows(touchKeymap("FR"), false, 10, counts));
+  ASSERT_EQ(4, touchKeyRows(touchKeymap("TR"), false, 10, counts));
+  // 32 letters plus shift and backspace: 9 9 8 8 keys.
+  EXPECT_EQ(9, counts[0]);
+  EXPECT_EQ(9, counts[1]);
+  EXPECT_EQ(8, counts[2]);
+  EXPECT_EQ(6, counts[3]);
+}
+
 TEST(TouchKeymaps, VariantsLookup) {
   const TouchKeymap& fr = touchKeymap("FR");
   char v[32];

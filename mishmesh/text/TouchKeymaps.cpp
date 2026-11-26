@@ -125,4 +125,25 @@ bool touchKeyVariants(const TouchKeymap& k, bool upper, const char* key, char* o
   return false;
 }
 
+static int keyCount(const char* row) {
+  int n = 0;
+  for (const char* p = row; *p; p++)
+    if (*p != ' ' && (p == row || p[-1] == ' ')) n++;
+  return n;
+}
+
+int touchKeyRows(const TouchKeymap& k, bool upper, int maxKeys, int counts[4]) {
+  const char* const* rows = upper ? k.upper : k.lower;
+  int total = 0;
+  for (int r = 0; r < 3; r++) {
+    counts[r] = keyCount(rows[r]);
+    total += counts[r];
+  }
+  if (counts[0] <= maxKeys && counts[1] <= maxKeys && counts[2] + 2 <= maxKeys) return 3;
+  int keys = total + 2;
+  for (int r = 0; r < 4; r++) counts[r] = keys / 4 + (r < keys % 4 ? 1 : 0);
+  counts[3] -= 2;
+  return 4;
+}
+
 }  // namespace mishmesh

@@ -22,6 +22,10 @@
 #include <mishmesh/core/WorldClock.h>
 #include <mishmesh/core/MessagesService.h>
 #include <mishmesh/core/AppletStorage.h>
+#ifdef MISHMESH_WIFI
+  #include <mishmesh/core/Wifi.h>
+  #include <mishmesh/net/Esp32WifiDriver.h>
+#endif
 #include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/core/RetryEngine.h>
 #include <mishmesh/core/UnreadReminder.h>
@@ -141,6 +145,10 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
   uint32_t _retryScanAt = 0;   // next due time for the pending-message scan
 
   mishmesh::sound::SoundEngine _sound;
+#ifdef MISHMESH_WIFI
+  mishmesh::Esp32WifiDriver _wifiDriver;
+  mishmesh::WifiService _wifi;
+#endif
 
   // Repeating chirp for unread messages (Settings > Messages > Repeat alert).
   // Armed by the notification router, which also records the chat whose tone the
@@ -215,6 +223,14 @@ public:
   // BLE capability is a build-time fact: deriving it from runtime state
   // (pin/enable) made the Bluetooth settings entry vanish when BLE was
   // toggled off. Serial/USB builds have no BLE at all, so tile/entry hide.
+#ifdef MISHMESH_WIFI
+  mishmesh::WifiService* wifi() override { return &_wifi; }
+#endif
+#if defined(MISHMESH_TOUCH_UI) && defined(MISHMESH_TOUCH_ROTATION)
+  bool rotationSupported() const override { return true; }
+  // XOR 1 keeps the flipped sense: 0<->1, 2<->3.
+  void toggleOrientation() override { _touchShell.setRotation(mishmesh::uiPrefs().rotation() ^ 1); }
+#endif
   bool bleSupported() const override {
 #ifdef BLE_PIN_CODE
     return true;

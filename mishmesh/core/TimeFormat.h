@@ -49,6 +49,12 @@ void formatStamp(char* out, uint16_t cap, uint32_t tUtc, uint32_t nowUtc,
 // "UTC", "UTC+05:30", "UTC-08:00".
 void formatOffset(char* out, uint16_t cap, int16_t offsetMinutes);
 
+enum class TimeField : uint8_t { Day, Month, Year, Hour, Minute };
+
+// Step one field of lt by delta. Day/month/hour/minute wrap, year clamps to
+// 2020..2099, and the day is re-clamped after a month or year change.
+void stepLocalTime(LocalTime& lt, TimeField f, int delta);
+
 // Short month names, index 0=Jan .. 11=Dec. Defined once in TimeFormat.cpp so
 // the table isn't emitted per-including-TU.
 extern const char* const MONTHS[12];

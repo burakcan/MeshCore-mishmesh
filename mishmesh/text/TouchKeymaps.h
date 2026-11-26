@@ -22,4 +22,10 @@ const TouchKeymap& touchKeymap(const char* code);
 // terminated); false when the key has none.
 bool touchKeyVariants(const TouchKeymap& k, bool upper, const char* key, char* out, int cap);
 
+// How many letters each row of a page gets when a row holds at most maxKeys
+// keys: the language's own three rows when they fit (the third also holds
+// shift and backspace), else every letter in reading order, spread evenly
+// over four. Returns the row count, 3 or 4.
+int touchKeyRows(const TouchKeymap& k, bool upper, int maxKeys, int counts[4]);
+
 }  // namespace mishmesh

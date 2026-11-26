@@ -11,12 +11,7 @@ const char* ExperimentalSettingsPanel::Model::label(int i) const {
 
 const char* ExperimentalSettingsPanel::Model::value(int i) const {
   if (i != PathHash || !app) return nullptr;
-  switch (app->pathHashMode()) {
-    case 0:  return "1 byte";
-    case 1:  return "2 byte";
-    case 2:  return "3 byte";
-    default: return "1 byte";
-  }
+  return pathHashLabel(app->pathHashMode());
 }
 
 void ExperimentalSettingsPanel::begin(AppletContext& ctx) {

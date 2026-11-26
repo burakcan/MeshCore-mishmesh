@@ -13,44 +13,6 @@ static const char* const RESET_LABELS[2] = {
   "Factory Reset (full wipe)",
 };
 
-// "142.3K", or "--" when zero (unknown).
-static void fmtBytes(char* buf, int n, uint32_t bytes) {
-  if (bytes == 0) { snprintf(buf, n, "--"); return; }
-  snprintf(buf, n, "%u.%uK", (unsigned)(bytes / 1024),
-           (unsigned)((bytes % 1024) * 10 / 1024));
-}
-
-int formatSystemStats(const SystemStats& s, char out[][SYSSTATS_LINE_LEN], int maxLines) {
-  int n = 0;
-  char v[12];
-#define SS_EMIT(...) do { if (n < maxLines) snprintf(out[n++], SYSSTATS_LINE_LEN, __VA_ARGS__); } while (0)
-  fmtBytes(v, sizeof(v), s.heapFreeBytes);    SS_EMIT("Heap free: %s", v);
-  fmtBytes(v, sizeof(v), s.heapMinFreeBytes); SS_EMIT("Heap min: %s", v);
-  if (s.heapTotalBytes) { fmtBytes(v, sizeof(v), s.heapTotalBytes); SS_EMIT("Heap total: %s", v); }
-  SS_EMIT("Contacts: %u/%u", (unsigned)s.contactsUsed, (unsigned)s.contactsMax);
-  if (s.storageTotalKb)
-    SS_EMIT("Storage: %u/%uK", (unsigned)s.storageUsedKb, (unsigned)s.storageTotalKb);
-  else
-    SS_EMIT("Storage: --");
-  if (s.batteryMv == 0)
-    SS_EMIT("Battery: --");
-  else
-    SS_EMIT("Battery: %u.%02uV", (unsigned)(s.batteryMv / 1000),
-            (unsigned)((s.batteryMv % 1000) / 10));
-  if (s.mcuTempC10 != INT16_MIN) {
-    int t = s.mcuTempC10;
-    const char* sign = t < 0 ? "-" : "";
-    if (t < 0) t = -t;
-    SS_EMIT("MCU temp: %s%d.%dC", sign, t / 10, t % 10);
-  }
-  uint32_t mins = s.uptimeSecs / 60;
-  SS_EMIT("Uptime: %uh %02um", (unsigned)(mins / 60), (unsigned)(mins % 60));
-  if (s.meshcoreVersion) SS_EMIT("meshcore: %s", s.meshcoreVersion);
-  if (s.mishmeshVersion) SS_EMIT("mishmesh: %s", s.mishmeshVersion);
-#undef SS_EMIT
-  return n;
-}
-
 void SystemInfoPanel::rebuild(uint32_t now, bool keepScroll) {
   _lastBuilt = now;
   _built = true;

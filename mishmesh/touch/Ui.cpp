@@ -10,6 +10,18 @@ using theme::Style;
 using theme::Token;
 using theme::Type;
 
+bool portrait() {
+  return lv_display_get_vertical_resolution(nullptr) > lv_display_get_horizontal_resolution(nullptr);
+}
+
+bool turned(lv_event_t* e) {
+  const lv_area_t* was = (const lv_area_t*)lv_event_get_param(e);
+  if (was == nullptr) return false;
+  lv_obj_t* obj = (lv_obj_t*)lv_event_get_target(e);
+  bool tallNow = lv_obj_get_height(obj) > lv_obj_get_width(obj);
+  return tallNow != (lv_area_get_height(was) > lv_area_get_width(was));
+}
+
 lv_obj_t* newScreen() {
   lv_obj_t* scr = lv_obj_create(nullptr);
   lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
@@ -187,9 +199,13 @@ static lv_obj_t* rowBase(lv_obj_t* row, const char* text) {
   return l;
 }
 
-lv_obj_t* settingsRow(lv_obj_t* list, const char* text, lv_event_cb_t onClick, void* ctx, bool drill) {
+lv_obj_t* settingsRow(lv_obj_t* list, const char* text, lv_event_cb_t onClick, void* ctx, bool drill, int lead) {
   lv_obj_t* row = listRow(list);
   if (onClick != nullptr) lv_obj_add_event_cb(row, onClick, LV_EVENT_CLICKED, ctx);
+  if (lead >= 0) {
+    lv_obj_set_style_pad_column(row, theme::space(3), 0);
+    iconLabel(row, (theme::Icon)lead, 18, Token::TextDim);
+  }
   rowBase(row, text);
   label(row, Type::Small, Token::TextDim, "");
   if (drill) iconLabel(row, theme::Icon::Forward, 16, Token::TextDim);
@@ -215,6 +231,22 @@ lv_obj_t* switchRow(lv_obj_t* list, const char* text, bool on, lv_event_cb_t onC
   lv_obj_add_event_cb(sw, onChange, LV_EVENT_VALUE_CHANGED, ctx);
   lv_obj_add_event_cb(row, switchRowClicked, LV_EVENT_CLICKED, sw);
   return sw;
+}
+
+lv_obj_t* sliderRow(lv_obj_t* list, const char* text, int min, int max, int value, lv_event_cb_t onChange,
+                    void* ctx) {
+  lv_obj_t* row = listRow(list);
+  lv_obj_set_style_pad_column(row, theme::space(4), 0);
+  rowBase(row, text);
+  lv_obj_t* s = lv_slider_create(row);
+  lv_obj_set_width(s, LV_PCT(50));
+  lv_obj_set_height(s, 10);
+  lv_obj_set_ext_click_area(s, theme::space(3));
+  lv_slider_set_range(s, min, max);
+  lv_slider_set_value(s, value, LV_ANIM_OFF);
+  lv_obj_add_event_cb(s, onChange, LV_EVENT_VALUE_CHANGED, ctx);
+  lv_obj_add_event_cb(s, onChange, LV_EVENT_RELEASED, ctx);
+  return s;
 }
 
 lv_obj_t* chipRow(lv_obj_t* parent) {
@@ -307,8 +339,16 @@ void setTabChecked(lv_obj_t* t, bool on) {
   else lv_obj_remove_style(t, theme::style(Style::Chip), 0);
   setColor(lv_obj_get_child(t, 0), on ? Token::Accent : Token::TextDim);
   lv_obj_t* text = lv_obj_get_child(t, 1);
-  if (on) lv_obj_remove_flag(text, LV_OBJ_FLAG_HIDDEN);
+  if (on && !lv_obj_has_flag(t, LV_OBJ_FLAG_USER_2)) lv_obj_remove_flag(text, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_add_flag(text, LV_OBJ_FLAG_HIDDEN);
+}
+
+// USER_2 marks a compact tab for setTabChecked.
+void setTabCompact(lv_obj_t* t, bool compact) {
+  if (compact) lv_obj_add_flag(t, LV_OBJ_FLAG_USER_2);
+  else lv_obj_remove_flag(t, LV_OBJ_FLAG_USER_2);
+  lv_obj_set_style_min_width(t, compact ? 30 : 38, 0);
+  lv_obj_set_style_pad_hor(t, theme::space(compact ? 1 : 3), 0);
 }
 
 lv_obj_t* actionButton(lv_obj_t* parent, theme::Icon icon, const char* text, bool accent,

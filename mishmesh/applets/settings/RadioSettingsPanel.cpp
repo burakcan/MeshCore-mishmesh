@@ -36,19 +36,19 @@ const char* RadioSettingsPanel::Model::value(int i) const {
     case 1: case 2: case 3: case 4:
       return formatRadioField(vbuf, sizeof(vbuf), i, *cfg);
     default:   // Repeater: Off, or the active off-grid frequency
-      if (cfg->repeater) { snprintf(vbuf, sizeof(vbuf), "%.3f MHz", cfg->freqMhz); return vbuf; }
-      return "Off";
+      return formatRepeater(vbuf, sizeof(vbuf), *cfg);
   }
 }
 
 void RadioSettingsPanel::begin(AppletContext& ctx) {
   _app = ctx.app;
   _host = ctx.host;
-  if (!_app || !_app->radioConfig(_staged)) {
-    _staged = {915.0f, 250.0f, 10, 5, 20, false};   // fallback when the seam is unavailable
+  RadioConfig c;
+  if (!_app || !_app->radioConfig(c)) {
+    c = {915.0f, 250.0f, 10, 5, 20, false};   // fallback when the seam is unavailable
   }
-  _dirty = false;
-  _model.cfg = &_staged;
+  _draft.load(c, _app ? _app->txPowerMax() : 22);
+  _model.cfg = &_draft.cfg;
   _model.app = _app;
   _list.setRowHeight(14);
   _list.setModel(&_model);
@@ -56,7 +56,7 @@ void RadioSettingsPanel::begin(AppletContext& ctx) {
 }
 
 void RadioSettingsPanel::onHide() {
-  if (_dirty && _app) { _app->setRadioConfig(_staged); _dirty = false; }
+  if (_draft.dirty && _app) { _app->setRadioConfig(_draft.cfg); _draft.dirty = false; }
 }
 
 int RadioSettingsPanel::renderBody(Canvas& c, int x, int y, int w, int h) {
@@ -64,26 +64,13 @@ int RadioSettingsPanel::renderBody(Canvas& c, int x, int y, int w, int h) {
   return _list.needsAnimation() ? ListMenu::TICK_MS : 1000;
 }
 
-void RadioSettingsPanel::stageFrequency(float mhz) {
-  if (mhz < 150.0f) mhz = 150.0f; else if (mhz > 2500.0f) mhz = 2500.0f;
-  _staged.freqMhz = mhz; _dirty = true;
-}
-void RadioSettingsPanel::stageBandwidth(float khz) { _staged.bwKhz = khz; _dirty = true; }
-void RadioSettingsPanel::stageSf(uint8_t sf) { _staged.sf = sf; _dirty = true; }
-void RadioSettingsPanel::stageCr(uint8_t cr) { _staged.cr = cr; _dirty = true; }
-void RadioSettingsPanel::stageTxPower(int dbm) {
-  int8_t hi = _app ? _app->txPowerMax() : 22;
-  if (dbm < -9) dbm = -9; else if (dbm > hi) dbm = hi;
-  _staged.txPowerDbm = (int8_t)dbm; _dirty = true;
-}
-void RadioSettingsPanel::stageRepeater(bool on) { _staged.repeater = on; _dirty = true; }
-
-void RadioSettingsPanel::stagePreset(int idx) {
-  if (idx < 0 || idx >= PRESET_COUNT) return;
-  const RadioPreset& p = PRESETS[idx];
-  _staged.freqMhz = p.freq; _staged.bwKhz = p.bw; _staged.sf = p.sf; _staged.cr = p.cr;
-  _dirty = true;   // TX power intentionally left untouched
-}
+void RadioSettingsPanel::stageFrequency(float mhz) { _draft.setFrequency(mhz); }
+void RadioSettingsPanel::stageBandwidth(float khz) { _draft.setBandwidth(khz); }
+void RadioSettingsPanel::stageSf(uint8_t sf) { _draft.setSf(sf); }
+void RadioSettingsPanel::stageCr(uint8_t cr) { _draft.setCr(cr); }
+void RadioSettingsPanel::stageTxPower(int dbm) { _draft.setTxPower(dbm); }
+void RadioSettingsPanel::stageRepeater(bool on) { _draft.setRepeater(on); }
+void RadioSettingsPanel::stagePreset(int idx) { _draft.applyPreset(idx); }
 
 void RadioSettingsPanel::onFreqDone(void* ctx, const char* text) {
   RadioSettingsPanel* self = (RadioSettingsPanel*)ctx;
@@ -95,13 +82,13 @@ void RadioSettingsPanel::onTxDone(void* ctx, const char* text) {
 }
 
 void RadioSettingsPanel::editFrequency() {
-  snprintf(_scratch, sizeof(_scratch), "%g", _staged.freqMhz);
+  snprintf(_scratch, sizeof(_scratch), "%g", _draft.cfg.freqMhz);
   keypadApplet().configureNumeric(_scratch, sizeof(_scratch) - 1, "Frequency (MHz)",
                                   &RadioSettingsPanel::onFreqDone, this);
   if (_host) _host->push(&keypadApplet());
 }
 void RadioSettingsPanel::editTxPower() {
-  snprintf(_scratch, sizeof(_scratch), "%d", (int)_staged.txPowerDbm);
+  snprintf(_scratch, sizeof(_scratch), "%d", (int)_draft.cfg.txPowerDbm);
   // Behind a PA the number typed is the chip drive level, not the output.
   const char* title = (_app && _app->txPaTable()) ? "Chip power (dBm)" : "TX power (dBm)";
   keypadApplet().configureNumeric(_scratch, sizeof(_scratch) - 1, title,

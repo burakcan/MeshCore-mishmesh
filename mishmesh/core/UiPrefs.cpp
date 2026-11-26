@@ -151,11 +151,6 @@ void UiPrefs::setTouchShortcut(int slot, int app) {
   saveShortcuts(_st, _hs);
 }
 
-void UiPrefs::resetTouchShortcuts() {
-  memcpy(_hs, HS_DEFAULT, sizeof(_hs));
-  saveShortcuts(_st, _hs);
-}
-
 void UiPrefs::resetForTest() {
   _st = nullptr;
   _backlight = 153;

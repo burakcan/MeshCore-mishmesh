@@ -25,8 +25,11 @@ lv_obj_t* VirtualList::create(lv_obj_t* parent, int rowHeight, Source* source) {
   _spacer = box(_list);
   lv_obj_set_size(_spacer, 1, 0);
 
-  // One more row than fits, plus one partly shown at each end.
-  _poolSize = lv_display_get_vertical_resolution(nullptr) / rowHeight + 2;
+  // One more row than fits, plus one partly shown at each end. Sized for the
+  // longer side so the pool still covers the list after a turn to portrait.
+  int32_t span = lv_display_get_vertical_resolution(nullptr);
+  if (lv_display_get_horizontal_resolution(nullptr) > span) span = lv_display_get_horizontal_resolution(nullptr);
+  _poolSize = span / rowHeight + 2;
   if (_poolSize > MAX_POOL) _poolSize = MAX_POOL;
   for (int k = 0; k < _poolSize; k++) {
     lv_obj_t* row = source->makeRow(_list);
@@ -120,11 +123,22 @@ void VirtualList::fill(int slot, int index) {
 void VirtualList::place(bool refill) {
   int first = indexAt(lv_obj_get_scroll_y(_list));
   if (first < 0) first = 0;
+  // The pool is sized for the longer side; fill only what the list's own
+  // height needs (display height until it is laid out).
+  int viewH = lv_obj_get_content_height(_list);
+  if (viewH <= 0) viewH = lv_display_get_vertical_resolution(nullptr);
+  int need = viewH / _rowHeight + 2;
+  if (need > _poolSize) need = _poolSize;
   for (int index = first; index < first + _poolSize; index++) {
     int slot = index % _poolSize;
     if (index >= _count) {
       lv_obj_add_flag(_pool[slot], LV_OBJ_FLAG_HIDDEN);
       _slotIndex[slot] = -1;
+    } else if (index >= first + need) {
+      if (_slotIndex[slot] >= 0) {
+        lv_obj_add_flag(_pool[slot], LV_OBJ_FLAG_HIDDEN);
+        _slotIndex[slot] = -1;
+      }
     } else if (refill || _slotIndex[slot] != index) {
       fill(slot, index);
     }

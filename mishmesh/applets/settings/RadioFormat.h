@@ -14,6 +14,9 @@ struct TxPaTable;
 // buf (preset/repeater rows are caller-specific). Returns buf.
 const char* formatRadioField(char* buf, size_t cap, int idx, const RadioConfig& cfg);
 
+// Repeater row text: "%.3f MHz" while repeat is on (even off-list), else "Off".
+const char* formatRepeater(char* buf, size_t cap, const RadioConfig& cfg);
+
 // Antenna-port power in tenths of a dBm for a chip setting; false when pa is null
 // or has no measurement for it.
 bool txPaOutputDeciDbm(const TxPaTable* pa, int setting, int16_t& out);
