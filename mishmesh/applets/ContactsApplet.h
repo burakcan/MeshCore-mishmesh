@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mishmesh/core/Applet.h>
+#include <mishmesh/core/ContactLogic.h>
 #include <mishmesh/core/ContactsService.h>
 #include <mishmesh/widgets/ListMenu.h>
 #include <mishmesh/widgets/TabBar.h>
@@ -9,47 +10,6 @@
 namespace mishmesh {
 
 typedef void (*ContactPickFn)(void* ctx, const uint8_t* pubKey);
-
-// Upper bound on contacts the list cache indexes; matches the largest board's
-// MAX_CONTACTS (Wio Tracker L1 = 350). Contacts beyond this simply aren't shown
-// by a cached tab - a soft ceiling, not a crash.
-#ifndef MISHMESH_CONTACT_CACHE_MAX
-#define MISHMESH_CONTACT_CACHE_MAX 350
-#endif
-
-// Caches "display row -> raw contact index" for one filter (a contact kind, or the
-// favourites set), rebuilt only when ContactsService::contactsSeq() changes. This
-// turns list navigation from an O(contacts) table scan per row per frame into an
-// O(1) index lookup. Only one tab renders at a time, so a single instance,
-// reconfigured on tab switch via configure(), serves every list model.
-class ContactFilterCache {
-public:
-  enum Filter : uint8_t { Kind, Favourites, FavouriteUsers };
-  void bind(ContactsService* svc) { _svc = svc; _valid = false; }
-  // Point the cache at a filter. Cheap and idempotent: only invalidates on change.
-  void configure(Filter f, ContactKind kind) {
-    if (f != _filter || kind != _kind) { _filter = f; _kind = kind; _valid = false; }
-  }
-  int  count() const { ensure(); return _count; }
-  bool at(int display, ContactView& out) const {
-    ensure();
-    if (!_svc || display < 0 || display >= _count) return false;
-    return _svc->contactAt(_idx[display], out);
-  }
-  // Raw contact index behind a display row (-1 if none); used to open a detail.
-  int  rawIndex(int display) const { ensure(); return (display >= 0 && display < _count) ? _idx[display] : -1; }
-
-private:
-  void ensure() const;   // rebuild _idx from the service when contactsSeq() moved
-
-  ContactsService* _svc = nullptr;
-  Filter           _filter = Kind;
-  ContactKind      _kind = ContactKind::Chat;
-  mutable uint16_t _idx[MISHMESH_CONTACT_CACHE_MAX];
-  mutable int      _count = 0;
-  mutable uint32_t _builtSeq = 0;
-  mutable bool     _valid = false;
-};
 
 // ListModel over one contact kind, resolved through the shared filter cache.
 class ContactListModel : public ListModel {

@@ -27,13 +27,6 @@ static const char* ACTION_LABELS[ContactDetailApplet::ACTION_KINDS] = {
 static const char* typeName(uint8_t t) { return contactTypeName(t); }
 static void formatAge(uint32_t s, char* b, int n) { contactFormatAge(s, b, n); }
 
-static int hexNibble(char ch) {
-  if (ch >= '0' && ch <= '9') return ch - '0';
-  if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
-  if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
-  return -1;
-}
-
 // "1-byte (63 hops)" etc. 6-bit hop field caps the count at 63 regardless of size.
 static void hashSizeLabel(int v, char* out, uint16_t cap) {
   int maxHops = PATH_MAX_BYTES / v;
@@ -80,25 +73,13 @@ void ContactDetailApplet::setTarget(const uint8_t* pubKey) {
   memcpy(_pubkey, pubKey, 6);
 }
 
+// The shared order (ContactActions), in this applet's own action ids.
 void ContactDetailApplet::buildActions() {
+  static const uint8_t MAP[] = {Manage, Message, View, Rename, Favourite, Telemetry, Permissions, Ping,
+                                SetPath, ResetPath, ClearConvo, Delete};
+  ContactActions actions(_type);
   _actionCount = 0;
-  // Repeaters get Manage first (primary), like Message is primary for users/rooms.
-  if (_type == (uint8_t)ContactKind::Repeater) _actions[_actionCount++] = Manage;
-  // Rooms get Message too (routed through login); primary for users and rooms.
-  if (_type == (uint8_t)ContactKind::Chat || _type == (uint8_t)ContactKind::Room)
-    _actions[_actionCount++] = Message;
-  _actions[_actionCount++] = View;
-  _actions[_actionCount++] = Rename;     // local display label, all contact types
-  _actions[_actionCount++] = Favourite;
-  _actions[_actionCount++] = Telemetry;
-  _actions[_actionCount++] = Permissions;   // who may pull telemetry from us
-  if (_type == (uint8_t)ContactKind::Repeater) _actions[_actionCount++] = Ping;
-  _actions[_actionCount++] = SetPath;       // manual routing path
-  _actions[_actionCount++] = ResetPath;
-  // Clear conversation only makes sense for conversational contacts.
-  if (_type == (uint8_t)ContactKind::Chat || _type == (uint8_t)ContactKind::Room)
-    _actions[_actionCount++] = ClearConvo;
-  _actions[_actionCount++] = Delete;
+  for (int i = 0; i < actions.count(); i++) _actions[_actionCount++] = MAP[actions.at(i)];
 }
 
 // Keypad confirm (ctx = this applet): rename the contact, then refresh the card.
@@ -110,24 +91,7 @@ void ContactDetailApplet::onRenameDone(void* ctx, const char* text) {
 }
 
 int ContactDetailApplet::parseHexPath(const char* text, uint8_t hashSize, uint8_t* out, int outCap) {
-  if (hashSize < 1 || hashSize > 3) return -1;
-  int bytes = 0, hops = 0;
-  const char* p = text;
-  while (*p) {
-    while (*p == ',' || *p == ' ') p++;        // skip separators / padding
-    if (!*p) break;
-    for (int b = 0; b < hashSize; b++) {        // exactly hashSize bytes per hop
-      int hi = hexNibble(p[0]);
-      int lo = (hi < 0) ? -1 : hexNibble(p[1]);
-      if (hi < 0 || lo < 0) return -1;
-      if (bytes >= outCap) return -1;
-      out[bytes++] = (uint8_t)((hi << 4) | lo);
-      p += 2;
-    }
-    if (*p && *p != ',' && *p != ' ') return -1;  // token longer than hashSize bytes
-    if (++hops > 63) return -1;
-  }
-  return hops;
+  return mishmesh::parseHexPath(text, hashSize, out, outCap);
 }
 
 void ContactDetailApplet::openSetPath() {

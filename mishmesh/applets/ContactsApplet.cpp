@@ -20,30 +20,6 @@ static uint16_t tabIcon(ContactKind k) {
   return k == ContactKind::Chat ? (uint16_t)Icon::Users : kindIcon(k);
 }
 
-// Rebuild the display-row -> raw-contact-index map from the service, but only when
-// the contact table actually changed (contactsSeq). One O(contacts) pass here
-// replaces an O(contacts) scan on every row of every frame.
-void ContactFilterCache::ensure() const {
-  if (!_svc) { _count = 0; return; }
-  uint32_t seq = _svc->contactsSeq();
-  if (_valid && seq == _builtSeq) return;
-  _builtSeq = seq;
-  _count = 0;
-  int n = _svc->contactCount();
-  ContactView v;
-  for (int i = 0; i < n && _count < MISHMESH_CONTACT_CACHE_MAX; i++) {
-    if (!_svc->contactAt(i, v)) continue;
-    bool match;
-    switch (_filter) {
-      case Favourites:     match = v.isFavourite; break;
-      case FavouriteUsers: match = v.isFavourite && v.type == (uint8_t)ContactKind::Chat; break;
-      default:             match = v.type == (uint8_t)_kind; break;
-    }
-    if (match) _idx[_count++] = (uint16_t)i;
-  }
-  _valid = true;
-}
-
 const char* ContactListModel::label(int i) const {
   static ContactView v;
   static char buf[44];

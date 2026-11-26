@@ -1,34 +1,26 @@
 #include <mishmesh/applets/settings/ContactsSettingsPanel.h>
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/Canvas.h>
+#include <mishmesh/core/ContactLogic.h>
 #include <stdio.h>
 
 namespace mishmesh {
-
-static void maxHopsLabel(int raw, char* out, uint16_t cap) {
-  if (raw <= 0)       snprintf(out, cap, "No limit");
-  else if (raw == 1)  snprintf(out, cap, "Direct");
-  else if (raw == 2)  snprintf(out, cap, "1 hop");
-  else                snprintf(out, cap, "%d hops", raw - 1);
-}
-
-static const char* SETTINGS_LABELS[ContactsSettingsModel::ROW_COUNT] = {
-  "Auto-add all", "Auto-add Users", "Auto-add Repeaters", "Auto-add Rooms", "Auto-add Sensors",
-  "Overwrite oldest", "Notify when full", "Max hops", "Remove non-users", "Remove non-favourites", "Remove all contacts",
-};
 
 bool ContactsSettingsModel::addAll() const {
   return _svc ? _svc->getAutoAdd().autoAddAll : true;
 }
 
+// Rows and labels are shared (ContactLogic). Unbound shows the add-all layout
+// without Notify when full.
 int ContactsSettingsModel::buildRows(Row* seq) const {
-  int n = 0;
-  seq[n++] = AutoAddAll;
-  if (!addAll()) { seq[n++] = Users; seq[n++] = Repeaters; seq[n++] = Rooms; seq[n++] = Sensors; }
-  seq[n++] = Overwrite;
-  if (_svc && !_svc->getAutoAdd().overwriteOldest) seq[n++] = NotifyFull;
-  seq[n++] = MaxHops;
-  seq[n++] = RemoveNonUsers; seq[n++] = RemoveNonFavourites; seq[n++] = RemoveAll;
+  AutoAddConfig c = _svc ? _svc->getAutoAdd() : AutoAddConfig();
+  if (!_svc) {
+    c.autoAddAll = true;
+    c.overwriteOldest = true;
+  }
+  ContactsSettingsRow rows[CONTACTS_SETTINGS_ROW_COUNT];
+  int n = contactsSettingsRows(c, rows);
+  for (int i = 0; i < n; i++) seq[i] = (Row)rows[i];
   return n;
 }
 ContactsSettingsModel::Row ContactsSettingsModel::rowAt(int i) const {
@@ -42,25 +34,15 @@ int ContactsSettingsModel::count() const {
 }
 const char* ContactsSettingsModel::label(int i) const {
   Row r = rowAt(i);
-  return (r >= 0 && r < ROW_COUNT) ? SETTINGS_LABELS[r] : "";
+  return (r >= 0 && r < ROW_COUNT) ? contactsSettingsLabel((ContactsSettingsRow)r) : "";
 }
 bool ContactsSettingsModel::isToggle(int i) const {
   Row r = rowAt(i);
-  return r <= Overwrite || r == NotifyFull;
+  return r < ROW_COUNT && contactsSettingsIsToggle((ContactsSettingsRow)r);
 }
 bool ContactsSettingsModel::toggleState(int i) const {
-  if (!_svc) return false;
-  AutoAddConfig c = _svc->getAutoAdd();
-  switch (rowAt(i)) {
-    case AutoAddAll: return c.autoAddAll;
-    case Users:      return c.addChat;
-    case Repeaters:  return c.addRepeater;
-    case Rooms:      return c.addRoom;
-    case Sensors:    return c.addSensor;
-    case Overwrite:  return c.overwriteOldest;
-    case NotifyFull: return c.notifyWhenFull;
-    default:         return false;
-  }
+  Row r = rowAt(i);
+  return _svc && r < ROW_COUNT && contactsSettingsToggle(_svc->getAutoAdd(), (ContactsSettingsRow)r);
 }
 const char* ContactsSettingsModel::value(int i) const {
   if (!_svc || rowAt(i) != MaxHops) return nullptr;
