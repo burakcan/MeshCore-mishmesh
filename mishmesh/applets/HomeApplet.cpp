@@ -69,7 +69,8 @@ int HomeApplet::onRender(Canvas& c) {
                                clockService(), ind, 8);
   for (int i = 0; i < nInd; i++) {
     static const Icon GLYPH[] = {Icon::VolumeMute, Icon::Gps, Icon::Bluetooth, Icon::Radio,
-                                 Icon::AlarmClock, Icon::Hourglass, Icon::Tomato, Icon::Clock};
+                                 Icon::AlarmClock, Icon::Hourglass, Icon::Tomato, Icon::Clock,
+                                 Icon::Wifi};
     xr -= 12;
     uint16_t glyph = (uint16_t)GLYPH[(int)ind[i].what];
     if (ind[i].emphasised) {   // inverted chip: GPS fix / BLE client attached

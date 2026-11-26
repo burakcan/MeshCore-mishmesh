@@ -13,6 +13,8 @@ using theme::Type;
 
 static const int TRACK_H = 48;
 static const int KNOB_W = 56;
+// A full-width track looks stretched on a narrow portrait screen.
+static const int PORTRAIT_TRACK_W = 176;
 static const int SHINE_W = 48;
 static const uint32_t SHINE_MS = 1800;
 static const uint32_t SHINE_PAUSE_MS = 700;
@@ -35,7 +37,8 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_add_flag(_root, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_remove_flag(_root, LV_OBJ_FLAG_CLICK_FOCUSABLE);
   lv_obj_set_style_pad_hor(_root, theme::SIDE_PAD, 0);
-  lv_obj_set_style_pad_top(_root, theme::space(3), 0);
+  // The bar sits where the shell's does, so unlocking does not move it.
+  lv_obj_set_style_pad_top(_root, 0, 0);
   lv_obj_set_style_pad_bottom(_root, theme::space(4), 0);
   lv_obj_set_style_pad_row(_root, theme::space(2), 0);
   lv_obj_set_flex_flow(_root, LV_FLEX_FLOW_COLUMN);
@@ -60,7 +63,7 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
 
   lv_obj_t* clock = label(_root, Type::Display, Token::Text, "");
   lv_obj_set_height(clock, lv_font_get_line_height(theme::font(Type::Display)) - theme::font(Type::Display)->base_line);
-  lv_obj_set_style_margin_top(clock, theme::space(2), 0);
+  lv_obj_set_style_margin_top(clock, theme::space(3) + theme::space(2), 0);
   lv_label_bind_text(clock, state::clock(), nullptr);
   lv_label_bind_text(label(_root, Type::Small, Token::TextDim, ""), state::date(), nullptr);
 
@@ -85,6 +88,7 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_remove_flag(_track, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_size(_track, LV_PCT(100), TRACK_H);
   lv_obj_set_style_pad_all(_track, theme::space(1), 0);
+  fitTrack();
 
   _hint = box(_track);
   lv_obj_set_height(_hint, LV_PCT(100));
@@ -109,6 +113,17 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_update_layout(_root);
   layoutTrack();
   lv_obj_add_event_cb(_track, trackResized, LV_EVENT_SIZE_CHANGED, this);
+  lv_obj_add_event_cb(_root, rootResized, LV_EVENT_SIZE_CHANGED, this);
+}
+
+// The root centers its children, so a capped track sits in the middle.
+void LockScreen::fitTrack() {
+  lv_obj_set_style_max_width(_track, portrait() ? PORTRAIT_TRACK_W : LV_COORD_MAX, 0);
+}
+
+void LockScreen::rootResized(lv_event_t* e) {
+  LockScreen* self = (LockScreen*)lv_event_get_user_data(e);
+  if (self->_root == lv_event_get_target(e) && turned(e)) self->fitTrack();
 }
 
 // Everything along the track follows its width, which a rotation changes

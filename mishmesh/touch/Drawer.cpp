@@ -19,6 +19,7 @@ using theme::Type;
 
 static const int PILL_H = 44;
 static const int DOT = 32;
+static const int DOT_TALL = 26;
 static const int ROUND = 38;
 static const int SLIDER_H = 38;
 static const int HANDLE_W = 36;
@@ -59,62 +60,38 @@ static lv_obj_t* row(lv_obj_t* parent) {
   return r;
 }
 
-void Drawer::attach(lv_obj_t* home, lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* snd,
-                    DisplayDriver* panel, Host* host) {
-  // A new Home can be built while the old one still slides out: let go of
-  // the old panel before taking the new one.
-  if (_panel != nullptr) lv_anim_delete(_panel, animY);
-  if (_timer != nullptr) lv_timer_delete(_timer);
-  _timer = nullptr;
-  release();
+void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* snd, DisplayDriver* panel,
+                   Host* host) {
   _app = app;
   _snd = snd;
   _display = panel;
   _host = host;
-  _home = home;
-  _dragging = false;
-  _dragged = false;
-  _shown = false;
-  _flashTile = -1;
-  // The press stays with Home while the finger moves over the scrim and
-  // panel it brings out; a screen is not press-locked by default.
-  lv_obj_add_flag(home, LV_OBJ_FLAG_PRESS_LOCK);
-  // Floating children still sit inside Home's padding; reach past it.
-  _padLeft = lv_obj_get_style_pad_left(home, LV_PART_MAIN);
-  _padTop = lv_obj_get_style_pad_top(home, LV_PART_MAIN);
-  int32_t w = lv_display_get_horizontal_resolution(nullptr);
-  int32_t h = lv_display_get_vertical_resolution(nullptr);
+  lv_obj_t* top = lv_layer_top();
 
-  // At the top edge, between the status bar's name and icons: a hint that
-  // Home pulls down. The status bar is drawn over Home, so it lives there.
-  lv_obj_t* hintParent = statusBar != nullptr ? statusBar : home;
-  lv_obj_t* hint = box(hintParent);
-  _hint = hint;
-  lv_obj_add_flag(hint, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
-  lv_obj_add_style(hint, theme::style(Style::SwitchTrack), 0);
-  lv_obj_set_size(hint, HANDLE_W, 4);
-  lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 3 - lv_obj_get_style_pad_top(hintParent, LV_PART_MAIN));
+  // At the top edge, between the status bar's left text and icons: a hint
+  // that the bar pulls down.
+  _hint = box(statusBar);
+  lv_obj_add_flag(_hint, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
+  lv_obj_add_style(_hint, theme::style(Style::SwitchTrack), 0);
+  lv_obj_set_size(_hint, HANDLE_W, 4);
+  lv_obj_align(_hint, LV_ALIGN_TOP_MID, 0, 3 - lv_obj_get_style_pad_top(statusBar, LV_PART_MAIN));
 
-  _scrim = box(home);
-  lv_obj_add_flag(_scrim, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING |
-                                          LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN));
+  _scrim = box(top);
+  lv_obj_add_flag(_scrim, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN));
   lv_obj_remove_flag(_scrim, LV_OBJ_FLAG_CLICK_FOCUSABLE);
-  lv_obj_set_size(_scrim, w, h);
-  lv_obj_set_pos(_scrim, -_padLeft, -_padTop);
+  lv_obj_set_size(_scrim, LV_PCT(100), LV_PCT(100));
   lv_obj_add_style(_scrim, theme::style(Style::Scrim), 0);
 
-  // The panel runs up behind Home's status bar, which stays on top of it.
-  _panel = box(home);
-  lv_obj_add_flag(_panel, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING |
-                                          LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN));
+  // The panel runs up behind the status bar, which stays on top of it.
+  _panel = box(top);
+  lv_obj_add_flag(_panel, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN));
   lv_obj_add_style(_panel, theme::style(Style::Card), 0);
-  lv_obj_set_width(_panel, w);
+  lv_obj_set_width(_panel, LV_PCT(100));
   lv_obj_set_height(_panel, LV_SIZE_CONTENT);
-  lv_obj_set_x(_panel, -_padLeft);
   lv_obj_set_style_radius(_panel, 0, 0);
   lv_obj_set_style_border_side(_panel, LV_BORDER_SIDE_BOTTOM, 0);
   lv_obj_set_style_pad_hor(_panel, theme::SIDE_PAD, 0);
-  lv_obj_set_style_pad_top(_panel, _padTop + theme::STATUS_BAR_H + theme::space(2), 0);
+  lv_obj_set_style_pad_top(_panel, theme::STATUS_BAR_H + theme::space(2), 0);
   lv_obj_set_style_pad_bottom(_panel, theme::space(2), 0);
   lv_obj_set_flex_flow(_panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(_panel, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -147,6 +124,10 @@ void Drawer::attach(lv_obj_t* home, lv_obj_t* statusBar, AppServices* app, sound
   for (int t = 0; t < n; t++)
     if (all[t] == QuickTile::Wifi) pill(_bottom, all[t]);
   pill(_bottom, QuickTile::Advert);
+  _filler = box(_pills);
+  // Width only: an object's default height would stretch the row.
+  lv_obj_set_height(_filler, 0);
+  lv_obj_set_flex_grow(_filler, 1);
   arrange();
 
   // The handle says the panel can be pushed back up.
@@ -158,54 +139,84 @@ void Drawer::attach(lv_obj_t* home, lv_obj_t* statusBar, AppServices* app, sound
   _height = lv_obj_get_height(_panel);
   setY(-_height);
   _target = -_height;
-  if (statusBar != nullptr) lv_obj_move_foreground(statusBar);
+  lv_obj_move_foreground(statusBar);
 
-  lv_obj_add_event_cb(home, dragEvent, LV_EVENT_ALL, this);
+  pullFrom(statusBar);
   lv_obj_add_event_cb(_scrim, dragEvent, LV_EVENT_ALL, this);
   lv_obj_add_event_cb(_panel, dragEvent, LV_EVENT_ALL, this);
   lv_obj_add_event_cb(_scrim, scrimClicked, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(_scrim, cancel, LV_EVENT_CANCEL, this);
-  lv_obj_add_event_cb(home, homeDeleted, LV_EVENT_DELETE, this);
-  lv_obj_add_event_cb(home, homeResized, LV_EVENT_SIZE_CHANGED, this);
+  lv_obj_add_event_cb(top, layerResized, LV_EVENT_SIZE_CHANGED, this);
   lv_obj_add_event_cb(_panel, panelResized, LV_EVENT_SIZE_CHANGED, this);
   _timer = lv_timer_create(tick, 1000, this);
   lv_timer_pause(_timer);
 }
 
-// Landscape: Bluetooth and GPS, then Wi-Fi and Advert, side by side. A
-// portrait pill is too narrow for "Bluetooth" or "Send advert" beside
-// another, so those two get a row each and GPS and Wi-Fi share one. Wi-Fi
-// goes back in front of Advert. The panel is sized after layout, in
-// panelResized().
+// The press stays with obj while the finger moves over the scrim and panel
+// it brings out; an object is not press-locked by default.
+void Drawer::pullFrom(lv_obj_t* obj) {
+  lv_obj_add_flag(obj, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_PRESS_LOCK));
+  lv_obj_remove_flag(obj, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+  lv_obj_add_event_cb(obj, dragEvent, LV_EVENT_ALL, this);
+}
+
+// Landscape: Bluetooth and GPS above the sliders, Wi-Fi and Advert below.
+// Portrait packs them two to a row above the sliders, in the order Bluetooth,
+// Wi-Fi, GPS, Advert, with tighter insides so "Bluetooth" still fits half a
+// row. A pill left alone keeps its half: the filler takes the other. The panel
+// is sized after layout, in panelResized().
 void Drawer::arrange() {
+  static const QuickTile PORTRAIT_ORDER[] = {QuickTile::Ble, QuickTile::Wifi, QuickTile::Gps, QuickTile::Advert};
+  static const QuickTile LANDSCAPE_ORDER[] = {QuickTile::Ble, QuickTile::Gps, QuickTile::Wifi, QuickTile::Advert};
   bool tall = portrait();
-  for (int i = 0; i < _count; i++) {
-    QuickTile t = _tiles[i];
+  lv_obj_t* rows[] = {_pills, _middle, _bottom};
+  int inRow[3] = {0, 0, 0};
+  int placed = 0;
+  for (QuickTile t : tall ? PORTRAIT_ORDER : LANDSCAPE_ORDER) {
+    int i = 0;
+    while (i < _count && _tiles[i] != t) i++;
+    if (i == _count) continue;
+    // Pairs in order: portrait stacks them on top, landscape splits them
+    // above and below the sliders.
+    int r = tall ? placed / 2 : (placed < 2 ? 0 : 2);
+    placed++;
     lv_obj_t* b = _tile[i];
-    lv_obj_t* to = t == QuickTile::Ble    ? _pills
-                   : t == QuickTile::Gps  ? (tall ? _middle : _pills)
-                   : t == QuickTile::Wifi ? (tall ? _middle : _bottom)
-                   : t == QuickTile::Advert ? _bottom
-                                            : nullptr;
-    if (to == nullptr || lv_obj_get_parent(b) == to) continue;
-    lv_obj_set_parent(b, to);
-    if (to == _bottom) lv_obj_move_to_index(b, 0);
+    if (lv_obj_get_parent(b) != rows[r]) lv_obj_set_parent(b, rows[r]);
+    lv_obj_move_to_index(b, inRow[r]++);
+    pillShape(b, t, tall);
   }
-  if (lv_obj_get_child_count(_middle) > 0) lv_obj_remove_flag(_middle, LV_OBJ_FLAG_HIDDEN);
-  else lv_obj_add_flag(_middle, LV_OBJ_FLAG_HIDDEN);
-  // Three pill rows: tighter, so a tap below the panel still closes it.
+  lv_obj_add_flag(_filler, LV_OBJ_FLAG_HIDDEN);
+  for (int r = 0; r < 3; r++) {
+    if (inRow[r] > 0) lv_obj_remove_flag(rows[r], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(rows[r], LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_pad_column(rows[r], theme::space(tall ? 2 : 3), 0);
+    if (inRow[r] == 1) {
+      if (lv_obj_get_parent(_filler) != rows[r]) lv_obj_set_parent(_filler, rows[r]);
+      lv_obj_move_to_index(_filler, 1);
+      lv_obj_remove_flag(_filler, LV_OBJ_FLAG_HIDDEN);
+    }
+  }
+  lv_obj_set_style_pad_hor(_panel, tall ? theme::space(3) : theme::SIDE_PAD, 0);
   lv_obj_set_style_pad_row(_panel, theme::space(tall ? 2 : 3), 0);
 }
 
-// Home turned with the drawer up or down: the cover follows the display, the
-// pills rearrange, and the panel's new height arrives in panelResized().
-void Drawer::homeResized(lv_event_t* e) {
+// Half a portrait row is ~110 px; at the landscape insides "Bluetooth" would
+// end in dots there.
+void Drawer::pillShape(lv_obj_t* b, QuickTile t, bool tall) {
+  lv_obj_set_style_pad_hor(b, tall ? theme::space(1) : theme::space(1) + 2, 0);
+  lv_obj_set_style_pad_column(b, theme::space(tall ? 1 : 3), 0);
+  int dot = tall ? DOT_TALL : DOT;
+  lv_obj_set_size(lv_obj_get_child(b, PILL_DOT), dot, dot);
+  if (t == QuickTile::Advert)
+    setText(lv_obj_get_child(lv_obj_get_child(b, PILL_TEXT), TEXT_NAME), tall ? quickTileName(t) : "Send advert");
+}
+
+// Turned with the drawer up or down: the scrim and panel follow the layer by
+// themselves, the pills rearrange, and the panel's new height arrives in
+// panelResized().
+void Drawer::layerResized(lv_event_t* e) {
   Drawer* d = (Drawer*)lv_event_get_user_data(e);
-  if (d->_home != lv_event_get_target(e)) return;
-  int32_t w = lv_display_get_horizontal_resolution(nullptr);
-  lv_obj_set_size(d->_scrim, w, lv_display_get_vertical_resolution(nullptr));
-  lv_obj_set_width(d->_panel, w);
-  d->arrange();
+  if (lv_event_get_target(e) == lv_layer_top() && turned(e)) d->arrange();
 }
 
 // Open stays open and shut stays shut at the new height.
@@ -259,7 +270,7 @@ void Drawer::pill(lv_obj_t* parent, QuickTile t) {
   lv_obj_set_size(text, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_flex_grow(text, 1);
   lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
-  label(text, Type::BodyStrong, Token::Text, t == QuickTile::Advert ? "Send advert" : quickTileName(t));
+  oneLine(label(text, Type::BodyStrong, Token::Text, quickTileName(t)));
   oneLine(label(text, Type::Caption, Token::TextDim, ""));
   track(b, t);
 }
@@ -379,7 +390,7 @@ void Drawer::setY(int32_t y) {
   if (y > 0) y = 0;
   if (y < -_height) y = -_height;
   _y = y;
-  lv_obj_set_y(_panel, y - _padTop);
+  lv_obj_set_y(_panel, y);
   lv_opa_t opa = (lv_opa_t)((int32_t)SCRIM_OPA * (_height + y) / (_height > 0 ? _height : 1));
   lv_obj_set_style_bg_opa(_scrim, opa, 0);
   // The panel brings its own handle; the hint fades out as it comes.
@@ -445,12 +456,20 @@ void Drawer::closeNow() {
   release();
 }
 
-// Home, the scrim, the panel and the tiles all feed one drag: a press that
+// The status bar, Home, the scrim, the panel and the tiles all feed one drag: a press that
 // moves far enough vertically becomes a pull, and the release decides open or
 // shut. A press alone leaves a running snap alone.
 void Drawer::dragEvent(lv_event_t* e) {
   Drawer* d = (Drawer*)lv_event_get_user_data(e);
   lv_event_code_t code = lv_event_get_code(e);
+  // Home can be replaced mid-pull; settle where the finger left the panel.
+  if (code == LV_EVENT_DELETE) {
+    if (d->_dragging) {
+      d->_dragging = false;
+      d->snap(d->_y > -d->_height / 2);
+    }
+    return;
+  }
   if (code != LV_EVENT_PRESSED && code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED &&
       code != LV_EVENT_PRESS_LOST)
     return;
@@ -527,15 +546,6 @@ void Drawer::tileLong(lv_event_t* e) {
 }
 
 void Drawer::tick(lv_timer_t* t) { ((Drawer*)lv_timer_get_user_data(t))->refresh(); }
-
-void Drawer::homeDeleted(lv_event_t* e) {
-  Drawer* d = (Drawer*)lv_event_get_user_data(e);
-  if (d->_home != lv_event_get_target(e)) return;
-  lv_timer_delete(d->_timer);
-  d->_timer = nullptr;
-  d->release();
-  d->_panel = d->_scrim = d->_home = nullptr;
-}
 
 }  // namespace touch
 }  // namespace mishmesh

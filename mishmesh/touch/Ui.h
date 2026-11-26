@@ -21,6 +21,7 @@ bool portrait();
 // (flow, cells, sizes) and must not read laid-out sizes.
 bool turned(lv_event_t* e);
 
+// Content starts under the shell's status bar, which floats over every screen.
 lv_obj_t* newScreen();
 // A bare container for layout: not scrollable, not clickable.
 lv_obj_t* box(lv_obj_t* parent);
@@ -49,7 +50,8 @@ lv_obj_t* listRow(lv_obj_t* parent);
 lv_obj_t* avatar(lv_obj_t* parent, int size);
 // Count pill; its label is child 0.
 lv_obj_t* badge(lv_obj_t* parent, int height);
-// Back chevron (calls onBack) and a title; returns the header row.
+// Back chevron (calls onBack) and a title; returns the header row. It keeps
+// a gap below itself, so content under it needs no top padding of its own.
 lv_obj_t* header(lv_obj_t* scr, const char* title, lv_event_cb_t onBack, void* ctx);
 // An icon button at the right end of a header (e.g. the settings gear).
 lv_obj_t* headerAction(lv_obj_t* header, theme::Icon icon, lv_event_cb_t onClick, void* ctx);
@@ -90,7 +92,8 @@ void fadeShow(lv_obj_t* obj, bool show);
 // A segmented control's segment: icon only, or icon and text while checked.
 lv_obj_t* tab(lv_obj_t* parent, theme::Icon icon, const char* text, lv_event_cb_t onClick, void* ctx);
 void setTabChecked(lv_obj_t* tab, bool on);
-// Narrower, and icon only even while checked: five tabs in a portrait header.
+// Icon only even while checked, the tabs sharing the row's width equally:
+// five tabs in a portrait header.
 // Takes effect on the label at the next setTabChecked().
 void setTabCompact(lv_obj_t* tab, bool compact);
 

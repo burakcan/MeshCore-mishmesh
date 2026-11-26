@@ -11,6 +11,7 @@ int collectIndicators(const AppServices* app, bool muted, const ClockService& cl
   if (muted) add(Indicator::Muted, false);
   if (app && app->gpsEnabled()) add(Indicator::Gps, app->gpsHasFix());
   if (app && app->bleEnabled()) add(Indicator::Bluetooth, app->bleConnected());
+  if (app && app->wifiEnabled()) add(Indicator::Wifi, app->wifiOnline());
   if (app && app->repeaterMode()) add(Indicator::Repeater, false);
   if (clock.alarmEnabled()) add(Indicator::Alarm, false);
   if (clock.tmRunning() || clock.tmPaused()) add(Indicator::Timer, false);

@@ -53,13 +53,15 @@ void Esp32WifiDriver::address(char* out, int cap) const {
 
 void Esp32WifiDriver::startScan() {
   WiFi.scanDelete();
-  WiFi.scanNetworks(true);
+  // The core gives up after 20x the per-channel time. A full sweep here takes
+  // ~7 s, so the default 300 ms (6 s) always ended as a failed, empty scan.
+  WiFi.scanNetworks(true, false, false, 700);
 }
 
 int Esp32WifiDriver::scanDone() {
   int16_t n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return -1;
-  return n < 0 ? 0 : n;
+  return n < 0 ? -2 : n;
 }
 
 bool Esp32WifiDriver::scanResult(int i, WifiNetwork& out) {

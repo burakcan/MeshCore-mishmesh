@@ -45,8 +45,9 @@ namespace mishmesh {
 namespace touch {
 
 // The LVGL UI for touch panels. Screens are built when shown and deleted when
-// left, except a thread kept alive under Compose, Path or its settings; alerts
-// and sheets live on the top layer.
+// left, except a thread kept alive under Compose, Path or its settings. The
+// status bar and drawer are built once at the bottom of the top layer, so they
+// stay over every screen and under alerts, banners and sheets.
 class TouchShell : public UiShell, private Nav, private Drawer::Host, private LockScreen::Host {
 public:
   // panel is the variant's driver for the same LGFX device: it owns panel
@@ -110,6 +111,11 @@ private:
   MessagesService* _chatSvc = nullptr;     // what the open thread reads
   Drawer _drawer;
   lv_obj_t* _drawerScrim = nullptr;   // while the drawer is open
+  lv_obj_t* _bar = nullptr;
+  // The bar's left side: the node name on Home, which has the big clock,
+  // the time everywhere else.
+  lv_obj_t* _barName = nullptr;
+  lv_obj_t* _barTime = nullptr;
   AppsScreen _apps;
   MessagesScreen _messagesScreen;
   ThreadScreen _thread;
@@ -187,6 +193,8 @@ private:
   void refreshState();
   void focusTop();
   void showSplash();
+  void buildBar();
+  void showBar(bool shown);
   void push(ScreenId id, bool keepBelow = false);
   void pop();
   void leaving(ScreenId id);
@@ -200,7 +208,10 @@ private:
   void showModal(const char* title, const char* body, ClockEvent clock, const char* action = nullptr);
   void closeModal();
   void closeSheet();
-  void unlocked() override { focusTop(); }
+  void unlocked() override {
+    showBar(true);
+    focusTop();
+  }
   void lockBack() override { sleep(millis()); }
 
   void back(int levels = 1) override;

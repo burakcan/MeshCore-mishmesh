@@ -368,6 +368,43 @@ const lv_font_t* iconFont(int px) {
   return &lucide_16;
 }
 
+// A fallback glyph is drawn on the primary font's baseline, and Lucide's em
+// box sits on its own baseline (base_line 0) while Inter keeps a descender
+// below it: an icon reached through Inter's fallback rides ~3 px above the
+// letters. The copy lowers every glyph by user_data px, which centers the
+// icon's em box on the text font's line.
+static bool loweredGlyph(const lv_font_t* f, lv_font_glyph_dsc_t* g, uint32_t c, uint32_t next) {
+  if (!lv_font_get_glyph_dsc_fmt_txt(f, g, c, next)) return false;
+  g->ofs_y -= (int16_t)(intptr_t)f->user_data;
+  return true;
+}
+
+const lv_font_t* textWithIcons(Type t, int px) {
+  struct Chain {
+    const lv_font_t* text;
+    const lv_font_t* icons;
+    lv_font_t textCopy, iconCopy;
+  };
+  static Chain chains[4];
+  static int used = 0;
+  const lv_font_t* tf = font(t);
+  const lv_font_t* icf = iconFont(px);
+  for (int i = 0; i < used; i++)
+    if (chains[i].text == tf && chains[i].icons == icf) return &chains[i].textCopy;
+  if (used == 4) return tf;
+  Chain& c = chains[used++];
+  c.text = tf;
+  c.icons = icf;
+  c.iconCopy = *icf;
+  c.iconCopy.get_glyph_dsc = loweredGlyph;
+  int32_t lower = (2 * tf->base_line - tf->line_height + icf->line_height + 1) / 2;
+  c.iconCopy.user_data = (void*)(intptr_t)lower;
+  c.iconCopy.fallback = tf->fallback;
+  c.textCopy = *tf;
+  c.textCopy.fallback = &c.iconCopy;
+  return &c.textCopy;
+}
+
 const char* icon(Icon i) { return ICONS[(int)i]; }
 
 int space(int step) {

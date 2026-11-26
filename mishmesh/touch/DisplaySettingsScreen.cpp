@@ -10,9 +10,8 @@ namespace touch {
 
 #ifdef MISHMESH_TOUCH_ROTATION
 // Indexed by the UiPrefs rotation choice.
-static const char* const ORIENT_NAMES[UiPrefs::ROTATIONS] = {
-  "Landscape", "Portrait", "Landscape flipped", "Portrait flipped"
-};
+static const char* const ORIENT_NAMES[] = {"Landscape", "Portrait"};
+static const int ORIENT_COUNT = 2;
 #endif
 
 lv_obj_t* DisplaySettingsScreen::build(AppServices* app, DisplayDriver* panel, Nav* nav) {
@@ -81,17 +80,17 @@ void DisplaySettingsScreen::homePicked(void* ctx, int row) {
 
 #ifdef MISHMESH_TOUCH_ROTATION
 void DisplaySettingsScreen::showOrientation() {
-  if (_orientValue != nullptr) setText(_orientValue, ORIENT_NAMES[uiPrefs().rotation() & 3]);
+  if (_orientValue != nullptr) setText(_orientValue, ORIENT_NAMES[uiPrefs().rotation() & 1]);
 }
 
 void DisplaySettingsScreen::orientClicked(lv_event_t* e) {
   DisplaySettingsScreen* self = (DisplaySettingsScreen*)lv_event_get_user_data(e);
-  self->_nav->openSheet(ORIENT_NAMES, UiPrefs::ROTATIONS, orientPicked, self, uiPrefs().rotation());
+  self->_nav->openSheet(ORIENT_NAMES, ORIENT_COUNT, orientPicked, self, uiPrefs().rotation() & 1);
 }
 
 void DisplaySettingsScreen::orientPicked(void* ctx, int row) {
   DisplaySettingsScreen* self = (DisplaySettingsScreen*)ctx;
-  if (row < 0 || row >= UiPrefs::ROTATIONS) return;
+  if (row < 0 || row >= ORIENT_COUNT) return;
   self->_nav->setRotation(row);
   self->showOrientation();
 }

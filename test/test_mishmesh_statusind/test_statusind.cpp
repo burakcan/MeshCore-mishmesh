@@ -5,7 +5,7 @@ using namespace mishmesh;
 
 namespace {
 struct App : AppServices {
-  bool gps = false, fix = false, ble = false, conn = false, rep = false;
+  bool gps = false, fix = false, ble = false, conn = false, rep = false, wifiOn = false, joined = false;
   const char* nodeName() const override { return "n"; }
   uint16_t batteryMillivolts() const override { return 4000; }
   uint32_t epochSeconds() const override { return 0; }
@@ -14,6 +14,8 @@ struct App : AppServices {
   bool bleEnabled() const override { return ble; }
   bool bleConnected() const override { return conn; }
   bool repeaterMode() const override { return rep; }
+  bool wifiEnabled() const override { return wifiOn; }
+  bool wifiOnline() const override { return joined; }
 };
 }  // namespace
 
@@ -75,4 +77,17 @@ TEST(StatusIndicators, CapTruncates) {
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+TEST(StatusIndicators, WifiShownWhenOnEmphasisedWhenJoined) {
+  App a;
+  ClockService c;
+  IndicatorState out[8];
+  a.wifiOn = true;
+  ASSERT_EQ(1, collectIndicators(&a, false, c, out, 8));
+  EXPECT_EQ(Indicator::Wifi, out[0].what);
+  EXPECT_FALSE(out[0].emphasised);
+  a.joined = true;
+  collectIndicators(&a, false, c, out, 8);
+  EXPECT_TRUE(out[0].emphasised);
 }

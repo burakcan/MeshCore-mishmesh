@@ -88,6 +88,9 @@ struct AppServices {
   virtual void     setBleEnabled(bool) {}
   // WiFi where the board has it and the build turns it on; nullptr otherwise.
   virtual WifiService* wifi() { return nullptr; }
+  // For the status bar, which only holds a const AppServices.
+  virtual bool wifiEnabled() const { return false; }
+  virtual bool wifiOnline() const { return false; }
   // Broadcast a self-advert now. false = zero hop (neighbours only, no relay),
   // true = flood routed (propagates multi-hop across the mesh). Returns false if
   // it could not be sent (e.g. packet pool exhausted). Default: no-op.

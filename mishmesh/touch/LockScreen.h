@@ -42,6 +42,7 @@ private:
   int32_t _pressKnobX = 0;
 
   void layoutTrack();
+  void fitTrack();
   void setKnob(int32_t x);
   void springBack();
   void unlock();
@@ -50,6 +51,7 @@ private:
   static void backEvent(lv_event_t* e);
   static void rootDeleted(lv_event_t* e);
   static void trackResized(lv_event_t* e);
+  static void rootResized(lv_event_t* e);
   static void knobAnim(void* self, int32_t x);
   static void shineAnim(void* self, int32_t x);
 };

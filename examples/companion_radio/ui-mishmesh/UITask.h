@@ -225,11 +225,13 @@ public:
   // toggled off. Serial/USB builds have no BLE at all, so tile/entry hide.
 #ifdef MISHMESH_WIFI
   mishmesh::WifiService* wifi() override { return &_wifi; }
+  bool wifiEnabled() const override { return _wifi.enabled(); }
+  bool wifiOnline() const override { return _wifi.online(); }
 #endif
 #if defined(MISHMESH_TOUCH_UI) && defined(MISHMESH_TOUCH_ROTATION)
   bool rotationSupported() const override { return true; }
   // XOR 1 keeps the flipped sense: 0<->1, 2<->3.
-  void toggleOrientation() override { _touchShell.setRotation(mishmesh::uiPrefs().rotation() ^ 1); }
+  void toggleOrientation() override { _touchShell.setRotation((mishmesh::uiPrefs().rotation() & 1) ^ 1); }
 #endif
   bool bleSupported() const override {
 #ifdef BLE_PIN_CODE

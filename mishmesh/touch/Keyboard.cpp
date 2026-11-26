@@ -45,8 +45,6 @@ static const lv_buttonmatrix_ctrl_t SYMBOL_CTRL[] = {
 
 static const int POPUP_KEY = 34;
 static const int POPUP_H = 40;
-static const int LIST_MAX_H = 150;
-static const int BOTTOM_ROW_H = 36;
 static const int LANDSCAPE_H = 140;
 static const int LANDSCAPE_KEYS = 12;
 // At 240 px wide, ten keys with 2 px gaps and edges come out 21-22 px; the
@@ -55,19 +53,8 @@ static const int PORTRAIT_KEYS = 10;
 static const int PORTRAIT_ROW_H = 32;
 
 // Key labels in Inter, then Lucide for the control glyphs, then emoji for the
-// emoji key. The font structs are const, so the chain is built on copies.
-static const lv_font_t* keyFont() {
-  static lv_font_t text, icons;
-  static bool ready = false;
-  if (!ready) {
-    icons = *theme::iconFont(16);
-    icons.fallback = theme::font(theme::Type::Body)->fallback;
-    text = *theme::font(theme::Type::Body);
-    text.fallback = &icons;
-    ready = true;
-  }
-  return &text;
-}
+// emoji key.
+static const lv_font_t* keyFont() { return theme::textWithIcons(theme::Type::Body, 16); }
 
 static void limitInsert(lv_event_t* e) {
   // One insert is in flight at a time, so one buffer serves every field.
@@ -141,7 +128,6 @@ lv_obj_t* Keyboard::create(lv_obj_t* parent, lv_obj_t* textarea, AppletStorage* 
   _multiline = multiline;
   _held = false;
   _popup = nullptr;
-  _catcher = nullptr;
   _picker = nullptr;
   _parent = parent;
   _portrait = portrait();
@@ -154,21 +140,6 @@ lv_obj_t* Keyboard::create(lv_obj_t* parent, lv_obj_t* textarea, AppletStorage* 
   lv_obj_set_style_text_font(_kb, keyFont(), LV_PART_ITEMS);
   buildSymbols();
   lv_keyboard_set_textarea(_kb, _ta);
-
-  // The globe's language list: LVGL's dropdown, its own button out of sight.
-  _languages = lv_dropdown_create(parent);
-  lv_obj_add_flag(_languages, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
-  lv_obj_remove_flag(_languages, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_style_opa(_languages, LV_OPA_TRANSP, 0);
-  lv_obj_set_size(_languages, 180, 1);
-  lv_dropdown_set_dir(_languages, LV_DIR_TOP);
-  static char names[400];
-  int o = 0;
-  for (int i = 0; i < kbdLayoutCount(); i++)
-    o += snprintf(names + o, sizeof(names) - o, "%s%s", i ? "\n" : "", kbdLayoutAt(i).name);
-  lv_dropdown_set_options(_languages, names);
-  lv_obj_set_style_max_height(lv_dropdown_get_list(_languages), LIST_MAX_H, 0);
-  lv_obj_add_event_cb(_languages, languagePicked, LV_EVENT_VALUE_CHANGED, this);
 
   char code[8] = {0};
   int index = 0;
@@ -185,7 +156,11 @@ lv_obj_t* Keyboard::create(lv_obj_t* parent, lv_obj_t* textarea, AppletStorage* 
 // space takes its room. Sending or finishing is the screen's header button.
 int Keyboard::bottomRow(const char* first, const char** map, lv_buttonmatrix_ctrl_t* ctrl, int m, int c) {
   const char* keys[] = {first, GLOBE, EMOJI, ",", SPACE, ".", ENTER};
-  const lv_buttonmatrix_ctrl_t widths[] = {C, C, C, K, (lv_buttonmatrix_ctrl_t)(_multiline ? S : S + 1), K, C};
+  // At 240 px a one-unit key cannot hold "?123" or "ABC": portrait gives the
+  // mode key a unit of space's.
+  int wide = _portrait ? 1 : 0;
+  const lv_buttonmatrix_ctrl_t widths[] = {(lv_buttonmatrix_ctrl_t)(C + wide), C, C, K,
+                                           (lv_buttonmatrix_ctrl_t)((_multiline ? S : S + 1) - wide), K, C};
   for (int k = 0; k < (_multiline ? 7 : 6); k++) {
     map[m++] = keys[k];
     ctrl[c++] = widths[k];
@@ -246,7 +221,6 @@ void Keyboard::setLayout(int index, bool save) {
   applyShape();
   const KbdLayout& l = kbdLayoutAt(index);
   if (save && _storage != nullptr) _storage->save("kbdl", (const uint8_t*)l.code, (uint8_t)strlen(l.code));
-  lv_dropdown_set_selected(_languages, (uint32_t)index);
   lv_keyboard_set_mode(_kb, LV_KEYBOARD_MODE_TEXT_LOWER);
 }
 
@@ -275,9 +249,9 @@ void Keyboard::screenResized(lv_event_t* e) {
   if (portrait() == self->_portrait) return;
   self->_portrait = !self->_portrait;
   self->closeVariants();
-  self->closeLanguages();
   self->buildLetters(0);
   self->buildLetters(1);
+  self->buildSymbols();
   self->applyShape();
 }
 
@@ -309,14 +283,7 @@ void Keyboard::key(const char* text) {
   } else if (strcmp(text, LETTERS) == 0) {
     lv_keyboard_set_mode(_kb, LV_KEYBOARD_MODE_TEXT_LOWER);
   } else if (strcmp(text, GLOBE) == 0) {
-    // Opens upward from just above the globe, over the keys: there is no
-    // room for it above the keyboard.
-    lv_obj_align_to(_languages, _kb, LV_ALIGN_BOTTOM_LEFT, theme::space(2), -BOTTOM_ROW_H);
-    // The dropdown takes no focus, so it cannot notice a tap elsewhere; a
-    // clear layer under its list does.
-    _catcher = fullScreenLayer(lv_obj_get_screen(_kb));
-    lv_obj_add_event_cb(_catcher, languagesDismissed, LV_EVENT_CLICKED, this);
-    lv_dropdown_open(_languages);
+    openLanguages();
   } else if (strcmp(text, EMOJI) == 0) {
     // Built on first use: most messages never open it. It takes the
     // keyboard's place in the parent's layout.
@@ -428,19 +395,16 @@ void Keyboard::popupDeleted(lv_event_t* e) {
   if (self->_popup == lv_event_get_target(e)) self->_popup = nullptr;
 }
 
-void Keyboard::closeLanguages() {
-  if (_catcher != nullptr) lv_obj_delete(_catcher);
-  _catcher = nullptr;
-  lv_dropdown_close(_languages);
+// The shell's sheet, in each language's own name. It is the shell's, so it
+// closes on Back or a tap outside like every other sheet.
+void Keyboard::openLanguages() {
+  static const char* names[MAX_LANGUAGES];
+  int n = kbdLayoutCount() < MAX_LANGUAGES ? kbdLayoutCount() : MAX_LANGUAGES;
+  for (int i = 0; i < n; i++) names[i] = kbdLayoutAt(i).name;
+  if (_nav != nullptr) _nav->openSheet(names, n, languagePicked, this, _layout);
 }
 
-void Keyboard::languagesDismissed(lv_event_t* e) { ((Keyboard*)lv_event_get_user_data(e))->closeLanguages(); }
-
-void Keyboard::languagePicked(lv_event_t* e) {
-  Keyboard* self = (Keyboard*)lv_event_get_user_data(e);
-  self->closeLanguages();
-  self->setLayout((int)lv_dropdown_get_selected(self->_languages), true);
-}
+void Keyboard::languagePicked(void* ctx, int row) { ((Keyboard*)ctx)->setLayout(row, true); }
 
 }  // namespace touch
 }  // namespace mishmesh

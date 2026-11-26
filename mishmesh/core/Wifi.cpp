@@ -10,6 +10,7 @@ const int WifiService::MAX_SEEN;
 const int WifiService::PASSWORD_MAX;
 const uint32_t WifiService::CONNECT_TIMEOUT_MS;
 const uint32_t WifiService::RESCAN_MS;
+const uint32_t WifiService::SCAN_RETRY_MS;
 
 static const char* const SAVED_KEY[WifiService::MAX_SAVED] = {"wifi0", "wifi1", "wifi2", "wifi3", "wifi4"};
 static const char* const ON_KEY = "wifion";
@@ -93,7 +94,8 @@ void WifiService::address(char* out, int cap) const {
 }
 
 void WifiService::scan() {
-  if (!_enabled || _scanning || _drv == nullptr) return;
+  // The radio refuses to scan while it is joining a network.
+  if (!_enabled || _scanning || _drv == nullptr || _state == WifiState::Connecting) return;
   _drv->startScan();
   _scanning = true;
   changed();
@@ -221,7 +223,12 @@ void WifiService::loop(uint32_t nowMs) {
 
   if (_scanning) {
     int n = _drv->scanDone();
-    if (n >= 0) {
+    if (n == -2) {
+      // A failed scan says nothing about what is in range: keep the last list.
+      _scanning = false;
+      if (_pickAfterScan) _nextScan = nowMs + SCAN_RETRY_MS;
+      changed();
+    } else if (n >= 0) {
       _scanning = false;
       readScan(n);
       changed();

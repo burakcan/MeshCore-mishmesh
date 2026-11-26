@@ -86,6 +86,7 @@ private:
   void fitTabs();
 
   static void screenTurned(lv_event_t* e);
+  static void fitLater(void* self);
   static void tabClicked(lv_event_t* e);
   static void settingsClicked(lv_event_t* e);
   static void backClicked(lv_event_t* e);

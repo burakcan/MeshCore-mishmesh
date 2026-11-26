@@ -12,11 +12,12 @@
 namespace mishmesh {
 namespace touch {
 
-// Home's pull-down quick settings: Bluetooth and GPS pills, brightness and
-// sound sliders with the theme and mute buttons beside them, and Advert. The panel follows the finger: drag down on Home to pull it,
-// release past half way (or flick) and it snaps open; drag it up, tap below
-// it or press Back to close. It lives on the Home screen, so it goes when
-// Home does.
+// The pull-down quick settings: Bluetooth and GPS pills, brightness and
+// sound sliders with the theme and mute buttons beside them, and Advert. The
+// panel follows the finger: drag down on the status bar (or anywhere on
+// Home) to pull it, release past half way (or flick) and it snaps open; drag
+// it up, tap below it or press Back to close. It is built once on the top
+// layer, under the status bar, so it covers whatever screen is up.
 class Drawer {
 public:
   struct Host {
@@ -28,24 +29,30 @@ public:
     virtual void openWifi() = 0;
   };
 
-  // statusBar is Home's own; it stays drawn over the panel.
-  void attach(lv_obj_t* home, lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* snd,
-              DisplayDriver* panel, Host* host);
+  // statusBar is on the top layer already; it pulls the drawer and stays
+  // drawn over the panel.
+  void begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* snd, DisplayDriver* panel, Host* host);
+  // A press anywhere on obj can pull the drawer too (Home). Its events go
+  // with it.
+  void pullFrom(lv_obj_t* obj);
   void closeNow();   // no animation: the screen is going off
+#ifdef MISHMESH_FRAME_PROFILE
+  void open() { snap(true); }
+#endif
 
 private:
   AppServices* _app = nullptr;
   sound::SoundEngine* _snd = nullptr;
   Host* _host = nullptr;
-  lv_obj_t* _home = nullptr;
   lv_obj_t* _scrim = nullptr;
   lv_obj_t* _hint = nullptr;
   lv_obj_t* _panel = nullptr;
-  // Pill rows. _middle only holds pills in portrait, where two long names
-  // do not fit side by side.
+  // Pill rows. _middle only holds pills in portrait, _bottom only in
+  // landscape. _filler stands in for a portrait pill's missing partner.
   lv_obj_t* _pills = nullptr;
   lv_obj_t* _middle = nullptr;
   lv_obj_t* _bottom = nullptr;
+  lv_obj_t* _filler = nullptr;
   DisplayDriver* _display = nullptr;
   lv_obj_t* _volume = nullptr;
   lv_obj_t* _brightness = nullptr;
@@ -58,8 +65,6 @@ private:
   int32_t _target = 0;   // where the last snap was headed
   int32_t _pressY = 0;
   int32_t _pressPanelY = 0;
-  int32_t _padLeft = 0;
-  int32_t _padTop = 0;
   bool _dragging = false;
   bool _dragged = false;     // this press became a pull
   bool _shown = false;
@@ -80,6 +85,7 @@ private:
   void apply(int v, bool save);
   void refresh();
   void arrange();
+  void pillShape(lv_obj_t* b, QuickTile t, bool tall);
   void setY(int32_t y);
   void snap(bool open);
   void release();
@@ -94,8 +100,7 @@ private:
   static void volumeChanged(lv_event_t* e);
   static void brightnessChanged(lv_event_t* e);
   static void muteClicked(lv_event_t* e);
-  static void homeDeleted(lv_event_t* e);
-  static void homeResized(lv_event_t* e);
+  static void layerResized(lv_event_t* e);
   static void panelResized(lv_event_t* e);
   static void animY(void* panel, int32_t y);
   static void animDone(lv_anim_t* a);

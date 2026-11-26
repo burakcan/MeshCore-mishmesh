@@ -27,7 +27,8 @@ struct WifiDriver {
   virtual int8_t rssi() const = 0;
   virtual void address(char* out, int cap) const = 0;
   virtual void startScan() = 0;
-  // -1 while a scan runs, else how many results scanResult() can read.
+  // -1 while a scan runs, -2 when it failed, else how many results
+  // scanResult() can read.
   virtual int scanDone() = 0;
   virtual bool scanResult(int i, WifiNetwork& out) = 0;
 };
@@ -43,6 +44,7 @@ public:
   static const uint32_t CONNECT_TIMEOUT_MS = 15000;
   // Nothing saved in range (or a join just failed): look again this often.
   static const uint32_t RESCAN_MS = 30000;
+  static const uint32_t SCAN_RETRY_MS = 3000;
 
   void begin(WifiDriver* driver, AppletStorage* storage);
   void loop(uint32_t nowMs);

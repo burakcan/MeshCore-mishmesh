@@ -32,7 +32,7 @@ struct Ap {
 };
 
 struct FakeDriver : WifiDriver {
-  bool on = false, scanRunning = false, link = false;
+  bool on = false, scanRunning = false, link = false, scanFails = false;
   int scans = 0, connects = 0, disconnects = 0;
   std::string ssid, password;
   std::vector<Ap> air;
@@ -53,7 +53,10 @@ struct FakeDriver : WifiDriver {
     scanRunning = true;
     scans++;
   }
-  int scanDone() override { return scanRunning ? (scanRunning = false, (int)air.size()) : (int)air.size(); }
+  int scanDone() override {
+    if (scanFails) return scanRunning = false, -2;
+    return scanRunning ? (scanRunning = false, (int)air.size()) : (int)air.size();
+  }
   bool scanResult(int i, WifiNetwork& out) override {
     if (i >= (int)air.size()) return false;
     snprintf(out.ssid, sizeof(out.ssid), "%s", air[i].ssid.c_str());
@@ -240,6 +243,8 @@ TEST(Wifi, ListPutsTheCurrentNetworkFirstThenSavedThenSignal) {
   r.begin();
   r.wifi.join("saved", "p");
   r.wifi.join("home", "p");
+  r.drv.link = true;
+  r.step();   // joined: the radio can scan again
   r.drv.air = {{"loud", -20, true}, {"saved", -75, true}, {"quiet", -90, false},
                {"home", -85, true}, {"loud", -10, true}, {"", -30, true}};
   r.wifi.scan();
@@ -302,4 +307,30 @@ TEST(Wifi, LongNamesAndPasswordsFitTheSlots) {
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+TEST(Wifi, AFailedScanKeepsTheLastList) {
+  Rig r;
+  r.begin();
+  r.drv.air = {{"home", -50, true}, {"cafe", -70, false}};
+  r.wifi.setEnabled(true);
+  r.wifi.scan();
+  r.step();
+  ASSERT_EQ(2, r.wifi.networkCount());
+  r.drv.scanFails = true;
+  r.wifi.scan();
+  r.step();
+  EXPECT_FALSE(r.wifi.scanning());
+  EXPECT_EQ(2, r.wifi.networkCount());
+}
+
+TEST(Wifi, NoScanStartsWhileJoining) {
+  Rig r;
+  r.begin();
+  r.wifi.join("home", "secret12");
+  ASSERT_EQ(WifiState::Connecting, r.wifi.state());
+  int before = r.drv.scans;
+  r.wifi.scan();
+  EXPECT_EQ(before, r.drv.scans);
+  EXPECT_FALSE(r.wifi.scanning());
 }

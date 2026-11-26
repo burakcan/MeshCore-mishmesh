@@ -41,7 +41,6 @@ lv_obj_t* ShareScreen::build(MessagesService* svc, Nav* nav, const ConvoKey& key
   lv_qrcode_set_light_color(qr, lv_color_white());
   lv_qrcode_set_quiet_zone(qr, true);
   lv_qrcode_update(qr, uri, (uint32_t)len);
-  lv_obj_set_style_margin_top(qr, theme::space(1), 0);
 
   lv_obj_t* k = label(scr, Type::Caption, Token::TextDim, keyHex);
   lv_obj_set_style_margin_top(k, theme::space(2), 0);

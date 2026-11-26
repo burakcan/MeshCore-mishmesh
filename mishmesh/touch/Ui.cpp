@@ -26,6 +26,7 @@ lv_obj_t* newScreen() {
   lv_obj_t* scr = lv_obj_create(nullptr);
   lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_style(scr, theme::style(Style::Screen), 0);
+  lv_obj_set_style_pad_top(scr, theme::STATUS_BAR_H, 0);
   return scr;
 }
 
@@ -150,6 +151,9 @@ lv_obj_t* header(lv_obj_t* scr, const char* title, lv_event_cb_t onBack, void* c
   lv_obj_t* h = box(scr);
   lv_obj_add_style(h, theme::style(Style::BarTop), 0);
   lv_obj_set_size(h, LV_PCT(100), theme::HEADER_H);
+  // Every screen's content starts this far below the bar; screens do not
+  // pad their own tops for it.
+  lv_obj_set_style_margin_bottom(h, theme::space(2), 0);
   lv_obj_set_flex_flow(h, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(h, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(h, theme::space(1), 0);
@@ -255,7 +259,8 @@ lv_obj_t* chipRow(lv_obj_t* parent) {
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(row, theme::space(2), 0);
   lv_obj_set_style_pad_hor(row, theme::SIDE_PAD, 0);
-  lv_obj_set_style_pad_ver(row, theme::space(1), 0);
+  // Under a header, whose margin is the gap above.
+  lv_obj_set_style_pad_bottom(row, theme::space(1), 0);
   lv_obj_add_flag(row, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
   lv_obj_set_scroll_dir(row, LV_DIR_HOR);
   lv_obj_set_scrollbar_mode(row, LV_SCROLLBAR_MODE_OFF);
@@ -343,12 +348,16 @@ void setTabChecked(lv_obj_t* t, bool on) {
   else lv_obj_add_flag(text, LV_OBJ_FLAG_HIDDEN);
 }
 
-// USER_2 marks a compact tab for setTabChecked.
+// USER_2 marks a compact tab for setTabChecked. Flex never shrinks an item,
+// and a centered row that overflows loses its first tab off the left edge,
+// so compact tabs grow into equal shares of the row instead of each asking
+// for a minimum.
 void setTabCompact(lv_obj_t* t, bool compact) {
   if (compact) lv_obj_add_flag(t, LV_OBJ_FLAG_USER_2);
   else lv_obj_remove_flag(t, LV_OBJ_FLAG_USER_2);
-  lv_obj_set_style_min_width(t, compact ? 30 : 38, 0);
-  lv_obj_set_style_pad_hor(t, theme::space(compact ? 1 : 3), 0);
+  lv_obj_set_flex_grow(t, compact ? 1 : 0);
+  lv_obj_set_style_min_width(t, compact ? 0 : 38, 0);
+  lv_obj_set_style_pad_hor(t, theme::space(compact ? 0 : 3), 0);
 }
 
 lv_obj_t* actionButton(lv_obj_t* parent, theme::Icon icon, const char* text, bool accent,

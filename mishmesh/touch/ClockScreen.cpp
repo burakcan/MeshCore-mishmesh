@@ -105,7 +105,6 @@ lv_obj_t* ClockScreen::build(AppServices* app, sound::SoundEngine* sound, Nav* n
   lv_obj_set_width(_body, LV_PCT(100));
   lv_obj_set_flex_grow(_body, 1);
   lv_obj_set_style_pad_hor(_body, theme::SIDE_PAD, 0);
-  lv_obj_set_style_pad_top(_body, theme::space(3), 0);
   lv_obj_set_style_pad_bottom(_body, theme::SIDE_PAD, 0);
   lv_obj_set_style_pad_row(_body, theme::space(3), 0);
   lv_obj_set_flex_flow(_body, LV_FLEX_FLOW_COLUMN);
@@ -129,18 +128,34 @@ uint32_t ClockScreen::shape() const {
          (fmt12h ? 1u << 10 : 0) | (portrait() ? 1u << 11 : 0);
 }
 
-// Five tabs with a label on the checked one, back and gear fill 320 px; at
-// 240 the tabs go icon only.
+// The checked tab shows its name when the strip has room for it; when it does
+// not (Stopwatch at 320, anything at 240) every tab goes icon only and they
+// share the strip, so none is pushed off the edge.
 void ClockScreen::fitTabs() {
+  lv_obj_t* strip = lv_obj_get_parent(_tabs[0]);
   for (int i = 0; i < TAB_COUNT; i++) {
-    setTabCompact(_tabs[i], portrait());
+    setTabCompact(_tabs[i], false);
+    setTabChecked(_tabs[i], i == _tab);
+  }
+  lv_obj_update_layout(strip);
+  int32_t need = lv_obj_get_style_pad_column(strip, LV_PART_MAIN) * (TAB_COUNT - 1);
+  for (int i = 0; i < TAB_COUNT; i++) need += lv_obj_get_width(_tabs[i]);
+  if (need <= lv_obj_get_content_width(strip)) return;
+  for (int i = 0; i < TAB_COUNT; i++) {
+    setTabCompact(_tabs[i], true);
     setTabChecked(_tabs[i], i == _tab);
   }
 }
 
+// A turn arrives inside LVGL's layout pass, where sizes cannot be measured yet.
+void ClockScreen::fitLater(void* self) {
+  ClockScreen* c = (ClockScreen*)self;
+  if (c->_screen != nullptr) c->fitTabs();
+}
+
 void ClockScreen::screenTurned(lv_event_t* e) {
   ClockScreen* self = (ClockScreen*)lv_event_get_user_data(e);
-  if (self->_screen == lv_event_get_target(e) && turned(e)) self->fitTabs();
+  if (self->_screen == lv_event_get_target(e) && turned(e)) lv_async_call(fitLater, self);
 }
 
 void ClockScreen::fill() {
@@ -743,7 +758,7 @@ void ClockScreen::tabClicked(lv_event_t* e) {
   int t = (int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e));
   if (t == self->_tab) return;
   self->_tab = (uint8_t)t;
-  for (int i = 0; i < TAB_COUNT; i++) setTabChecked(self->_tabs[i], i == t);
+  self->fitTabs();
   self->fill();
 }
 

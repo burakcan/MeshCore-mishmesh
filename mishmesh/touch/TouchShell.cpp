@@ -11,6 +11,9 @@
 #include <mishmesh/core/StatusIndicators.h>
 #include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/sound/SoundEngine.h>
+#ifdef MISHMESH_FRAME_PROFILE
+#include <mishmesh/core/Wifi.h>
+#endif
 
 namespace mishmesh {
 namespace touch {
@@ -29,12 +32,11 @@ static const int MAX_INDICATORS = 8;
 static const uint32_t LOCK_IDLE_MS = 10000;
 
 #ifdef MISHMESH_TOUCH_ROTATION
-// UiPrefs rotation choice to the panel's quarter turns. Which way quarter 1
-// turns the glass is not verified yet: if Portrait comes out upside down,
-// swap 1 and 3 here.
-static const int PANEL_QUARTERS[UiPrefs::ROTATIONS] = {0, 1, 2, 3};
-
-static bool turnPanel(int choice) { return lvPortSetRotation(PANEL_QUARTERS[choice & 3]); }
+// Two choices: 0 Landscape, 1 Portrait. Portrait is the panel's quarter 3,
+// the way up the owner reads it. Old saves (2, 3 from the four-way list) fold
+// to the same sense: even is landscape, odd is portrait.
+static int orientChoice(int saved) { return saved & 1; }
+static bool turnPanel(int choice) { return lvPortSetRotation(orientChoice(choice) ? 3 : 0); }
 #endif
 
 bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const AppletContext& ctx,
@@ -43,6 +45,8 @@ bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const Apple
 #ifdef MISHMESH_TOUCH_ROTATION
   // Landscape is what the port came up in; a saved turn that cannot be made
   // falls back to it so the setting matches the glass.
+  int choice = orientChoice(uiPrefs().rotation());
+  if (choice != uiPrefs().rotation()) uiPrefs().setRotation(choice);
   if (!turnPanel(uiPrefs().rotation())) uiPrefs().setRotation(0);
   _rotApplied = uiPrefs().rotation();
 #endif
@@ -61,6 +65,7 @@ bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const Apple
   _autoOffMs = autoOffMs;
   _wakeHomeMs = wakeHomeMs;
   _backPin = backPin;
+  buildBar();
 
   // Back is a one-key keypad. LVGL sends its ESC as LV_EVENT_CANCEL to the
   // focused object: the modal, else a sheet, else the banner, else the screen.
@@ -114,6 +119,8 @@ void TouchShell::sleep(uint32_t nowMs) {
     closeSheet();
     if (_confirmFn != nullptr) closeModal();
     _lock.show(this, _sound);
+    // The lock has a bar of its own; nothing pulls the drawer over it.
+    showBar(false);
     lv_group_add_obj(_keys, _lock.root());
     focusTop();
   }
@@ -167,8 +174,10 @@ void TouchShell::focusTop() {
   if (top != nullptr) lv_group_focus_obj(top);
 }
 
+// Full-bleed: the status bar fades in with Home.
 void TouchShell::showSplash() {
   lv_obj_t* scr = newScreen();
+  lv_obj_set_style_pad_top(scr, 0, 0);
   lv_obj_t* b = box(scr);
   lv_obj_set_size(b, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
@@ -181,6 +190,39 @@ void TouchShell::showSplash() {
   _depth = 1;
   _stack[0] = ScreenId::Home;
   show(ScreenId::Home, LV_SCREEN_LOAD_ANIM_FADE_IN, SPLASH_MS);
+  lv_obj_fade_in(_bar, SLIDE_MS, SPLASH_MS);
+}
+
+void TouchShell::buildBar() {
+  _bar = box(lv_layer_top());
+  lv_obj_set_size(_bar, LV_PCT(100), theme::STATUS_BAR_H);
+  lv_obj_set_style_pad_hor(_bar, theme::SIDE_PAD, 0);
+  lv_obj_set_flex_flow(_bar, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(_bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(_bar, theme::space(2), 0);
+  _barName = label(_bar, Type::Caption, Token::TextDim, "");
+  _barTime = label(_bar, Type::Caption, Token::TextDim, "");
+  lv_label_bind_text(_barTime, state::clock(), nullptr);
+  lv_obj_t* left[] = {_barName, _barTime};
+  for (lv_obj_t* l : left) {
+    lv_obj_set_flex_grow(l, 1);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(l, lv_font_get_line_height(theme::font(Type::Caption)));
+  }
+  lv_obj_t* icons = box(_bar);
+  lv_obj_set_size(icons, LV_SIZE_CONTENT, LV_PCT(100));
+  lv_obj_set_flex_flow(icons, LV_FLEX_FLOW_ROW_REVERSE);
+  lv_obj_set_flex_align(icons, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(icons, theme::space(2), 0);
+  // Rebuilt only when the set changes, not every second.
+  lv_subject_add_observer_obj(state::indicatorsChanged(), indicatorsChanged, icons, this);
+  lv_label_bind_text(label(_bar, Type::Caption, Token::TextDim, ""), state::battery(), nullptr);
+  _drawer.begin(_bar, _app, _sound, _panel, this);
+}
+
+void TouchShell::showBar(bool shown) {
+  if (shown) lv_obj_remove_flag(_bar, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(_bar, LV_OBJ_FLAG_HIDDEN);
 }
 
 // keepBelow leaves the current screen alive underneath, so coming back finds
@@ -442,6 +484,13 @@ void TouchShell::load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay,
     lv_obj_add_event_cb(scr, screenDeleted, LV_EVENT_DELETE, this);
   }
   focusTop();
+  // The name is read again on each return home: it may have been renamed.
+  bool home = _depth == 1;
+  if (home) setText(_barName, _app ? _app->nodeName() : "");
+  if (home) lv_obj_remove_flag(_barName, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(_barName, LV_OBJ_FLAG_HIDDEN);
+  if (home) lv_obj_add_flag(_barTime, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_remove_flag(_barTime, LV_OBJ_FLAG_HIDDEN);
   uint32_t time = anim == LV_SCREEN_LOAD_ANIM_NONE ? 0 : SLIDE_MS;
   lv_screen_load_anim(scr, anim, time, delay, deleteOld);
 }
@@ -458,7 +507,7 @@ void TouchShell::indicatorsChanged(lv_observer_t* o, lv_subject_t* s) {
   (void)s;
   static const theme::Icon ICON[] = {theme::Icon::VolumeOff, theme::Icon::Satellite, theme::Icon::Bluetooth,
                                      theme::Icon::Repeater, theme::Icon::Alarm, theme::Icon::Timer,
-                                     theme::Icon::Pomodoro, theme::Icon::Stopwatch};
+                                     theme::Icon::Pomodoro, theme::Icon::Stopwatch, theme::Icon::Wifi};
   lv_obj_t* holder = lv_observer_get_target_obj(o);
   IndicatorState ind[MAX_INDICATORS];
   int n = state::indicators(ind, MAX_INDICATORS);
@@ -473,32 +522,11 @@ void TouchShell::indicatorsChanged(lv_observer_t* o, lv_subject_t* s) {
 lv_obj_t* TouchShell::buildHome() {
   lv_obj_t* scr = newScreen();
   lv_obj_set_style_pad_hor(scr, theme::SIDE_PAD, 0);
-  lv_obj_set_style_pad_top(scr, theme::space(3), 0);
+  // Below the status bar by what Home's own bar row and gap used to take.
+  lv_obj_set_style_pad_top(scr, theme::STATUS_BAR_H + theme::space(3) + theme::space(2), 0);
   lv_obj_set_style_pad_bottom(scr, theme::space(4), 0);
   lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(scr, theme::space(2), 0);
-
-  // The status bar floats so the drawer can slide under it; a spacer keeps
-  // its place in the column.
-  lv_obj_set_size(box(scr), LV_PCT(100), theme::STATUS_BAR_H);
-  lv_obj_t* bar = box(scr);
-  lv_obj_add_flag(bar, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
-  lv_obj_set_size(bar, LV_PCT(100), theme::STATUS_BAR_H);
-  lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(bar, theme::space(2), 0);
-  lv_obj_t* name = label(bar, Type::Caption, Token::TextDim, _app ? _app->nodeName() : "");
-  lv_obj_set_flex_grow(name, 1);
-  lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_set_height(name, lv_font_get_line_height(theme::font(Type::Caption)));
-  lv_obj_t* icons = box(bar);
-  lv_obj_set_size(icons, LV_SIZE_CONTENT, LV_PCT(100));
-  lv_obj_set_flex_flow(icons, LV_FLEX_FLOW_ROW_REVERSE);
-  lv_obj_set_flex_align(icons, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(icons, theme::space(2), 0);
-  // Rebuilt only when the set changes, not every second.
-  lv_subject_add_observer_obj(state::indicatorsChanged(), indicatorsChanged, icons, this);
-  lv_label_bind_text(label(bar, Type::Caption, Token::TextDim, ""), state::battery(), nullptr);
 
   lv_obj_t* clock = label(scr, Type::Display, Token::Text, "");
   // Digits have no descenders: drop the space the font keeps below them.
@@ -528,20 +556,21 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_set_size(row, LV_PCT(100), QUICK_H);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(row, theme::space(3), 0);
+  // An empty or unavailable slot leaves no gap; the others share its room.
   for (int i = 0; i < UiPrefs::TOUCH_SHORTCUTS; i++) {
     int app = uiPrefs().touchShortcut(i);
-    bool live = app != UiPrefs::SHORTCUT_NONE && appAvailable((AppsScreen::App)app);
-    lv_obj_t* b = button(row, live ? shortcutClicked : nullptr, this);
+    if (app == UiPrefs::SHORTCUT_NONE || !appAvailable((AppsScreen::App)app)) continue;
+    lv_obj_t* b = button(row, shortcutClicked, this);
     lv_obj_set_user_data(b, (void*)(uintptr_t)app);
     lv_obj_set_height(b, LV_PCT(100));
     lv_obj_set_flex_grow(b, 1);
-    if (live) lv_obj_center(iconLabel(b, AppsScreen::appIcon((AppsScreen::App)app), 18, Token::Text));
+    lv_obj_center(iconLabel(b, AppsScreen::appIcon((AppsScreen::App)app), 18, Token::Text));
   }
   lv_obj_t* grid = button(row, openApps, this);
   lv_obj_set_height(grid, LV_PCT(100));
   lv_obj_set_flex_grow(grid, 1);
   lv_obj_center(iconLabel(grid, theme::Icon::Grid, 18, Token::Text));
-  _drawer.attach(scr, bar, _app, _sound, _panel, this);
+  _drawer.pullFrom(scr);
   return scr;
 }
 
@@ -793,6 +822,7 @@ void TouchShell::openSheet(const char* const* rows, int n, PickFn pick, void* ct
   lv_obj_set_scroll_dir(c, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_align(c, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_t* current = nullptr;
   for (int i = 0; i < n; i++) {
     lv_obj_t* r = listRow(c);
     lv_obj_set_size(r, LV_PCT(100), theme::ROW_H);
@@ -804,12 +834,17 @@ void TouchShell::openSheet(const char* const* rows, int n, PickFn pick, void* ct
     lv_obj_t* l = label(r, Type::Body, Token::Text, rows[i]);
     lv_obj_set_flex_grow(l, 1);
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-    if (i == checked) iconLabel(r, theme::Icon::Check, 18, Token::Accent);
+    if (i == checked) {
+      iconLabel(r, theme::Icon::Check, 18, Token::Accent);
+      current = r;
+    }
   }
   lv_group_add_obj(_keys, _sheet);
   focusTop();
 
   lv_obj_update_layout(c);
+  // A long list (eighteen keyboard languages) opens on the current choice.
+  if (current != nullptr) lv_obj_scroll_to_view(current, LV_ANIM_OFF);
   lv_anim_t a;
   lv_anim_init(&a);
   lv_anim_set_var(&a, c);
@@ -980,6 +1015,13 @@ void TouchShell::pollDevSerial() {
     }
     else if (strcmp(line, "BACK") == 0) pop();
     else if (strcmp(line, "NOSLEEP") == 0) _autoOffMs = 0;
+    else if (strcmp(line, "DRAWER") == 0) _drawer.open();
+    else if (strcmp(line, "TEXT") == 0)
+      openTextEntry("Text", "", 64, [](void*, const char*) { return true; }, nullptr);
+    else if (strcmp(line, "WIFISCAN") == 0 && _app != nullptr && _app->wifi() != nullptr) {
+      _app->wifi()->setEnabled(true);
+      _app->wifi()->scan();
+    }
     else if (strcmp(line, "WAKE") == 0) {
       // Counts as input even when already awake, so scripted runs never sleep.
       userWake(millis());

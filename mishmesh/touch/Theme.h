@@ -58,6 +58,10 @@ lv_color_t color(Token t);
 const lv_font_t* font(Type t);
 // Lucide glyphs at 14, 16, 18 or 24 px; other sizes fall back to 16.
 const lv_font_t* iconFont(int px);
+// Type t that draws Lucide glyphs at px through its fallback, centered on
+// its line: for widgets with one font for text and icons (button matrix keys).
+// Up to four such pairs; past that, t's plain font.
+const lv_font_t* textWithIcons(Type t, int px);
 const char* icon(Icon i);
 // Steps 0..6 are 2, 4, 6, 8, 10, 12 and 16 px.
 int space(int step);

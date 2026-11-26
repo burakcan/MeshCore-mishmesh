@@ -20,8 +20,8 @@ void deleteBack(lv_obj_t* textarea);
 
 // lv_keyboard with each language's own letter layout (TouchKeymaps): Turkish
 // Q, QWERTZ, AZERTY, JCUKEN... Letters that do not fit come up when their base
-// key is held. The globe opens LVGL's dropdown of languages; the choice is the
-// mono keypad's "kbdl" preference, so both UIs type the same language.
+// key is held. The globe opens the shell's sheet of languages; the choice is
+// the mono keypad's "kbdl" preference, so both UIs type the same language.
 // It sets its own height (portrait re-splits long layouts into four rows);
 // the host sets the width.
 class Keyboard {
@@ -32,11 +32,10 @@ public:
 private:
   static const int MAP_CAP = 64;
   static const int MAX_VARIANTS = 9;
+  static const int MAX_LANGUAGES = 32;
 
   lv_obj_t* _kb = nullptr;
-  lv_obj_t* _languages = nullptr;
   lv_obj_t* _popup = nullptr;
-  lv_obj_t* _catcher = nullptr;   // under the open language list
   lv_obj_t* _picker = nullptr;
   lv_obj_t* _parent = nullptr;
   EmojiPicker _emoji;
@@ -67,15 +66,14 @@ private:
   void type(const char* text);
   void showVariants(const char* base, const char* variants);
   void closeVariants();
-  void closeLanguages();
+  void openLanguages();
 
   static void valueChanged(lv_event_t* e);
   static void longPressed(lv_event_t* e);
   static void variantPicked(lv_event_t* e);
   static void variantDismiss(lv_event_t* e);
   static void popupDeleted(lv_event_t* e);
-  static void languagePicked(lv_event_t* e);
-  static void languagesDismissed(lv_event_t* e);
+  static void languagePicked(void* ctx, int row);
   static void emojiDone(void* ctx);
   static void screenResized(lv_event_t* e);
 };
