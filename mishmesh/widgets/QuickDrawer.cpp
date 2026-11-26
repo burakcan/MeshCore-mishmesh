@@ -1,5 +1,5 @@
 #include <mishmesh/widgets/QuickDrawer.h>
-#include <mishmesh/core/Actions.h>
+#include <mishmesh/core/QuickToggles.h>
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/Anim.h>
 #include <mishmesh/core/Canvas.h>
@@ -22,13 +22,9 @@ void QuickDrawer::bind(const AppletContext& ctx) {
 }
 
 void QuickDrawer::rebuildTiles() {
-  _ntiles = 0;
-  // A null app (host tests) keeps every tile so the fixture stays simple.
-  if (!_app || _app->bleSupported()) _tiles[_ntiles++] = Ble;
-  _tiles[_ntiles++] = Sound;
-  _tiles[_ntiles++] = Gps;
-  _tiles[_ntiles++] = Advert;
-  _tiles[_ntiles++] = Theme;
+  QuickTile tiles[QUICK_TILE_COUNT];
+  _ntiles = quickTiles(_app, tiles);
+  for (int i = 0; i < _ntiles; i++) _tiles[i] = (uint8_t)tiles[i];
 }
 
 void QuickDrawer::open() {
@@ -53,75 +49,20 @@ uint16_t QuickDrawer::tileIcon(int t) const {
   }
 }
 
-bool QuickDrawer::tileOn(int t) const {
-  switch (t) {
-    case Ble:    return _app && _app->bleEnabled();
-    case Sound:  return _sound && _sound->volume() != sound::VolumeLevel::Mute;
-    case Gps:    return _app && _app->gpsEnabled();
-    case Theme:  return !uiPrefs().darkMode();   // filled while light mode is active
-    default:     return false;                   // Advert is a stateless action
-  }
-}
+bool QuickDrawer::tileOn(int t) const { return quickTileOn((QuickTile)t, _app, _sound); }
 
+// Mono frames the shared state as "Name - state"; a pairing PIN reads better
+// on its own.
 void QuickDrawer::stateLabel(int t, char* out, int cap) const {
-  switch (t) {
-    case Ble: {
-      bool en = _app && _app->bleEnabled();
-      if (!en) snprintf(out, cap, "Bluetooth - off");
-      else if (_app->bleConnected()) snprintf(out, cap, "Bluetooth - connected");
-      else if (_app->blePin())   // waiting for a client: show what pairing asks for
-        snprintf(out, cap, "BT PIN %u", (unsigned)_app->blePin());
-      else snprintf(out, cap, "Bluetooth - on");
-      break;
-    }
-    case Sound: {
-      uint8_t v = _sound ? (uint8_t)_sound->volume() : 2;
-      snprintf(out, cap, "Sound - %s", volumeLevelName(v));
-      break;
-    }
-    case Gps:
-      if (_app && !_app->gpsSupported()) snprintf(out, cap, "GPS - none");
-      else if (!(_app && _app->gpsEnabled())) snprintf(out, cap, "GPS - off");
-      else if (!_app->gpsHasFix()) snprintf(out, cap, "GPS - searching");
-      else if (_app->gpsSatellites() > 0)
-        snprintf(out, cap, "GPS - %d sats", _app->gpsSatellites());
-      else snprintf(out, cap, "GPS - fix");
-      break;
-    case Advert:
-      snprintf(out, cap, "Advert - hold: flood");
-      break;
-    default:
-      snprintf(out, cap, "Theme - %s", uiPrefs().darkMode() ? "dark" : "light");
-      break;
-  }
+  char st[24];
+  quickTileState((QuickTile)t, _app, _sound, st, sizeof(st));
+  if (t == Ble && st[0] == 'P') snprintf(out, cap, "BT %s", st);
+  else snprintf(out, cap, "%s - %s", quickTileName((QuickTile)t), st);
 }
 
 void QuickDrawer::activate(bool longPress) {
-  switch (_tiles[_sel]) {
-    case Ble:
-      toggleBle(_app, _host);   // same path as the Bluetooth settings panel
-      break;
-    case Sound:
-      cycleSoundVolume(_app, _sound, _host);   // same path as the Sound settings panel
-      break;
-    case Gps:
-      if (!_app) break;
-      if (!_app->gpsSupported()) { if (_host) _host->postToast("No GPS"); break; }
-      _app->setGpsEnabled(!_app->gpsEnabled());
-      break;
-    case Advert: {
-      if (!_app) break;
-      bool ok = _app->sendAdvert(longPress);
-      if (_host)
-        _host->postToast(!ok ? "Advert failed"
-                             : longPress ? "Flood advert sent" : "Zero-hop advert sent");
-      break;
-    }
-    default:
-      // Theme: the whole panel inverting is its own feedback - no toast.
-      uiPrefs().setDarkMode(!uiPrefs().darkMode());
-      break;
-  }
+  const char* msg = quickTileActivate((QuickTile)_tiles[_sel], longPress, _app, _sound);
+  if (msg && _host) _host->postToast(msg);
 }
 
 bool QuickDrawer::onInput(InputEvent ev) {
