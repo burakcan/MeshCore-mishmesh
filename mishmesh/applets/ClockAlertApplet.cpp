@@ -1,15 +1,10 @@
 #include <mishmesh/applets/ClockAlertApplet.h>
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/Canvas.h>
-#include <mishmesh/core/TimeFormat.h>
-#include <mishmesh/sound/Sounds.h>
+#include <mishmesh/core/ClockText.h>
 #include <mishmesh/text/Fonts.h>
-#include <stdio.h>
 
 namespace mishmesh {
-
-static const uint32_t REBEEP_MS = 4000;
-static const uint32_t RING_OUT_MS = 60000;
 
 void ClockAlertApplet::onStart(AppletContext& ctx) {
   _host = ctx.host;
@@ -19,26 +14,12 @@ void ClockAlertApplet::onStart(AppletContext& ctx) {
 
 void ClockAlertApplet::dismiss() {
   clockService().acknowledge();
-  if (_sound) _sound->stop();
+  _ringer.stop(_sound);
   if (_host && _host->foreground() == this) _host->pop();
 }
 
 int ClockAlertApplet::onRender(Canvas& c) {
-  uint32_t now = c.now();
-  if (_raisedAt == 0) _raisedAt = now;
-  if (now - _raisedAt >= RING_OUT_MS) { dismiss(); return 0; }
-  // Re-ring on a beat, but never restart a tune that is still playing (the
-  // longer melodies outlast REBEEP_MS).
-  if (_sound && !_sound->isPlaying() &&
-      (_lastBeep == 0 || now - _lastBeep >= REBEEP_MS)) {
-    _lastBeep = now;
-    bool isAlarm = _kind == ClockEvent::AlarmDue;
-    sound::SoundId id = sound::clockToneId(isAlarm ? clockService().alarmToneIdx()
-                                                   : clockService().timerToneIdx());
-    uint8_t vol = isAlarm ? clockService().alarmVolume() : clockService().timerVolume();
-    if (vol) _sound->play(id, (sound::VolumeLevel)vol);   // fixed level, rings through Mute
-    else     _sound->play(id);                            // follow the system volume
-  }
+  if (!_ringer.poll(_sound, c.now())) { dismiss(); return 0; }
 
   bool alarm = _kind == ClockEvent::AlarmDue;
   bool pomo  = _kind == ClockEvent::PomodoroBreak ||
@@ -46,14 +27,14 @@ int ClockAlertApplet::onRender(Canvas& c) {
                _kind == ClockEvent::PomodoroSetDone;
   int w = c.width(), h = c.height();
 
-  const char* title;
+  const char* title = clockAlertTitle(_kind);
   Icon icon;
   switch (_kind) {
-    case ClockEvent::PomodoroBreak:   title = "Break time";    icon = Icon::Coffee; break;
-    case ClockEvent::PomodoroFocus:   title = "Back to focus"; icon = Icon::Tomato; break;
-    case ClockEvent::PomodoroSetDone: title = "Set complete!"; icon = Icon::Tomato; break;
-    case ClockEvent::AlarmDue:        title = "Alarm";         icon = Icon::Bell;   break;
-    default:                          title = "Timer done";    icon = Icon::Clock;  break;
+    case ClockEvent::PomodoroBreak:   icon = Icon::Coffee; break;
+    case ClockEvent::PomodoroFocus:
+    case ClockEvent::PomodoroSetDone: icon = Icon::Tomato; break;
+    case ClockEvent::AlarmDue:        icon = Icon::Bell;   break;
+    default:                          icon = Icon::Clock;  break;
   }
   c.drawGlyph(iconFont(), w / 2 - 6, 4, (uint16_t)icon, DisplayDriver::LIGHT);
   c.drawText(fontSubtitle(), w / 2, 19, title, DisplayDriver::LIGHT, TextAlign::Center);
@@ -77,19 +58,9 @@ int ClockAlertApplet::onRender(Canvas& c) {
     return 250;
   }
 
-  char buf[12] = "";
+  char buf[12];
   bool fmt12 = _app && _app->timeFormat12h();
-  if (alarm) {
-    LocalTime lt{};
-    lt.hour = clockService().alarmHour();
-    lt.minute = clockService().alarmMinute();
-    formatClock(buf, sizeof(buf), lt, fmt12);
-  } else {
-    uint32_t s = clockService().tmDurationSecs();
-    if (s >= 3600) snprintf(buf, sizeof(buf), "%u:%02u:%02u", (unsigned)(s / 3600),
-                            (unsigned)((s / 60) % 60), (unsigned)(s % 60));
-    else snprintf(buf, sizeof(buf), "%02u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
-  }
+  formatClockAlertDetail(buf, sizeof(buf), _kind, fmt12);
   // fontNum has digits/':' only; a 12h "7:30 PM" needs a face with letters.
   c.drawText((alarm && fmt12) ? fontSubtitle() : fontNum(), w / 2, 33, buf,
              DisplayDriver::LIGHT, TextAlign::Center);

@@ -736,6 +736,111 @@ TEST_F(ClockAppletFixture, RendersEveryTabWithoutServices) {
   render();
 }
 
+// ---- shared wording (mono ClockApplet and touch ClockScreen) -----------------
+
+#include <mishmesh/core/ClockText.h>
+#include <mishmesh/core/ClockRinger.h>
+
+TEST(ClockText, Readouts) {
+  char b[16];
+  formatStopwatch(b, sizeof(b), 0);
+  EXPECT_STREQ("00:00.0", b);
+  formatStopwatch(b, sizeof(b), 167300);
+  EXPECT_STREQ("02:47.3", b);
+  formatStopwatch(b, sizeof(b), 3723456);
+  EXPECT_STREQ("1:02:03", b);
+  formatDurationSecs(b, sizeof(b), 300);
+  EXPECT_STREQ("05:00", b);
+  formatDurationSecs(b, sizeof(b), 3600);
+  EXPECT_STREQ("1:00:00", b);
+  formatCountdown(b, sizeof(b), 1);       // rounds up: still a second to go
+  EXPECT_STREQ("00:01", b);
+  formatCountdown(b, sizeof(b), 0);
+  EXPECT_STREQ("00:00", b);
+}
+
+TEST(ClockText, TwelveHourConversionRoundTrips) {
+  EXPECT_EQ(12, hour12(0));
+  EXPECT_EQ(12, hour12(12));
+  EXPECT_EQ(1, hour12(13));
+  for (int h = 0; h < 24; h++) EXPECT_EQ(h, hour24(hour12((uint8_t)h), h >= 12));
+}
+
+TEST(ClockText, AlarmStatus) {
+  ClockService& s = clockService();
+  s.resetForTest();
+  char b[28];
+  formatAlarmStatus(b, sizeof(b), utc(2026, 7, 1, 6, 0), 0);
+  EXPECT_STREQ("", b);   // off
+  s.setAlarm(7, 5, true, utc(2026, 7, 1, 6, 0), 0);
+  formatAlarmStatus(b, sizeof(b), utc(2026, 7, 1, 6, 0), 0);
+  EXPECT_STREQ("Rings in 1h 05m", b);
+  formatAlarmStatus(b, sizeof(b), utc(2026, 7, 1, 7, 0), 0);
+  EXPECT_STREQ("Rings in 5m", b);
+  formatAlarmStatus(b, sizeof(b), 0, 0);
+  EXPECT_STREQ("Clock not set", b);
+}
+
+TEST(ClockText, PomodoroFieldsReadAndWriteTheService) {
+  ClockService& s = clockService();
+  s.resetForTest();
+  EXPECT_STREQ("Short break", pomoField(POMO_SHORT).label);
+  EXPECT_STREQ("Blocks per set", pomoField(POMO_SET).title);
+  setPomoFieldValue(POMO_FOCUS, 30);
+  setPomoFieldValue(POMO_SET, 6);
+  EXPECT_EQ(30, s.pmFocusMin());
+  EXPECT_EQ(6, pomoFieldValue(POMO_SET));
+  char b[8];
+  formatPomoField(b, sizeof(b), POMO_FOCUS);
+  EXPECT_STREQ("30m", b);
+  formatPomoField(b, sizeof(b), POMO_SET);
+  EXPECT_STREQ("6", b);
+  EXPECT_STREQ("LONG BREAK", pomoPhaseWord(PomoPhase::LongBreak));
+}
+
+TEST(ClockText, WorldCityDayShift) {
+  uint32_t t = utc(2026, 7, 1, 22, 0);   // 22:00 UTC
+  EXPECT_EQ(1, worldCityDayShift(t, 9 * 60, 0));     // Tokyo: 07:00 next day
+  EXPECT_EQ(0, worldCityDayShift(t, 60, 0));
+  EXPECT_EQ(-1, worldCityDayShift(utc(2026, 7, 1, 2, 0), -5 * 60, 0));
+}
+
+TEST(ClockText, AlertWording) {
+  ClockService& s = clockService();
+  s.resetForTest();
+  EXPECT_STREQ("Set complete!", clockAlertTitle(ClockEvent::PomodoroSetDone));
+  EXPECT_STREQ("Timer done", clockAlertTitle(ClockEvent::TimerDone));
+  char b[16];
+  s.setAlarm(7, 5, true, 0, 0);
+  formatClockAlertDetail(b, sizeof(b), ClockEvent::AlarmDue, false);
+  EXPECT_STREQ("07:05", b);
+  s.tmSetDurationSecs(90);
+  formatClockAlertDetail(b, sizeof(b), ClockEvent::TimerDone, false);
+  EXPECT_STREQ("01:30", b);
+  formatClockAlertDetail(b, sizeof(b), ClockEvent::PomodoroBreak, false);
+  EXPECT_STREQ("", b);
+}
+
+TEST(ClockRinger, RingsAgainOnTheBeatThenRingsOut) {
+  clockService().resetForTest();
+  FakeToneOutput out;
+  sound::SoundEngine eng;
+  eng.begin(&out);
+  ClockRinger r;
+  r.start(ClockEvent::TimerDone);
+  EXPECT_TRUE(r.poll(&eng, 1000));
+  EXPECT_TRUE(eng.isPlaying());
+  eng.stop();
+  EXPECT_TRUE(r.poll(&eng, 2000));
+  EXPECT_FALSE(eng.isPlaying());   // not before REBEEP_MS
+  EXPECT_TRUE(r.poll(&eng, 1000 + ClockRinger::REBEEP_MS));
+  EXPECT_TRUE(eng.isPlaying());
+  EXPECT_FALSE(r.poll(&eng, 1000 + ClockRinger::RING_OUT_MS));
+  r.stop(&eng);
+  EXPECT_FALSE(eng.isPlaying());
+  EXPECT_FALSE(r.poll(&eng, 1000));   // stopped: nothing to ring
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

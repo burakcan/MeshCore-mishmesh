@@ -71,6 +71,31 @@ void setStar(lv_obj_t* label, bool on);
 // Shows or hides with a short fade; hidden objects take no taps or space.
 void fadeShow(lv_obj_t* obj, bool show);
 
+// A segmented control's segment: icon only, or icon and text while checked.
+lv_obj_t* tab(lv_obj_t* parent, theme::Icon icon, const char* text, lv_event_cb_t onClick, void* ctx);
+void setTabChecked(lv_obj_t* tab, bool on);
+
+// Icon and text; accent marks the screen's main action. setAction swaps both
+// (Start becomes Pause) without rebuilding the button.
+lv_obj_t* actionButton(lv_obj_t* parent, theme::Icon icon, const char* text, bool accent,
+                       lv_event_cb_t onClick, void* ctx);
+void setAction(lv_obj_t* button, theme::Icon icon, const char* text);
+
+// A tappable card in the screen color instead of the surface one (a city
+// where it is night).
+void setCardInset(lv_obj_t* card, bool on);
+
+// Progress ring: an lv_arc that only shows, never takes a drag. Its value is
+// in permille, filled clockwise from the top.
+lv_obj_t* ring(lv_obj_t* parent, int size);
+void setRing(lv_obj_t* ring, int permille, bool calm);
+
+// A spinning column of choices (lv_roller), options separated by '\n'.
+lv_obj_t* wheel(lv_obj_t* parent, const char* options, int visibleRows);
+
+// A short rounded bar or dot in the accent color, or the calm one.
+lv_obj_t* fillPill(lv_obj_t* parent, bool calm);
+
 // Full-screen dimmer on the top layer, swallowing touches behind it.
 lv_obj_t* scrim();
 

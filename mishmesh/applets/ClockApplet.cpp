@@ -3,6 +3,7 @@
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/AppletRegistry.h>
 #include <mishmesh/core/Canvas.h>
+#include <mishmesh/core/ClockText.h>
 #include <mishmesh/core/Metrics.h>
 #include <mishmesh/core/TimeFormat.h>
 #include <mishmesh/core/WorldClock.h>
@@ -14,26 +15,6 @@
 namespace mishmesh {
 
 static const int BAR_H = 13;
-
-// "MM:SS.d" under an hour, then "H:MM:SS" (fontNum has no room for both).
-static void fmtStopwatch(char* out, size_t cap, uint32_t ms) {
-  if (ms >= 3600000u)
-    snprintf(out, cap, "%u:%02u:%02u", (unsigned)(ms / 3600000u),
-             (unsigned)((ms / 60000u) % 60), (unsigned)((ms / 1000u) % 60));
-  else
-    snprintf(out, cap, "%02u:%02u.%u", (unsigned)(ms / 60000u),
-             (unsigned)((ms / 1000u) % 60), (unsigned)((ms / 100u) % 10));
-}
-
-// Countdown rounds up so the display hits 00:00 exactly when the timer fires.
-static void fmtCountdown(char* out, size_t cap, uint32_t ms) {
-  uint32_t s = (ms + 999u) / 1000u;
-  if (s >= 3600u)
-    snprintf(out, cap, "%u:%02u:%02u", (unsigned)(s / 3600u),
-             (unsigned)((s / 60u) % 60), (unsigned)(s % 60));
-  else
-    snprintf(out, cap, "%02u:%02u", (unsigned)(s / 60u), (unsigned)(s % 60));
-}
 
 // ---- models ----
 
@@ -65,11 +46,11 @@ const char* ClockApplet::WorldModel::value(int i) const {
   LocalTime city = applyTz(epoch, cityOff);
   formatClock(buf, sizeof(buf), city, app->timeFormat12h());
   // Mark cities already on tomorrow (+) or still on yesterday (-) vs. us.
-  LocalTime here = applyTz(epoch, app->tzOffsetMinutes());
-  if (city.day != here.day || city.month != here.month) {
+  int shift = worldCityDayShift(epoch, cityOff, app->tzOffsetMinutes());
+  if (shift != 0) {
     size_t n = strlen(buf);
     if (n + 1 < sizeof(buf)) {
-      buf[n] = cityOff > app->tzOffsetMinutes() ? '+' : '-';
+      buf[n] = shift > 0 ? '+' : '-';
       buf[n + 1] = 0;
     }
   }
@@ -85,25 +66,14 @@ const char* ClockApplet::PickModel::value(int i) const {
 }
 
 const char* ClockApplet::PomoSetupModel::label(int i) const {
-  switch (i) {
-    case Focus: return "Focus";
-    case Short: return "Short break";
-    case Long:  return "Long break";
-    case SetN:  return "Set";
-    default:    return "Auto-advance";
-  }
+  return i < POMO_FIELD_COUNT ? pomoField(i).label : "Auto-advance";
 }
 
 const char* ClockApplet::PomoSetupModel::value(int i) const {
+  if (i >= POMO_FIELD_COUNT) return nullptr;   // toggle row draws its own state
   static char buf[8];
-  ClockService& s = clockService();
-  switch (i) {
-    case Focus: snprintf(buf, sizeof(buf), "%um", s.pmFocusMin()); return buf;
-    case Short: snprintf(buf, sizeof(buf), "%um", s.pmShortMin()); return buf;
-    case Long:  snprintf(buf, sizeof(buf), "%um", s.pmLongMin());  return buf;
-    case SetN:  snprintf(buf, sizeof(buf), "%u",  s.pmSetCount()); return buf;
-    default:    return nullptr;   // toggle row draws its own state
-  }
+  formatPomoField(buf, sizeof(buf), i);
+  return buf;
 }
 
 // ---- applet ----
@@ -204,7 +174,7 @@ int ClockApplet::renderStopwatch(Canvas& c, int y, int h) {
   ClockService& svc = clockService();
   uint32_t ms = svc.swElapsedMs(_now);
   char buf[16];
-  fmtStopwatch(buf, sizeof(buf), ms);
+  formatStopwatch(buf, sizeof(buf), ms);
   const char* hint = svc.swRunning() ? "Sel stop / up lap / hold reset"
                     : ms ? "Sel resume / hold reset" : "Select to start";
   int capH = c.lineHeight(hintFontFor(c, hint));
@@ -229,7 +199,7 @@ int ClockApplet::renderStopwatch(Canvas& c, int y, int h) {
     int maxRows = (y + avail - ly) / lapH;
     for (int i = 0; i < laps && i < maxRows; i++) {
       char lap[16], line[20];
-      fmtStopwatch(lap, sizeof(lap), svc.swLapMs(i));
+      formatStopwatch(lap, sizeof(lap), svc.swLapMs(i));
       snprintf(line, sizeof(line), "%d %s", svc.swLapNumber(i), lap);
       c.drawText(fontCaption(), 2, ly, line, DisplayDriver::LIGHT);
       ly += lapH;
@@ -243,7 +213,7 @@ int ClockApplet::renderStopwatch(Canvas& c, int y, int h) {
     int ly = y + 1;
     for (int i = 0; i < laps && i < maxRows; i++) {
       char lap[16], line[20];
-      fmtStopwatch(lap, sizeof(lap), svc.swLapMs(i));
+      formatStopwatch(lap, sizeof(lap), svc.swLapMs(i));
       snprintf(line, sizeof(line), "%d %s", svc.swLapNumber(i), lap);
       c.drawText(fontCaption(), lx, ly, line, DisplayDriver::LIGHT);
       ly += lapH;
@@ -257,7 +227,7 @@ int ClockApplet::renderStopwatch(Canvas& c, int y, int h) {
 int ClockApplet::renderTimer(Canvas& c, int y, int h) {
   ClockService& svc = clockService();
   char buf[16];
-  fmtCountdown(buf, sizeof(buf), svc.tmRemainingMs(_now));
+  formatCountdown(buf, sizeof(buf), svc.tmRemainingMs(_now));
   const int ns = numScale(c, buf, c.width());
   const bool paused = svc.tmPaused();
   const char* hint = svc.tmRunning() ? "Sel pause / hold reset"
@@ -284,13 +254,7 @@ int ClockApplet::renderAlarm(Canvas& c, int y, int h) {
   _alarmList.draw(c, 0, y, c.width(), listH < h ? listH : h);
 
   char buf[28] = "";
-  if (clockService().alarmEnabled() && _app) {
-    int32_t mins = clockService().alarmMinutesAway(_app->epochSeconds(), _app->tzOffsetMinutes());
-    if (mins < 0) snprintf(buf, sizeof(buf), "Clock not set");
-    else if (mins == 0) snprintf(buf, sizeof(buf), "Rings now");
-    else if (mins >= 60) snprintf(buf, sizeof(buf), "Rings in %ldh %02ldm", (long)(mins / 60), (long)(mins % 60));
-    else snprintf(buf, sizeof(buf), "Rings in %ldm", (long)mins);
-  }
+  if (_app) formatAlarmStatus(buf, sizeof(buf), _app->epochSeconds(), _app->tzOffsetMinutes());
   if (buf[0])
     c.drawText(fontCaption(), c.width() / 2, y + h - c.lineHeight(fontCaption()), buf,
                DisplayDriver::LIGHT, TextAlign::Center);
@@ -394,18 +358,12 @@ void ClockApplet::drawSessionRing(Canvas& c, int cx, int cy, int r) {
 
 int ClockApplet::renderPomodoroRunning(Canvas& c, int y, int h) {
   ClockService& s = clockService();
-  char buf[8];
-  uint32_t sec = (s.pmRemainingMs(_now) + 999u) / 1000u;
-  snprintf(buf, sizeof(buf), "%02u:%02u", (unsigned)(sec / 60), (unsigned)(sec % 60));
+  char buf[12];
+  formatCountdown(buf, sizeof(buf), s.pmRemainingMs(_now));
   const PomoLayout p = pomoLayout(c, y, h, buf);
   drawSessionRing(c, p.cx, p.cy, p.r);
 
-  const char* word;
-  switch (s.pmPhase()) {
-    case PomoPhase::ShortBreak: word = "BREAK"; break;
-    case PomoPhase::LongBreak:  word = "LONG BREAK"; break;
-    default:                    word = "FOCUS"; break;
-  }
+  const char* word = pomoPhaseWord(s.pmPhase());
   c.drawText(fontCaption(), p.tx, p.labelY, word, DisplayDriver::LIGHT, TextAlign::Center);
   c.drawTextScaled(fontNum(), p.tx, p.numY, buf, DisplayDriver::LIGHT, p.ns, TextAlign::Center);
 
@@ -429,7 +387,7 @@ void ClockApplet::openAlarmEditor() {
   _editor.maxs[1] = 60;
   if (_app && _app->timeFormat12h()) {   // hour shown 1..12 + an AM/PM field
     _editor.nFields = 3;
-    _editor.vals[0] = h24 % 12 ? h24 % 12 : 12;
+    _editor.vals[0] = hour12((uint8_t)h24);
     _editor.mins[0] = 1;
     _editor.maxs[0] = 13;
     _editor.vals[2] = h24 >= 12 ? 1 : 0;
@@ -518,7 +476,7 @@ bool ClockApplet::inputEditor(InputEvent ev) {
       clockService().tmSetDurationSecs(
           (uint32_t)e.vals[0] * 3600u + (uint32_t)e.vals[1] * 60u + (uint32_t)e.vals[2]);
     } else {
-      int h24 = e.ampmField >= 0 ? (e.vals[0] % 12) + (e.vals[e.ampmField] ? 12 : 0)
+      int h24 = e.ampmField >= 0 ? hour24((uint8_t)e.vals[0], e.vals[e.ampmField] != 0)
                                  : e.vals[0];
       // Saving a time is arming it: enable in the same step.
       clockService().setAlarm((uint8_t)h24, (uint8_t)e.vals[1], true,
@@ -636,15 +594,7 @@ bool ClockApplet::inputPomodoro(InputEvent ev) {
     if (_pomoStepRow >= 0) {                 // stepper modal active
       _pomoStepper.onInput(ev);
       StepperResult res = _pomoStepper.result();
-      if (res == StepperResult::Confirmed) {
-        int v = _pomoStepper.value();
-        switch (_pomoStepRow) {
-          case PomoSetupModel::Focus: s.setPmFocusMin((uint8_t)v); break;
-          case PomoSetupModel::Short: s.setPmShortMin((uint8_t)v); break;
-          case PomoSetupModel::Long:  s.setPmLongMin((uint8_t)v); break;
-          case PomoSetupModel::SetN:  s.setPmSetCount((uint8_t)v); break;
-        }
-      }
+      if (res == StepperResult::Confirmed) setPomoFieldValue(_pomoStepRow, (uint8_t)_pomoStepper.value());
       if (res != StepperResult::None) { _pomoStepper.reset(); _pomoStepRow = -1; }
       return true;
     }
@@ -652,12 +602,8 @@ bool ClockApplet::inputPomodoro(InputEvent ev) {
     int row = _pomoSetupList.selected();
     if (ev == InputEvent::Select) {
       if (row == PomoSetupModel::Auto) { s.setPmAutoAdvance(!s.pmAutoAdvance()); return true; }
-      switch (row) {
-        case PomoSetupModel::Focus: _pomoStepper.configure("Focus min", s.pmFocusMin(), 5, 60); break;
-        case PomoSetupModel::Short: _pomoStepper.configure("Short break min", s.pmShortMin(), 1, 30); break;
-        case PomoSetupModel::Long:  _pomoStepper.configure("Long break min", s.pmLongMin(), 5, 45); break;
-        case PomoSetupModel::SetN:  _pomoStepper.configure("Blocks per set", s.pmSetCount(), 2, 8); break;
-      }
+      const PomoFieldDef& f = pomoField(row);
+      _pomoStepper.configure(f.title, pomoFieldValue(row), f.min, f.max);
       _pomoStepRow = row;
       return true;
     }

@@ -5,7 +5,7 @@
 
 extern "C" {
 extern const lv_font_t inter_caption, inter_small, inter_body, inter_body_strong,
-    inter_title, inter_display, inter_badge, lucide_14, lucide_16, lucide_18, lucide_24;
+    inter_title, inter_display, inter_badge, inter_numeral, lucide_14, lucide_16, lucide_18, lucide_24;
 }
 
 namespace mishmesh {
@@ -15,8 +15,8 @@ namespace theme {
 static Scheme s_scheme = Scheme::Dark;
 
 // Indexed by Token.
-static const uint32_t DARK[] = {0x0B0F1A, 0x151B29, 0x202838, 0xE8ECF5, 0x8A93A8, 0x6EA8FE, 0x0B0F1A, 0xF87171, 0x0B0F1A};
-static const uint32_t LIGHT[] = {0xF3F0EB, 0xFFFFFF, 0xE7E1D8, 0x1B1A18, 0x6A655E, 0x2563EB, 0xFFFFFF, 0xDC2626, 0xFFFFFF};
+static const uint32_t DARK[] = {0x0B0F1A, 0x151B29, 0x202838, 0xE8ECF5, 0x8A93A8, 0x6EA8FE, 0x0B0F1A, 0xF87171, 0x0B0F1A, 0x5FD3A6};
+static const uint32_t LIGHT[] = {0xF3F0EB, 0xFFFFFF, 0xE7E1D8, 0x1B1A18, 0x6A655E, 0x2563EB, 0xFFFFFF, 0xDC2626, 0xFFFFFF, 0x0B7A54};
 
 static const char* const ICONS[] = {
   "\xEE\x84\x9A",   // Chat
@@ -64,13 +64,18 @@ static const char* const ICONS[] = {
   "\xEE\x86\xA2",   // UserPlus (user-plus)
   "\xEE\x92\x9C",   // Radar
   "\xEE\x82\xA5",   // Enter (corner-down-left)
+  "\xEE\x85\x80",   // play
+  "\xEE\x84\xB2",   // pause
+  "\xEE\x83\x96",   // flag
+  "\xEE\x85\x8C",   // rotate-ccw
+  "\xEE\x81\x9D",   // bell
 };
 
 static const uint8_t SPACE[] = {2, 4, 6, 8, 10, 12, 16};
 
-static const int STYLE_COUNT = (int)Style::SliderKnob + 1;
-static const int TYPE_COUNT = (int)Type::Badge + 1;
-static const int TOKEN_COUNT = (int)Token::OnDanger + 1;
+static const int STYLE_COUNT = (int)Style::CalmFill + 1;
+static const int TYPE_COUNT = (int)Type::Numeral + 1;
+static const int TOKEN_COUNT = (int)Token::Calm + 1;
 static lv_style_t s_styles[STYLE_COUNT];
 static lv_style_t s_text[TYPE_COUNT];
 static lv_style_t s_color[TOKEN_COUNT];
@@ -185,6 +190,29 @@ static void build() {
   lv_style_set_border_width(&st[(int)Style::DangerButton], 0);
   // A control sitting on a bar: the screen color, cut into the bar.
   surface(&st[(int)Style::Inset], Token::Bg, radius(Radius::Button), true);
+  // Progress rings (lv_arc): a thin track with the indicator drawn over it.
+  lv_style_t* ring = &st[(int)Style::Ring];
+  lv_style_set_bg_opa(ring, LV_OPA_TRANSP);
+  lv_style_set_arc_width(ring, 10);
+  lv_style_set_arc_color(ring, color(Token::Line));
+  lv_style_set_arc_rounded(ring, true);
+  lv_style_set_arc_width(&st[(int)Style::RingOn], 10);
+  lv_style_set_arc_color(&st[(int)Style::RingOn], color(Token::Accent));
+  lv_style_set_arc_rounded(&st[(int)Style::RingOn], true);
+  lv_style_set_arc_width(&st[(int)Style::RingCalm], 10);
+  lv_style_set_arc_color(&st[(int)Style::RingCalm], color(Token::Calm));
+  lv_style_set_arc_rounded(&st[(int)Style::RingCalm], true);
+  // A wheel (lv_roller): dim rows around a lit band for the picked value.
+  lv_style_t* wheel = &st[(int)Style::Wheel];
+  lv_style_set_bg_opa(wheel, LV_OPA_TRANSP);
+  lv_style_set_border_width(wheel, 0);
+  lv_style_set_text_color(wheel, color(Token::TextDim));
+  lv_style_set_text_line_space(wheel, 14);
+  lv_style_set_text_align(wheel, LV_TEXT_ALIGN_CENTER);
+  lv_style_set_anim_duration(wheel, 200);
+  surface(&st[(int)Style::WheelSelected], Token::Surface, radius(Radius::Button), false);
+  lv_style_set_text_color(&st[(int)Style::WheelSelected], color(Token::Text));
+  surface(&st[(int)Style::CalmFill], Token::Calm, radius(Radius::Pill), false);
   // The transition sits on both ends so the fade runs into and out of press.
   static const Style FADED[] = {Style::Card, Style::Button, Style::AccentButton, Style::ListRow,
                                 Style::PressedOnBg, Style::PressedOnSurface, Style::Chip, Style::ChipOn,
@@ -232,6 +260,14 @@ static void applyTheme(lv_theme_t*, lv_obj_t* obj) {
     lv_obj_add_style(obj, &s_styles[(int)Style::SwitchTrack], 0);
     lv_obj_add_style(obj, &s_styles[(int)Style::SwitchOn], LV_PART_INDICATOR | LV_STATE_CHECKED);
     lv_obj_add_style(obj, &s_styles[(int)Style::SwitchKnob], LV_PART_KNOB);
+  } else if (lv_obj_check_type(obj, &lv_arc_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::Ring], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::RingOn], LV_PART_INDICATOR);
+    lv_obj_add_style(obj, &s_styles[(int)Style::Plain], LV_PART_KNOB);
+  } else if (lv_obj_check_type(obj, &lv_roller_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::Wheel], 0);
+    lv_obj_add_style(obj, &s_text[(int)Type::Title], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::WheelSelected], LV_PART_SELECTED);
   } else if (lv_obj_check_type(obj, &lv_button_class)) {
     lv_obj_add_style(obj, &s_styles[(int)Style::Plain], 0);
     lv_obj_add_style(obj, &s_styles[(int)Style::Button], 0);
@@ -290,6 +326,7 @@ static const lv_font_t* baseFont(Type t) {
     case Type::Title: return &inter_title;
     case Type::Display: return &inter_display;
     case Type::Badge: return &inter_badge;
+    case Type::Numeral: return &inter_numeral;
   }
   return &inter_body;
 }
@@ -303,7 +340,7 @@ const lv_font_t* font(Type t) {
   if (!ready) {
     for (int i = 0; i < TYPE_COUNT; i++) {
       text[i] = *baseFont((Type)i);
-      if ((Type)i != Type::Display && (Type)i != Type::Badge) text[i].fallback = emojiFont();
+      if ((Type)i != Type::Display && (Type)i != Type::Badge && (Type)i != Type::Numeral) text[i].fallback = emojiFont();
     }
     ready = true;
   }

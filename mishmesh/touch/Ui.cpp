@@ -288,6 +288,92 @@ void fadeShow(lv_obj_t* obj, bool show) {
   lv_anim_start(&a);
 }
 
+lv_obj_t* tab(lv_obj_t* parent, theme::Icon icon, const char* text, lv_event_cb_t onClick, void* ctx) {
+  lv_obj_t* t = bareButton(parent, onClick, ctx);
+  lv_obj_set_style_radius(t, theme::radius(theme::Radius::Pill), 0);
+  lv_obj_set_size(t, LV_SIZE_CONTENT, 30);
+  lv_obj_set_style_min_width(t, 38, 0);
+  lv_obj_set_style_pad_hor(t, theme::space(3), 0);
+  lv_obj_set_style_pad_column(t, theme::space(2), 0);
+  lv_obj_set_flex_flow(t, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(t, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  iconLabel(t, icon, 18, Token::TextDim);
+  lv_obj_add_flag(label(t, Type::BodyStrong, Token::Accent, text), LV_OBJ_FLAG_HIDDEN);
+  return t;
+}
+
+void setTabChecked(lv_obj_t* t, bool on) {
+  if (on) lv_obj_add_style(t, theme::style(Style::Chip), 0);
+  else lv_obj_remove_style(t, theme::style(Style::Chip), 0);
+  setColor(lv_obj_get_child(t, 0), on ? Token::Accent : Token::TextDim);
+  lv_obj_t* text = lv_obj_get_child(t, 1);
+  if (on) lv_obj_remove_flag(text, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(text, LV_OBJ_FLAG_HIDDEN);
+}
+
+lv_obj_t* actionButton(lv_obj_t* parent, theme::Icon icon, const char* text, bool accent,
+                       lv_event_cb_t onClick, void* ctx) {
+  lv_obj_t* b = newButton(parent, onClick, ctx);
+  if (accent) lv_obj_add_style(b, theme::style(Style::AccentButton), 0);
+  lv_obj_set_height(b, theme::ROW_H);
+  lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(b, theme::space(2), 0);
+  Token fg = accent ? Token::OnAccent : Token::Text;
+  iconLabel(b, icon, 18, fg);
+  label(b, Type::BodyStrong, fg, text);
+  return b;
+}
+
+void setAction(lv_obj_t* b, theme::Icon icon, const char* text) {
+  setText(lv_obj_get_child(b, 0), theme::icon(icon));
+  setText(lv_obj_get_child(b, 1), text);
+}
+
+void setCardInset(lv_obj_t* c, bool on) {
+  if (on) lv_obj_add_style(c, theme::style(Style::Inset), 0);
+  else lv_obj_remove_style(c, theme::style(Style::Inset), 0);
+  lv_obj_set_style_radius(c, theme::radius(theme::Radius::Card), 0);
+}
+
+lv_obj_t* ring(lv_obj_t* parent, int size) {
+  lv_obj_t* a = lv_arc_create(parent);
+  lv_obj_set_size(a, size, size);
+  lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
+  lv_arc_set_rotation(a, 270);
+  lv_arc_set_bg_angles(a, 0, 360);
+  lv_arc_set_range(a, 0, 1000);
+  lv_arc_set_value(a, 0);
+  return a;
+}
+
+void setRing(lv_obj_t* a, int permille, bool calm) {
+  if (lv_arc_get_value(a) != permille) lv_arc_set_value(a, permille);
+  // USER_1 remembers which indicator style is on.
+  bool isCalm = lv_obj_has_flag(a, LV_OBJ_FLAG_USER_1);
+  if (calm == isCalm) return;
+  if (calm) {
+    lv_obj_add_style(a, theme::style(Style::RingCalm), LV_PART_INDICATOR);
+    lv_obj_add_flag(a, LV_OBJ_FLAG_USER_1);
+  } else {
+    lv_obj_remove_style(a, theme::style(Style::RingCalm), LV_PART_INDICATOR);
+    lv_obj_remove_flag(a, LV_OBJ_FLAG_USER_1);
+  }
+}
+
+lv_obj_t* wheel(lv_obj_t* parent, const char* options, int visibleRows) {
+  lv_obj_t* w = lv_roller_create(parent);
+  lv_roller_set_options(w, options, LV_ROLLER_MODE_NORMAL);
+  lv_roller_set_visible_row_count(w, visibleRows);
+  return w;
+}
+
+lv_obj_t* fillPill(lv_obj_t* parent, bool calm) {
+  lv_obj_t* p = box(parent);
+  lv_obj_add_style(p, theme::style(calm ? Style::CalmFill : Style::SwitchOn), 0);
+  return p;
+}
+
 lv_obj_t* scrim() {
   lv_obj_t* s = box(lv_layer_top());
   lv_obj_set_size(s, LV_PCT(100), LV_PCT(100));

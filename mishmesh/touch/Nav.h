@@ -15,6 +15,18 @@ struct Nav {
   typedef void (*ConfirmFn)(void* ctx);
   // Returning false keeps the entry open with what was typed.
   typedef bool (*TextFn)(void* ctx, const char* text);
+  // One spinning column of a wheel picker: min..max, or names[0..max-min]
+  // when names is set. pad2 shows 5 as "05".
+  struct WheelColumn {
+    int16_t min, max, value;
+    const char* unit;
+    const char* const* names;
+    bool pad2;
+  };
+  typedef void (*WheelFn)(void* ctx, const int16_t* values);
+  // marked: whether city i shows a check (the current zone, cities added).
+  typedef bool (*CityMarkFn)(void* ctx, int city);
+  typedef void (*CityFn)(void* ctx, int city);
 
   virtual ~Nav() {}
   // Pops levels screens (2 from a chat's settings lands on the Messages list).
@@ -44,6 +56,12 @@ struct Nav {
   virtual void openContactsSettings() = 0;
   // A text field over the keyboard; done gets the text when Done is tapped.
   virtual void openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx) = 0;
+  // Up to WheelScreen::MAX_COLUMNS columns; done gets the picked values and
+  // the wheel closes after it.
+  virtual void openWheel(const char* title, const WheelColumn* cols, int n, WheelFn done, void* ctx) = 0;
+  // The WorldClock city table; the picker closes after pick.
+  virtual void openCityPicker(const char* title, CityMarkFn marked, CityFn pick, void* ctx) = 0;
+  virtual void openClockSettings() = 0;
 };
 
 }  // namespace touch

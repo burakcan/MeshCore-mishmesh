@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mishmesh/core/Applet.h>
+#include <mishmesh/core/ClockRinger.h>
 #include <mishmesh/core/ClockService.h>
 
 namespace mishmesh {
@@ -13,7 +14,10 @@ class ClockAlertApplet : public Applet {
 public:
   ClockAlertApplet() : Applet("ClockAlert") {}
 
-  void raise(ClockEvent kind) { _kind = kind; _raisedAt = 0; _lastBeep = 0; }
+  void raise(ClockEvent kind) {
+    _kind = kind;
+    _ringer.start(kind);
+  }
 
   void onStart(AppletContext& ctx) override;
   int  onRender(Canvas& c) override;
@@ -28,8 +32,7 @@ private:
   AppServices* _app = nullptr;
   sound::SoundEngine* _sound = nullptr;
   ClockEvent _kind = ClockEvent::None;
-  uint32_t   _raisedAt = 0;   // 0 => stamp on next render (ring-out base)
-  uint32_t   _lastBeep = 0;
+  ClockRinger _ringer;
 };
 
 ClockAlertApplet& clockAlertApplet();

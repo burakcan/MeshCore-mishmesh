@@ -15,14 +15,17 @@ namespace theme {
 // palette and no object carries its own copy of a style.
 enum class Scheme : uint8_t { Dark, Light };
 // Danger marks what destroys data (delete, clear, remove).
-enum class Token : uint8_t { Bg, Surface, Line, Text, TextDim, Accent, OnAccent, Danger, OnDanger };
-enum class Type : uint8_t { Caption, Small, Body, BodyStrong, Title, Display, Badge };
+// Calm is the second accent, for rest (a Pomodoro break) next to Accent's work.
+enum class Token : uint8_t { Bg, Surface, Line, Text, TextDim, Accent, OnAccent, Danger, OnDanger, Calm };
+// Display and Numeral carry digits, ':', '.' and space only.
+enum class Type : uint8_t { Caption, Small, Body, BodyStrong, Title, Display, Badge, Numeral };
 enum class Radius : uint8_t { Button, Card, Pill };
 enum class Icon : uint8_t {
   Chat, User, Pin, Grid, Back, Forward, Plus, Bluetooth, BluetoothConnected,
   BatteryFull, BatteryMedium, BatteryLow, BatteryEmpty, Satellite, Muted, Close,
   Alarm, Users, Repeater, Timer, Pomodoro, Stopwatch, VolumeOff, Radio, Clock, Activity,
   Gamepad, Settings, Info, ChevronDown, Zap, Send, Globe, Backspace, Shift, Check, Sun, Moon, Volume, Star, Search, Cpu, UserPlus, Radar, Enter,
+  Play, Pause, Flag, Reset, Bell,
 };
 
 // Surfaces. Pressed* are for LV_STATE_PRESSED: one for things on the screen
@@ -32,6 +35,7 @@ enum class Icon : uint8_t {
 enum class Style : uint8_t {
   Plain, Screen, Card, Button, AccentButton, Pill, Avatar, ListRow, PressedOnBg, PressedOnSurface,
   Scrollbar, Scrim, BubbleIn, BubbleOut, Field, Keyboard, Key, KeyControl, Cursor, SwitchTrack, SwitchOn, SwitchKnob, Chip, ChipOn, BarTop, BarBottom, Inset, ScrollbarScrolled, DangerButton, SliderKnob,
+  Ring, RingOn, RingCalm, Wheel, WheelSelected, CalmFill,
 };
 
 // Builds the shared styles and installs them as the display's LVGL theme;
