@@ -3,7 +3,17 @@
 
 namespace mishmesh { namespace sound {
 
+// Each kind of sound gets its own voice on outputs that have voices.
+static Voice voiceFor(SoundCategory c) {
+  switch (c) {
+    case SoundCategory::Game: return Voice::Chip;
+    case SoundCategory::Ui: return Voice::Pluck;
+    default: return Voice::Bell;
+  }
+}
+
 void SoundEngine::begin(IToneOutput* out) {
+  _out = out;
   if (out) out->begin();   // bring up the PWM/pin backend; without this it no-ops
   _seq.begin(out);
   for (int i = 0; i < (int)SoundCategory::COUNT; i++) _enabled[i] = true;
@@ -56,10 +66,12 @@ void SoundEngine::tick(uint32_t nowMs) {
   if (_hasPending) {
     _hasPending = false;
     _curCat = _pendingCat;
+    if (_out) _out->setVoice(voiceFor(_curCat));
     _seq.start(_pending, _hasPendingVol ? _pendingVol : effVol(), nowMs);
     _hasPendingVol = false;
   }
   _seq.tick(nowMs);
+  if (_out) _out->poll(nowMs);
 }
 
 bool SoundEngine::acquireExclusive(const void* owner) {

@@ -31,6 +31,9 @@ public:
 
   void setVolume(VolumeLevel v);
   VolumeLevel volume() const { return _volume; }
+  // Outputs with a finer volume (a speaker) take 0..100 on top of the level.
+  bool hasFineVolume() const { return _out != nullptr && _out->hasFineVolume(); }
+  void setFineVolume(uint8_t pct) { if (_out) _out->setFineVolume(pct); }
   void setMasterMute(bool on);
   bool masterMute() const { return _mute; }
   void setCategoryEnabled(SoundCategory c, bool on);
@@ -44,6 +47,7 @@ private:
   VolumeLevel effVol() const { return _mute ? VolumeLevel::Mute : _volume; }
   void queue(ISoundSource* src, SoundCategory cat);
 
+  IToneOutput*  _out = nullptr;
   ToneSequencer _seq;
   RtttlSource   _rtttl;
   ScoreSource   _score;
