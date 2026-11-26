@@ -14,13 +14,15 @@ namespace theme {
 // components and never style objects themselves, so a scheme is only a
 // palette and no object carries its own copy of a style.
 enum class Scheme : uint8_t { Dark, Light };
-enum class Token : uint8_t { Bg, Surface, Line, Text, TextDim, Accent, OnAccent };
+// Danger marks what destroys data (delete, clear, remove).
+enum class Token : uint8_t { Bg, Surface, Line, Text, TextDim, Accent, OnAccent, Danger, OnDanger };
 enum class Type : uint8_t { Caption, Small, Body, BodyStrong, Title, Display, Badge };
 enum class Radius : uint8_t { Button, Card, Pill };
 enum class Icon : uint8_t {
   Chat, User, Pin, Grid, Back, Forward, Plus, Bluetooth, BluetoothConnected,
   BatteryFull, BatteryMedium, BatteryLow, BatteryEmpty, Satellite, Muted, Close,
-  Alarm, Users, Repeater, Timer, Pomodoro, Stopwatch, VolumeOff,
+  Alarm, Users, Repeater, Timer, Pomodoro, Stopwatch, VolumeOff, Radio, Clock, Activity,
+  Gamepad, Settings, Info, ChevronDown, Zap, Send, Globe, Backspace, Shift, Check, Sun, Moon, Volume, Star, Search, Cpu, UserPlus, Radar, Enter,
 };
 
 // Surfaces. Pressed* are for LV_STATE_PRESSED: one for things on the screen
@@ -29,7 +31,7 @@ enum class Icon : uint8_t {
 // layout containers.
 enum class Style : uint8_t {
   Plain, Screen, Card, Button, AccentButton, Pill, Avatar, ListRow, PressedOnBg, PressedOnSurface,
-  Scrollbar, Scrim,
+  Scrollbar, Scrim, BubbleIn, BubbleOut, Field, Keyboard, Key, KeyControl, Cursor, SwitchTrack, SwitchOn, SwitchKnob, Chip, ChipOn, BarTop, BarBottom, Inset, ScrollbarScrolled, DangerButton, SliderKnob,
 };
 
 // Builds the shared styles and installs them as the display's LVGL theme;
@@ -42,12 +44,12 @@ Scheme scheme();
 lv_style_t* style(Style s);
 lv_style_t* textStyle(Type t);
 lv_style_t* colorStyle(Token t);
-// Lucide at 14, 16 or 18 px; other sizes get 16.
+// Lucide at 14, 16, 18 or 24 px; other sizes get 16.
 lv_style_t* iconStyle(int px);
 
 lv_color_t color(Token t);
 const lv_font_t* font(Type t);
-// Lucide glyphs at 14, 16 or 18 px; other sizes fall back to 16.
+// Lucide glyphs at 14, 16, 18 or 24 px; other sizes fall back to 16.
 const lv_font_t* iconFont(int px);
 const char* icon(Icon i);
 // Steps 0..6 are 2, 4, 6, 8, 10, 12 and 16 px.

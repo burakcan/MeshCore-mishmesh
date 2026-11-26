@@ -1,6 +1,6 @@
 #ifdef MISHMESH_TOUCH_UI
 
-#include "ChatsScreen.h"
+#include "MessagesScreen.h"
 #include "State.h"
 #include "Ui.h"
 #include <stdio.h>
@@ -43,23 +43,25 @@ static void initials(const ChatRow& r, char* out, size_t cap) {
     if (out[k] >= 'a' && out[k] <= 'z') out[k] -= 32;
 }
 
-lv_obj_t* ChatsScreen::build(MessagesService* messages, AppServices* app, OpenFn onOpen,
-                             BackFn onBack, void* ctx) {
+lv_obj_t* MessagesScreen::build(MessagesService* messages, AppServices* app, OpenFn onOpen, BackFn onBack,
+                                BackFn onSettings, void* ctx) {
   _messages = messages;
   _app = app;
   _onOpen = onOpen;
   _onBack = onBack;
+  _onSettings = onSettings;
   _ctx = ctx;
 
   lv_obj_t* scr = newScreen();
   lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
-  header(scr, "Chats", backClicked, this);
+  lv_obj_t* h = header(scr, "Messages", backClicked, this);
+  headerAction(h, theme::Icon::Settings, settingsClicked, this);
   lv_obj_t* list = _list.create(scr, theme::ROW_H, this);
   lv_obj_set_width(list, LV_PCT(100));
   lv_obj_set_flex_grow(list, 1);
   lv_obj_set_style_pad_hor(list, theme::space(3), 0);
 
-  _empty = label(scr, Type::Body, Token::TextDim, "No chats yet");
+  _empty = label(scr, Type::Body, Token::TextDim, "No messages yet");
   lv_obj_add_flag(_empty, LV_OBJ_FLAG_IGNORE_LAYOUT);
   lv_obj_center(_empty);
 
@@ -67,10 +69,12 @@ lv_obj_t* ChatsScreen::build(MessagesService* messages, AppServices* app, OpenFn
   lv_obj_add_event_cb(scr, deleted, LV_EVENT_DELETE, this);
   // Called once right away, which fills the list.
   lv_subject_add_observer_obj(state::messagesChanged(), changed, scr, this);
+  // Relative times ("2m") move on with the clock even when no message arrives.
+  lv_subject_add_observer_obj(state::clock(), clockTicked, scr, this);
   return scr;
 }
 
-lv_obj_t* ChatsScreen::makeRow(lv_obj_t* parent) {
+lv_obj_t* MessagesScreen::makeRow(lv_obj_t* parent) {
   lv_obj_t* row = listRow(parent);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -93,7 +97,7 @@ lv_obj_t* ChatsScreen::makeRow(lv_obj_t* parent) {
   return row;
 }
 
-bool ChatsScreen::fillRow(lv_obj_t* row, int index) {
+bool MessagesScreen::fillRow(lv_obj_t* row, int index) {
   ChatRow r;
   if (_messages == nullptr || !chatRowAt(*_messages, index, r)) return false;
   char buf[PREVIEW_LEN + 8];
@@ -126,7 +130,7 @@ bool ChatsScreen::fillRow(lv_obj_t* row, int index) {
   return true;
 }
 
-void ChatsScreen::refresh() {
+void MessagesScreen::refresh() {
   if (_messages == nullptr) return;
   int n = _messages->convoCount();
   if (n > MAX_CONVOS) n = MAX_CONVOS;
@@ -135,31 +139,42 @@ void ChatsScreen::refresh() {
   else lv_obj_add_flag(_empty, LV_OBJ_FLAG_HIDDEN);
 }
 
-void ChatsScreen::rowClicked(int index) {
+void MessagesScreen::rowClicked(int index) {
   ChatRow r;
   if (_messages != nullptr && _onOpen && chatRowAt(*_messages, index, r)) _onOpen(_ctx, r.key);
 }
 
-void ChatsScreen::changed(lv_observer_t* o, lv_subject_t* s) {
+void MessagesScreen::changed(lv_observer_t* o, lv_subject_t* s) {
   (void)s;
-  ChatsScreen* self = (ChatsScreen*)lv_observer_get_user_data(o);
-  // An older Chats sliding out still observes; only the current one refills.
+  MessagesScreen* self = (MessagesScreen*)lv_observer_get_user_data(o);
+  // An older Messages screen sliding out still observes; only the current one refills.
   if (self->_screen == lv_observer_get_target_obj(o)) self->refresh();
 }
 
-void ChatsScreen::deleted(lv_event_t* e) {
-  ChatsScreen* self = (ChatsScreen*)lv_event_get_user_data(e);
+void MessagesScreen::clockTicked(lv_observer_t* o, lv_subject_t* s) {
+  (void)s;
+  MessagesScreen* self = (MessagesScreen*)lv_observer_get_user_data(o);
+  if (self->_screen == lv_observer_get_target_obj(o)) self->_list.refill();
+}
+
+void MessagesScreen::deleted(lv_event_t* e) {
+  MessagesScreen* self = (MessagesScreen*)lv_event_get_user_data(e);
   lv_obj_t* scr = (lv_obj_t*)lv_event_get_target(e);
-  // A newer Chats may already be up while this one slides out.
+  // A newer Messages screen may already be up while this one slides out.
   if (self->_screen == scr) {
     self->_screen = nullptr;
     self->_messages = nullptr;
   }
 }
 
-void ChatsScreen::backClicked(lv_event_t* e) {
-  ChatsScreen* self = (ChatsScreen*)lv_event_get_user_data(e);
+void MessagesScreen::backClicked(lv_event_t* e) {
+  MessagesScreen* self = (MessagesScreen*)lv_event_get_user_data(e);
   if (self->_onBack) self->_onBack(self->_ctx);
+}
+
+void MessagesScreen::settingsClicked(lv_event_t* e) {
+  MessagesScreen* self = (MessagesScreen*)lv_event_get_user_data(e);
+  if (self->_onSettings) self->_onSettings(self->_ctx);
 }
 
 }  // namespace touch

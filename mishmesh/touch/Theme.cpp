@@ -1,10 +1,11 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "Theme.h"
+#include "emoji/Emoji.h"
 
 extern "C" {
 extern const lv_font_t inter_caption, inter_small, inter_body, inter_body_strong,
-    inter_title, inter_display, inter_badge, lucide_14, lucide_16, lucide_18;
+    inter_title, inter_display, inter_badge, lucide_14, lucide_16, lucide_18, lucide_24;
 }
 
 namespace mishmesh {
@@ -14,8 +15,8 @@ namespace theme {
 static Scheme s_scheme = Scheme::Dark;
 
 // Indexed by Token.
-static const uint32_t DARK[] = {0x0B0F1A, 0x151B29, 0x202838, 0xE8ECF5, 0x8A93A8, 0x6EA8FE, 0x0B0F1A};
-static const uint32_t LIGHT[] = {0xF3F0EB, 0xFFFFFF, 0xE7E1D8, 0x1B1A18, 0x6A655E, 0x2563EB, 0xFFFFFF};
+static const uint32_t DARK[] = {0x0B0F1A, 0x151B29, 0x202838, 0xE8ECF5, 0x8A93A8, 0x6EA8FE, 0x0B0F1A, 0xF87171, 0x0B0F1A};
+static const uint32_t LIGHT[] = {0xF3F0EB, 0xFFFFFF, 0xE7E1D8, 0x1B1A18, 0x6A655E, 0x2563EB, 0xFFFFFF, 0xDC2626, 0xFFFFFF};
 
 static const char* const ICONS[] = {
   "\xEE\x84\x9A",   // Chat
@@ -41,23 +42,47 @@ static const char* const ICONS[] = {
   "\xEE\x87\xA0",   // Pomodoro (timer)
   "\xEE\x86\xAD",   // Stopwatch (watch)
   "\xEE\x86\xAC",   // VolumeOff (volume-x)
+  "\xEE\x85\x86",   // Radio
+  "\xEE\x82\x8B",   // Clock
+  "\xEE\x80\xB8",   // Activity
+  "\xEE\x83\xA2",   // Gamepad (gamepad-2)
+  "\xEE\x85\x98",   // Settings
+  "\xEE\x83\xBE",   // Info
+  "\xEE\x81\xB1",   // ChevronDown (chevron-down)
+  "\xEE\x86\xB4",   // Zap
+  "\xEE\x85\x96",   // Send
+  "\xEE\x83\xAB",   // Globe
+  "\xEE\x82\xB2",   // Backspace (delete)
+  "\xEE\x87\xA4",   // Shift (arrow-big-up)
+  "\xEE\x81\xB0",   // Check
+  "\xEE\x85\xBC",   // Sun
+  "\xEE\x84\xA2",   // Moon
+  "\xEE\x86\xAB",   // Volume (volume-2)
+  "\xEE\x85\xBA",   // Star
+  "\xEE\x85\x95",   // Search
+  "\xEE\x82\xAD",   // Cpu
+  "\xEE\x86\xA2",   // UserPlus (user-plus)
+  "\xEE\x92\x9C",   // Radar
+  "\xEE\x82\xA5",   // Enter (corner-down-left)
 };
 
 static const uint8_t SPACE[] = {2, 4, 6, 8, 10, 12, 16};
 
-static const int STYLE_COUNT = (int)Style::Scrim + 1;
+static const int STYLE_COUNT = (int)Style::SliderKnob + 1;
 static const int TYPE_COUNT = (int)Type::Badge + 1;
-static const int TOKEN_COUNT = (int)Token::OnAccent + 1;
+static const int TOKEN_COUNT = (int)Token::OnDanger + 1;
 static lv_style_t s_styles[STYLE_COUNT];
 static lv_style_t s_text[TYPE_COUNT];
 static lv_style_t s_color[TOKEN_COUNT];
-static lv_style_t s_icon[3];
+static lv_style_t s_icon[4];
 static bool s_ready = false;
 static lv_theme_t* s_theme = nullptr;
 
 // Press feedback fades instead of flipping.
 static const lv_style_prop_t PRESS_PROPS[] = {LV_STYLE_BG_COLOR, LV_STYLE_BG_OPA, LV_STYLE_PROP_INV};
 static lv_style_transition_dsc_t s_pressFade;
+static const lv_style_prop_t OPA_PROPS[] = {LV_STYLE_BG_OPA, LV_STYLE_PROP_INV};
+static lv_style_transition_dsc_t s_opaFade;
 static const uint32_t PRESS_FADE_MS = 80;
 
 // radius < 0 leaves the radius to the object's other styles (pressed states).
@@ -106,13 +131,64 @@ static void build() {
   lv_style_set_border_color(row, color(Token::Line));
   surface(&st[(int)Style::PressedOnBg], Token::Surface, -1, false);
   surface(&st[(int)Style::PressedOnSurface], Token::Line, -1, false);
+  // Faint at rest, full while scrolling, fading between (as LVGL's default theme).
   surface(&st[(int)Style::Scrollbar], Token::TextDim, radius(Radius::Pill), false);
   lv_style_set_width(&st[(int)Style::Scrollbar], 3);
+  lv_style_set_bg_opa(&st[(int)Style::Scrollbar], LV_OPA_40);
+  lv_style_set_transition(&st[(int)Style::Scrollbar], &s_opaFade);
+  lv_style_set_bg_opa(&st[(int)Style::ScrollbarScrolled], LV_OPA_COVER);
   surface(&st[(int)Style::Scrim], Token::Bg, -1, false);
   lv_style_set_bg_opa(&st[(int)Style::Scrim], LV_OPA_60);
+  surface(&st[(int)Style::BubbleIn], Token::Surface, radius(Radius::Card), true);
+  surface(&st[(int)Style::BubbleOut], Token::Accent, radius(Radius::Card), false);
+  lv_style_set_text_color(&st[(int)Style::BubbleOut], color(Token::OnAccent));
+  surface(&st[(int)Style::Field], Token::Surface, radius(Radius::Button), true);
+  lv_style_set_pad_all(&st[(int)Style::Field], space(3));
+  // The keyboard sits flush on the screen background; its keys are buttons.
+  lv_style_t* kb = &st[(int)Style::Keyboard];
+  surface(kb, Token::Bg, 0, false);
+  lv_style_set_pad_all(kb, space(1));
+  lv_style_set_pad_gap(kb, space(1));
+  surface(&st[(int)Style::Key], Token::Surface, radius(Radius::Button), false);
+  lv_style_set_text_color(&st[(int)Style::Key], color(Token::Text));
+  surface(&st[(int)Style::KeyControl], Token::Line, radius(Radius::Button), false);
+  lv_style_t* cur = &st[(int)Style::Cursor];
+  lv_style_set_border_side(cur, LV_BORDER_SIDE_LEFT);
+  lv_style_set_border_width(cur, 2);
+  lv_style_set_border_color(cur, color(Token::Accent));
+  lv_style_set_bg_opa(cur, LV_OPA_TRANSP);
+  lv_style_set_anim_duration(cur, 500);   // blink
+  surface(&st[(int)Style::SwitchTrack], Token::Line, radius(Radius::Pill), false);
+  // lv_switch slides its knob over this; LVGL's default theme uses the same.
+  lv_style_set_anim_duration(&st[(int)Style::SwitchTrack], 200);
+  surface(&st[(int)Style::SwitchOn], Token::Accent, radius(Radius::Pill), false);
+  surface(&st[(int)Style::SwitchKnob], Token::Text, radius(Radius::Pill), false);
+  lv_style_set_pad_all(&st[(int)Style::SwitchKnob], -3);   // knob inset in the track
+  // A slider's knob stands proud of its thin track.
+  surface(&st[(int)Style::SliderKnob], Token::Text, radius(Radius::Pill), false);
+  lv_style_set_pad_all(&st[(int)Style::SliderKnob], 6);
+  surface(&st[(int)Style::Chip], Token::Surface, radius(Radius::Pill), true);
+  lv_style_set_pad_hor(&st[(int)Style::Chip], space(4));
+  surface(&st[(int)Style::ChipOn], Token::Accent, radius(Radius::Pill), false);
+  lv_style_set_border_width(&st[(int)Style::ChipOn], 0);
+  lv_style_set_text_color(&st[(int)Style::ChipOn], color(Token::OnAccent));
+  // Header and bottom bars sit a shade off the screen, edged by a hairline.
+  surface(&st[(int)Style::BarTop], Token::Surface, 0, false);
+  lv_style_set_border_side(&st[(int)Style::BarTop], LV_BORDER_SIDE_BOTTOM);
+  lv_style_set_border_width(&st[(int)Style::BarTop], 1);
+  lv_style_set_border_color(&st[(int)Style::BarTop], color(Token::Line));
+  surface(&st[(int)Style::BarBottom], Token::Surface, 0, false);
+  lv_style_set_border_side(&st[(int)Style::BarBottom], LV_BORDER_SIDE_TOP);
+  lv_style_set_border_width(&st[(int)Style::BarBottom], 1);
+  lv_style_set_border_color(&st[(int)Style::BarBottom], color(Token::Line));
+  surface(&st[(int)Style::DangerButton], Token::Danger, radius(Radius::Button), false);
+  lv_style_set_border_width(&st[(int)Style::DangerButton], 0);
+  // A control sitting on a bar: the screen color, cut into the bar.
+  surface(&st[(int)Style::Inset], Token::Bg, radius(Radius::Button), true);
   // The transition sits on both ends so the fade runs into and out of press.
   static const Style FADED[] = {Style::Card, Style::Button, Style::AccentButton, Style::ListRow,
-                                Style::PressedOnBg, Style::PressedOnSurface};
+                                Style::PressedOnBg, Style::PressedOnSurface, Style::Chip, Style::ChipOn,
+                                Style::DangerButton};
   for (Style f : FADED) lv_style_set_transition(&st[(int)f], &s_pressFade);
 }
 
@@ -121,6 +197,41 @@ static void applyTheme(lv_theme_t*, lv_obj_t* obj) {
   if (lv_obj_check_type(obj, &lv_label_class)) {
     lv_obj_add_style(obj, &s_text[(int)Type::Body], 0);
     lv_obj_add_style(obj, &s_color[(int)Token::Text], 0);
+  } else if (lv_obj_check_type(obj, &lv_keyboard_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::Keyboard], 0);
+    lv_obj_add_style(obj, &s_text[(int)Type::Body], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::Key], LV_PART_ITEMS);
+    lv_obj_add_style(obj, &s_styles[(int)Style::KeyControl], LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_add_style(obj, &s_styles[(int)Style::PressedOnSurface], LV_PART_ITEMS | LV_STATE_PRESSED);
+  } else if (lv_obj_check_type(obj, &lv_dropdownlist_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::Card], 0);
+    lv_obj_add_style(obj, &s_text[(int)Type::Body], 0);
+    lv_obj_add_style(obj, &s_color[(int)Token::Text], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::Scrollbar], LV_PART_SCROLLBAR);
+    lv_obj_add_style(obj, &s_styles[(int)Style::ScrollbarScrolled], LV_PART_SCROLLBAR | LV_STATE_SCROLLED);
+    lv_obj_add_style(obj, &s_styles[(int)Style::ChipOn], LV_PART_SELECTED | LV_STATE_CHECKED);
+    lv_obj_add_style(obj, &s_styles[(int)Style::PressedOnSurface], LV_PART_SELECTED | LV_STATE_PRESSED);
+  } else if (lv_obj_check_type(obj, &lv_buttonmatrix_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::Plain], 0);
+    lv_obj_add_style(obj, &s_text[(int)Type::Body], LV_PART_ITEMS);
+    lv_obj_add_style(obj, &s_color[(int)Token::Text], LV_PART_ITEMS);
+    lv_obj_add_style(obj, &s_styles[(int)Style::PressedOnSurface], LV_PART_ITEMS | LV_STATE_PRESSED);
+  } else if (lv_obj_check_type(obj, &lv_textarea_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::Field], 0);
+    lv_obj_add_style(obj, &s_text[(int)Type::Body], 0);
+    lv_obj_add_style(obj, &s_color[(int)Token::Text], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::Scrollbar], LV_PART_SCROLLBAR);
+    lv_obj_add_style(obj, &s_styles[(int)Style::ScrollbarScrolled], LV_PART_SCROLLBAR | LV_STATE_SCROLLED);
+    lv_obj_add_style(obj, &s_color[(int)Token::TextDim], LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_add_style(obj, &s_styles[(int)Style::Cursor], LV_PART_CURSOR);
+  } else if (lv_obj_check_type(obj, &lv_slider_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::SwitchTrack], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::SwitchOn], LV_PART_INDICATOR);
+    lv_obj_add_style(obj, &s_styles[(int)Style::SliderKnob], LV_PART_KNOB);
+  } else if (lv_obj_check_type(obj, &lv_switch_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::SwitchTrack], 0);
+    lv_obj_add_style(obj, &s_styles[(int)Style::SwitchOn], LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_add_style(obj, &s_styles[(int)Style::SwitchKnob], LV_PART_KNOB);
   } else if (lv_obj_check_type(obj, &lv_button_class)) {
     lv_obj_add_style(obj, &s_styles[(int)Style::Plain], 0);
     lv_obj_add_style(obj, &s_styles[(int)Style::Button], 0);
@@ -128,17 +239,19 @@ static void applyTheme(lv_theme_t*, lv_obj_t* obj) {
   } else if (lv_obj_check_type(obj, &lv_obj_class)) {
     lv_obj_add_style(obj, &s_styles[(int)Style::Plain], 0);
     lv_obj_add_style(obj, &s_styles[(int)Style::Scrollbar], LV_PART_SCROLLBAR);
+    lv_obj_add_style(obj, &s_styles[(int)Style::ScrollbarScrolled], LV_PART_SCROLLBAR | LV_STATE_SCROLLED);
   }
 }
 
 void begin(lv_display_t* disp) {
   lv_style_transition_dsc_init(&s_pressFade, PRESS_PROPS, lv_anim_path_ease_out, PRESS_FADE_MS, 0, nullptr);
+  lv_style_transition_dsc_init(&s_opaFade, OPA_PROPS, lv_anim_path_linear, 200, 0, nullptr);
   for (int i = 0; i < TYPE_COUNT; i++) {
     lv_style_init(&s_text[i]);
     lv_style_set_text_font(&s_text[i], font((Type)i));
   }
-  static const int ICON_PX[] = {14, 16, 18};
-  for (int i = 0; i < 3; i++) {
+  static const int ICON_PX[] = {14, 16, 18, 24};
+  for (int i = 0; i < 4; i++) {
     lv_style_init(&s_icon[i]);
     lv_style_set_text_font(&s_icon[i], iconFont(ICON_PX[i]));
   }
@@ -161,14 +274,14 @@ Scheme scheme() { return s_scheme; }
 lv_style_t* style(Style s) { return &s_styles[(int)s]; }
 lv_style_t* textStyle(Type t) { return &s_text[(int)t]; }
 lv_style_t* colorStyle(Token t) { return &s_color[(int)t]; }
-lv_style_t* iconStyle(int px) { return &s_icon[px == 14 ? 0 : px == 18 ? 2 : 1]; }
+lv_style_t* iconStyle(int px) { return &s_icon[px == 14 ? 0 : px == 18 ? 2 : px == 24 ? 3 : 1]; }
 
 lv_color_t color(Token t) {
   const uint32_t* pal = s_scheme == Scheme::Dark ? DARK : LIGHT;
   return lv_color_hex(pal[(int)t]);
 }
 
-const lv_font_t* font(Type t) {
+static const lv_font_t* baseFont(Type t) {
   switch (t) {
     case Type::Caption: return &inter_caption;
     case Type::Small: return &inter_small;
@@ -181,9 +294,26 @@ const lv_font_t* font(Type t) {
   return &inter_body;
 }
 
+// Text falls back to the emoji font for anything Inter lacks. The generated
+// fonts are const, so the fallback goes on copies; the digit-only Display and
+// Badge fonts never carry emoji.
+const lv_font_t* font(Type t) {
+  static lv_font_t text[TYPE_COUNT];
+  static bool ready = false;
+  if (!ready) {
+    for (int i = 0; i < TYPE_COUNT; i++) {
+      text[i] = *baseFont((Type)i);
+      if ((Type)i != Type::Display && (Type)i != Type::Badge) text[i].fallback = emojiFont();
+    }
+    ready = true;
+  }
+  return &text[(int)t];
+}
+
 const lv_font_t* iconFont(int px) {
   if (px == 14) return &lucide_14;
   if (px == 18) return &lucide_18;
+  if (px == 24) return &lucide_24;
   return &lucide_16;
 }
 

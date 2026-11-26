@@ -65,6 +65,15 @@ public:
     return _inputRot == INPUT_AUTO ? _rotation : _inputRot;
   }
 
+  // Backlight level 0..255 for panels with a dimmable one (touch UI slider,
+  // "uibl"). Mono's three-step brightness is a separate NodePrefs setting.
+  static const int BACKLIGHT_MIN = 8;   // below this the panel reads as off
+  int  backlight() const { return _backlight; }
+  void setBacklight(int level);
+  // Speaker volume 0..100 where the sound output has a fine one ("uivol").
+  int  volume() const { return _volumePct; }
+  void setVolume(int pct);
+
   void resetForTest();
 
 private:
@@ -76,6 +85,8 @@ private:
   int  _rotation = 0;
   int  _inputRot = INPUT_AUTO;
   char _qa[2][LABEL_CAP] = {{0}, {0}};
+  int  _backlight = 153;
+  int  _volumePct = 60;
 };
 
 UiPrefs& uiPrefs();

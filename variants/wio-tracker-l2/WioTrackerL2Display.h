@@ -165,6 +165,11 @@ public:
   // direct access to the LGFX device (LVGL flush/touch glue)
   lgfx::LGFX_Device* lgfxDevice() { return &disp; }
 
+  // [mishmesh] backlight through the LP5814 (touch UI brightness slider)
+  bool supportsBrightness() const override { return true; }
+  void setBrightness(uint8_t value) override { display->setBrightness(value); }
+  // [/mishmesh]
+
   // reliable touch read in logical (UI_ZOOM-scaled) coords; returns false when
   // not touched (LGFXDisplay::getTouch reads an uninitialized point on release)
   bool readTouch(int& x, int& y) {

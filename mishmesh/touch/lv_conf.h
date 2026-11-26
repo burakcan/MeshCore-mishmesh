@@ -41,4 +41,10 @@
 #define LV_USE_THEME_DEFAULT 0
 #define LV_USE_THEME_SIMPLE 0
 
+// Channel share QR code.
+#define LV_USE_QRCODE 1
+
+// Color emoji (mishmesh/touch/emoji) as a fallback font of images.
+#define LV_USE_IMGFONT 1
+
 #endif

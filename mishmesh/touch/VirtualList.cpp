@@ -12,11 +12,13 @@ lv_obj_t* VirtualList::create(lv_obj_t* parent, int rowHeight, Source* source) {
   _source = source;
   _rowHeight = rowHeight;
   _count = 0;
+  _variable = false;
 
   _list = box(parent);
-  lv_obj_add_flag(_list, LV_OBJ_FLAG_SCROLLABLE);
+  // Clickable so a drag that starts on empty space below the rows scrolls.
+  lv_obj_add_flag(_list, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
   lv_obj_set_scroll_dir(_list, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(_list, LV_SCROLLBAR_MODE_ACTIVE);
+  lv_obj_set_scrollbar_mode(_list, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_add_event_cb(_list, scrolled, LV_EVENT_SCROLL, this);
   lv_obj_add_event_cb(_list, deleted, LV_EVENT_DELETE, this);
   // Gives the container the full list height; the rows only cover the screen.
@@ -42,8 +44,58 @@ lv_obj_t* VirtualList::create(lv_obj_t* parent, int rowHeight, Source* source) {
 void VirtualList::setCount(int count) {
   if (_list == nullptr) return;
   _count = count < 0 ? 0 : count;
-  lv_obj_set_height(_spacer, _count * _rowHeight);
+  _variable = _count > 0 && _source->itemHeight(0) >= 0;
+  if (_variable) {
+    if (_count > MAX_ITEMS) _count = MAX_ITEMS;
+    _offset[0] = 0;
+    for (int i = 0; i < _count; i++) {
+      int h = _source->itemHeight(i);
+      _offset[i + 1] = _offset[i] + (h >= 0 ? h : _rowHeight);
+    }
+  }
+  lv_obj_set_height(_spacer, offsetOf(_count));
   place(true);
+}
+
+int32_t VirtualList::offsetOf(int index) const {
+  return _variable ? _offset[index] : (int32_t)index * _rowHeight;
+}
+
+// The last item whose top is at or above y.
+int VirtualList::indexAt(int32_t y) const {
+  if (!_variable) return y / _rowHeight;
+  int lo = 0, hi = _count;
+  while (hi - lo > 1) {
+    int mid = (lo + hi) / 2;
+    if (_offset[mid] <= y) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+void VirtualList::scrollToIndex(int index, bool alignBottom, bool anim) {
+  if (_list == nullptr || _count == 0) return;
+  if (index < 0) index = 0;
+  if (index >= _count) index = _count - 1;
+  lv_obj_update_layout(_list);
+  int32_t y = alignBottom ? offsetOf(index + 1) - lv_obj_get_content_height(_list) : offsetOf(index);
+  if (y < 0) y = 0;
+  lv_obj_scroll_to_y(_list, y, anim ? LV_ANIM_ON : LV_ANIM_OFF);
+  if (!anim) place(false);
+}
+
+void VirtualList::scrollToEnd(bool anim) { scrollToIndex(_count - 1, true, anim); }
+
+bool VirtualList::atTop() const { return _list == nullptr || lv_obj_get_scroll_y(_list) <= 0; }
+
+bool VirtualList::atBottom() const {
+  return _list == nullptr || lv_obj_get_scroll_bottom(_list) <= 2;
+}
+
+void VirtualList::scrollBy(int32_t dy) {
+  if (_list == nullptr) return;
+  lv_obj_scroll_by(_list, 0, -dy, LV_ANIM_OFF);
+  place(false);
 }
 
 void VirtualList::refill() {
@@ -58,14 +110,15 @@ void VirtualList::fill(int slot, int index) {
     return;
   }
   _slotIndex[slot] = index;
-  lv_obj_set_y(row, index * _rowHeight);
+  lv_obj_set_y(row, offsetOf(index));
+  if (_variable) lv_obj_set_height(row, heightOf(index));
   lv_obj_remove_flag(row, LV_OBJ_FLAG_HIDDEN);
 }
 
 // Item i always lives in slot i % pool size, so scrolling by one row refills
 // one row instead of all of them.
 void VirtualList::place(bool refill) {
-  int first = lv_obj_get_scroll_y(_list) / _rowHeight;
+  int first = indexAt(lv_obj_get_scroll_y(_list));
   if (first < 0) first = 0;
   for (int index = first; index < first + _poolSize; index++) {
     int slot = index % _poolSize;
@@ -78,6 +131,13 @@ void VirtualList::place(bool refill) {
   }
 }
 
+int VirtualList::indexOf(lv_obj_t* obj) const {
+  while (obj != nullptr && lv_obj_get_parent(obj) != _list) obj = lv_obj_get_parent(obj);
+  if (obj == nullptr) return -1;
+  int slot = (int)(intptr_t)lv_obj_get_user_data(obj);
+  return slot >= 0 && slot < _poolSize && _pool[slot] == obj ? _slotIndex[slot] : -1;
+}
+
 void VirtualList::scrolled(lv_event_t* e) {
   VirtualList* self = (VirtualList*)lv_event_get_user_data(e);
   if (self->_list == lv_event_get_target(e)) self->place(false);
@@ -85,7 +145,10 @@ void VirtualList::scrolled(lv_event_t* e) {
 
 void VirtualList::clicked(lv_event_t* e) {
   VirtualList* self = (VirtualList*)lv_event_get_user_data(e);
-  int slot = (int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_target(e));
+  lv_obj_t* row = (lv_obj_t*)lv_event_get_target(e);
+  // Rows of an older list still sliding out map through this list's slots.
+  if (lv_obj_get_parent(row) != self->_list) return;
+  int slot = (int)(intptr_t)lv_obj_get_user_data(row);
   if (slot >= 0 && slot < self->_poolSize && self->_slotIndex[slot] >= 0)
     self->_source->rowClicked(self->_slotIndex[slot]);
 }

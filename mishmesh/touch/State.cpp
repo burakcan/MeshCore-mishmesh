@@ -23,6 +23,8 @@ struct Text {
 
 static Text s_clock, s_date, s_battery, s_title, s_preview;
 static lv_subject_t* s_messagesChanged = nullptr;
+static lv_subject_t* s_contactsChanged = nullptr;
+static lv_subject_t* s_unread = nullptr;
 static lv_subject_t* s_indicatorsChanged = nullptr;
 static IndicatorState s_ind[MAX_INDICATORS];
 static int s_indCount = 0;
@@ -40,11 +42,14 @@ void begin() {
   initText(s_title);
   initText(s_preview);
   s_messagesChanged = lv_subject_create(LV_SUBJECT_TYPE_INT);
+  s_contactsChanged = lv_subject_create(LV_SUBJECT_TYPE_INT);
+  s_unread = lv_subject_create(LV_SUBJECT_TYPE_INT);
   s_indicatorsChanged = lv_subject_create(LV_SUBJECT_TYPE_INT);
 }
 
-void update(AppServices* app, MessagesService* messages, bool muted) {
+void update(AppServices* app, MessagesService* messages, ContactsService* contacts, bool muted) {
   if (app == nullptr) return;
+  if (contacts != nullptr) lv_subject_set_int(s_contactsChanged, (int32_t)contacts->contactsSeq());
   char buf[PREVIEW_TEXT];
   uint32_t now = app->epochSeconds();
   if (now == 0) {
@@ -69,6 +74,7 @@ void update(AppServices* app, MessagesService* messages, bool muted) {
 
   if (messages != nullptr) lv_subject_set_int(s_messagesChanged, (int32_t)messages->seq());
   uint16_t unread = messages ? messages->totalNotifyUnread() : 0;
+  lv_subject_set_int(s_unread, unread);
   ChatRow row;
   if (unread == 0 || firstNotifiableUnread(*messages, row) < 0) {
     lv_subject_set_string(s_title.subject, "No unread messages");
@@ -85,9 +91,11 @@ void update(AppServices* app, MessagesService* messages, bool muted) {
 lv_subject_t* clock() { return s_clock.subject; }
 lv_subject_t* date() { return s_date.subject; }
 lv_subject_t* battery() { return s_battery.subject; }
+lv_subject_t* unreadCount() { return s_unread; }
 lv_subject_t* unreadTitle() { return s_title.subject; }
 lv_subject_t* unreadPreview() { return s_preview.subject; }
 lv_subject_t* messagesChanged() { return s_messagesChanged; }
+lv_subject_t* contactsChanged() { return s_contactsChanged; }
 lv_subject_t* indicatorsChanged() { return s_indicatorsChanged; }
 
 int indicators(IndicatorState* out, int cap) {

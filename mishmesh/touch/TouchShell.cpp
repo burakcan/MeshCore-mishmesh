@@ -8,6 +8,7 @@
 #include <mishmesh/core/ChatList.h>
 #include <mishmesh/core/MessagesService.h>
 #include <mishmesh/core/StatusIndicators.h>
+#include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/sound/SoundEngine.h>
 
 namespace mishmesh {
@@ -28,17 +29,23 @@ bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const Apple
                        uint32_t autoOffMs, uint32_t wakeHomeMs, int backPin) {
   if (!lvPortBegin(dev, dev->width(), dev->height())) return false;
   theme::begin(lv_display_get_default());
+  // Mono's dark-mode preference picks the touch scheme too.
+  theme::setScheme(uiPrefs().darkMode() ? theme::Scheme::Dark : theme::Scheme::Light);
+  if (panel != nullptr && panel->supportsBrightness()) panel->setBrightness((uint8_t)uiPrefs().backlight());
+  if (_sound != nullptr && _sound->hasFineVolume()) _sound->setFineVolume((uint8_t)uiPrefs().volume());
   state::begin();
   _panel = panel;
   _app = ctx.app;
   _messages = ctx.messages;
+  _contacts = ctx.contacts;
   _sound = ctx.sound;
+  _storage = ctx.storage;
   _autoOffMs = autoOffMs;
   _wakeHomeMs = wakeHomeMs;
   _backPin = backPin;
 
   // Back is a one-key keypad. LVGL sends its ESC as LV_EVENT_CANCEL to the
-  // focused object: the modal, else the banner, else the screen.
+  // focused object: the modal, else a sheet, else the banner, else the screen.
   _keys = lv_group_create();
   if (_backPin >= 0) {
     pinMode(_backPin, INPUT_PULLUP);
@@ -76,6 +83,7 @@ void TouchShell::loop(uint32_t nowMs) {
 
 void TouchShell::sleep(uint32_t nowMs) {
   if (!_on) return;
+  _drawer.closeNow();
   lvPortSetActive(false);
   _panel->turnOff();
   _on = false;
@@ -84,7 +92,9 @@ void TouchShell::sleep(uint32_t nowMs) {
 
 void TouchShell::wake(uint32_t nowMs, bool user) {
   if (_on) return;
-  if (user && _wakeHomeMs > 0 && nowMs - _sleptAt >= _wakeHomeMs && _depth > 1) goHome();
+  if (user && _wakeHomeMs > 0 && nowMs - _sleptAt >= _wakeHomeMs && _depth > 1 &&
+      !keepOnWake(_stack[_depth - 1]))
+    goHome();
   // LVGL timers stood still while asleep: catch up before the first frame.
   refreshState();
   _panel->turnOn();
@@ -103,7 +113,7 @@ void TouchShell::requestRender() { refreshState(); }
 
 void TouchShell::refreshState() {
   bool muted = _sound != nullptr && _sound->volume() == sound::VolumeLevel::Mute;
-  state::update(_app, _messages, muted);
+  state::update(_app, _messages, _contacts, muted);
 }
 
 void TouchShell::stateTick(lv_timer_t* t) { ((TouchShell*)lv_timer_get_user_data(t))->refreshState(); }
@@ -118,7 +128,8 @@ void TouchShell::readBack(lv_indev_t* indev, lv_indev_data_t* data) {
 }
 
 void TouchShell::focusTop() {
-  lv_obj_t* top = _modal ? _modal : _banner ? _banner : _screen;
+  // In the order they stack: a banner shows over the drawer, so Back closes it first.
+  lv_obj_t* top = _modal ? _modal : _sheet ? _sheet : _banner ? _banner : _drawerScrim ? _drawerScrim : _screen;
   if (top != nullptr) lv_group_focus_obj(top);
 }
 
@@ -138,41 +149,177 @@ void TouchShell::showSplash() {
   show(ScreenId::Home, LV_SCREEN_LOAD_ANIM_FADE_IN, SPLASH_MS);
 }
 
-void TouchShell::push(ScreenId id) {
+// keepBelow leaves the current screen alive underneath, so coming back finds
+// it as it was (scroll position, read state) instead of rebuilt.
+void TouchShell::push(ScreenId id, bool keepBelow) {
   if (_depth >= MAX_DEPTH) return;
+  if (keepBelow) _kept[_depth - 1] = _screen;
   _stack[_depth++] = id;
-  show(id, LV_SCREEN_LOAD_ANIM_MOVE_LEFT);
+  show(id, LV_SCREEN_LOAD_ANIM_MOVE_LEFT, 0, !keepBelow);
 }
 
 void TouchShell::pop() {
   if (_depth <= 1) return;
   _depth--;
-  show(_stack[_depth - 1], LV_SCREEN_LOAD_ANIM_MOVE_RIGHT);
+  lv_obj_t* kept = _kept[_depth - 1];
+  _kept[_depth - 1] = nullptr;
+  if (kept != nullptr) {
+    closeSheet();
+    if (_confirmFn != nullptr) closeModal();
+    load(kept, LV_SCREEN_LOAD_ANIM_MOVE_RIGHT, 0, false);
+  }
+  else show(_stack[_depth - 1], LV_SCREEN_LOAD_ANIM_MOVE_RIGHT);
 }
 
 void TouchShell::goHome() {
+  for (int i = 0; i < MAX_DEPTH; i++) {
+    if (_kept[i] != nullptr) lv_obj_delete(_kept[i]);
+    _kept[i] = nullptr;
+  }
   _depth = 1;
   show(ScreenId::Home, LV_SCREEN_LOAD_ANIM_NONE);
 }
 
-void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay) {
+// Screens inside a chat, and anything with typing in it, survive the screen
+// going off; the rest return home after the wake-home delay.
+bool TouchShell::keepOnWake(ScreenId id) {
+  return id == ScreenId::Thread || id == ScreenId::Compose || id == ScreenId::Path ||
+         id == ScreenId::ChatSettings || id == ScreenId::Share || id == ScreenId::TextEntry;
+}
+
+// Screens in between are dropped without being shown; only the last step
+// animates.
+void TouchShell::back(int levels) {
+  while (levels-- > 1 && _depth > 2) {
+    _depth--;
+    if (_kept[_depth - 1] != nullptr) {
+      lv_obj_delete(_kept[_depth - 1]);
+      _kept[_depth - 1] = nullptr;
+    }
+  }
+  pop();
+}
+
+void TouchShell::openChatSettings(const ConvoKey& k) {
+  _targetKey = k;
+  push(ScreenId::ChatSettings, true);
+}
+
+void TouchShell::openMessagesSettings() { push(ScreenId::MessagesSettings); }
+
+void TouchShell::openShare(const ConvoKey& k) {
+  _targetKey = k;
+  push(ScreenId::Share);
+}
+
+void TouchShell::openQuickReplies() { push(ScreenId::QuickReplies); }
+
+// The screen below is rebuilt on return, so it shows whatever done stored.
+void TouchShell::openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx) {
+  snprintf(_text.title, sizeof(_text.title), "%s", title);
+  snprintf(_text.initial, sizeof(_text.initial), "%s", initial ? initial : "");
+  _text.maxBytes = maxBytes < TEXT_ENTRY_MAX ? maxBytes : TEXT_ENTRY_MAX;
+  _text.done = done;
+  _text.ctx = ctx;
+  push(ScreenId::TextEntry);
+}
+
+void TouchShell::settingsFromMessages(void* self) { ((TouchShell*)self)->openMessagesSettings(); }
+
+void TouchShell::openChat(const ConvoKey& k, const char* name) {
+  _threadKey = k;
+  snprintf(_threadName, sizeof(_threadName), "%s", name ? name : "");
+  push(ScreenId::Thread);
+}
+
+void TouchShell::openContact(const uint8_t* pubKey) {
+  memcpy(_contactKey, pubKey, PUBKEY_LEN);
+  push(ScreenId::ContactDetail);
+}
+
+// The key is already the detail's, which stays below and is rebuilt on return.
+void TouchShell::openTelemetry(const uint8_t* pubKey) {
+  memcpy(_contactKey, pubKey, PUBKEY_LEN);
+  push(ScreenId::Telemetry);
+}
+
+void TouchShell::openContacts(lv_event_t* e) {
+  ((TouchShell*)lv_event_get_user_data(e))->push(ScreenId::Contacts);
+}
+
+// Compose and Path sit on top of the thread without closing it.
+void TouchShell::openCompose(const ConvoKey& k, const char* seed) {
+  _targetKey = k;
+  snprintf(_composeSeed, sizeof(_composeSeed), "%s", seed ? seed : "");
+  push(ScreenId::Compose, true);
+}
+
+void TouchShell::openPath(const ConvoKey& k, int msgIndex) {
+  _targetKey = k;
+  _pathIndex = msgIndex;
+  push(ScreenId::Path, true);
+}
+
+void TouchShell::alert(const char* title, const char* body) { showModal(title, body, ClockEvent::None); }
+
+void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, bool deleteOld) {
+  // A sheet or a confirm belongs to the screen it was opened on. Alerts and
+  // clock alarms stay up across screens.
+  closeSheet();
+  if (_confirmFn != nullptr) closeModal();
   lv_obj_t* scr = nullptr;
   switch (id) {
     case ScreenId::Home: scr = buildHome(); break;
-    case ScreenId::Chats: scr = _chats.build(_messages, _app, chatOpened, backFromScreen, this); break;
-    case ScreenId::Thread: scr = buildThread(); break;
+    case ScreenId::Apps: scr = _apps.build(appAvailable, appOpened, backFromScreen, this); break;
+    case ScreenId::Messages: scr = _messagesScreen.build(_messages, _app, chatOpened, backFromScreen, settingsFromMessages, this); break;
+    case ScreenId::Thread:
+      _chatSvc = _threadSvc ? _threadSvc : _messages;
+      _threadSvc = nullptr;
+      scr = _thread.build(_chatSvc, _app, this, _threadKey, _threadName[0] ? _threadName : nullptr);
+      break;
+    case ScreenId::Compose: scr = _compose.build(_chatSvc, _app, _storage, this, _targetKey, _composeSeed); break;
+    case ScreenId::Path: scr = _path.build(_chatSvc, this, _targetKey, _pathIndex); break;
+    case ScreenId::ChatSettings: scr = _chatSettings.build(_chatSvc, _app, _sound, this, _targetKey); break;
+    case ScreenId::MessagesSettings: scr = _messagesSettings.build(_messages, _app, _sound, this); break;
+    case ScreenId::Share: scr = _share.build(_chatSvc, this, _targetKey); break;
+    case ScreenId::QuickReplies: scr = _quickReplies.build(this); break;
+    case ScreenId::Contacts: scr = _contactsScreen.build(_contacts, _app, this); break;
+    case ScreenId::ContactDetail: scr = _contactDetail.build(_contacts, _app, this, _contactKey); break;
+    case ScreenId::Telemetry: {
+      ContactView v;
+      const char* name = "Telemetry";
+      for (int i = 0, n = _contacts ? _contacts->contactCount() : 0; i < n; i++)
+        if (_contacts->contactAt(i, v) && memcmp(v.pubKey, _contactKey, 6) == 0) {
+          name = v.name;
+          break;
+        }
+      scr = _telemetry.build(_contacts, this, _contactKey, name);
+      break;
+    }
+    case ScreenId::Discover: scr = _discover.build(_contacts, _app, this); break;
+    case ScreenId::ContactsSettings: scr = _contactsSettings.build(_contacts, this); break;
+    case ScreenId::TextEntry:
+      scr = _textEntry.build(_storage, this, _text.title, _text.initial, _text.maxBytes, _text.done, _text.ctx);
+      break;
   }
-  load(scr, anim, delay);
+  load(scr, anim, delay, true, deleteOld);
 }
 
-void TouchShell::load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay) {
+void TouchShell::load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay, bool fresh,
+                      bool deleteOld) {
+  // The outgoing screen takes no more Back while it slides out.
+  if (_screen != nullptr) lv_group_remove_obj(_screen);
   _screen = scr;
   lv_group_add_obj(_keys, scr);
-  lv_obj_add_event_cb(scr, screenBack, LV_EVENT_CANCEL, this);
-  lv_obj_add_event_cb(scr, screenDeleted, LV_EVENT_DELETE, this);
+  // A tap must not steal Back's focus from a banner or modal.
+  if (fresh) {
+    lv_obj_remove_flag(scr, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+    lv_obj_add_event_cb(scr, screenBack, LV_EVENT_CANCEL, this);
+    lv_obj_add_event_cb(scr, screenDeleted, LV_EVENT_DELETE, this);
+  }
   focusTop();
   uint32_t time = anim == LV_SCREEN_LOAD_ANIM_NONE ? 0 : SLIDE_MS;
-  lv_screen_load_anim(scr, anim, time, delay, true);
+  lv_screen_load_anim(scr, anim, time, delay, deleteOld);
 }
 
 void TouchShell::screenBack(lv_event_t* e) { ((TouchShell*)lv_event_get_user_data(e))->pop(); }
@@ -207,7 +354,11 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(scr, theme::space(2), 0);
 
+  // The status bar floats so the drawer can slide under it; a spacer keeps
+  // its place in the column.
+  lv_obj_set_size(box(scr), LV_PCT(100), theme::STATUS_BAR_H);
   lv_obj_t* bar = box(scr);
+  lv_obj_add_flag(bar, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
   lv_obj_set_size(bar, LV_PCT(100), theme::STATUS_BAR_H);
   lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -232,7 +383,7 @@ lv_obj_t* TouchShell::buildHome() {
   lv_label_bind_text(clock, state::clock(), nullptr);
   lv_label_bind_text(label(scr, Type::Small, Token::TextDim, ""), state::date(), nullptr);
 
-  lv_obj_t* unread = tappableCard(scr, openChats, this);
+  lv_obj_t* unread = tappableCard(scr, openMessages, this);
   lv_obj_set_size(unread, LV_PCT(100), LV_SIZE_CONTENT);
   lv_obj_set_style_margin_top(unread, theme::space(5), 0);
   lv_obj_set_style_pad_hor(unread, theme::space(4), 0);
@@ -243,6 +394,7 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_t* preview = label(unread, Type::Small, Token::TextDim, "");
   oneLine(preview);
   lv_label_bind_text(preview, state::unreadPreview(), nullptr);
+  lv_subject_add_observer_obj(state::unreadCount(), unreadShown, unread, nullptr);
 
   lv_obj_t* spacer = box(scr);
   lv_obj_set_flex_grow(spacer, 1);
@@ -254,44 +406,66 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_set_style_pad_column(row, theme::space(3), 0);
   static const theme::Icon QUICK[] = {theme::Icon::Chat, theme::Icon::User, theme::Icon::Pin, theme::Icon::Grid};
   for (int i = 0; i < 4; i++) {
-    lv_event_cb_t onClick = i == 0 ? openChats : nullptr;   // the others arrive with their slices
-#ifdef MISHMESH_FRAME_PROFILE
-    if (i == 3) onClick = testListClicked;   // dev builds: a 64-chat list to try scrolling on
-#endif
+    // The map arrives with its slice.
+    lv_event_cb_t onClick = i == 0 ? openMessages : i == 1 ? openContacts : i == 3 ? openApps : nullptr;
     lv_obj_t* b = button(row, onClick, this);
     lv_obj_set_height(b, LV_PCT(100));
     lv_obj_set_flex_grow(b, 1);
     lv_obj_center(iconLabel(b, QUICK[i], 18, onClick ? Token::Text : Token::TextDim));
   }
+  _drawer.attach(scr, bar, _app, _sound, _panel, this);
   return scr;
 }
 
-void TouchShell::openChats(lv_event_t* e) {
-  ((TouchShell*)lv_event_get_user_data(e))->push(ScreenId::Chats);
+void TouchShell::drawerOpened(lv_obj_t* scrim) {
+  _drawerScrim = scrim;
+  lv_group_add_obj(_keys, scrim);
+  focusTop();
+}
+
+void TouchShell::drawerClosed() {
+  if (_drawerScrim != nullptr) lv_group_remove_obj(_drawerScrim);
+  _drawerScrim = nullptr;
+  focusTop();
+}
+
+void TouchShell::themeChanged() {
+  theme::setScheme(uiPrefs().darkMode() ? theme::Scheme::Dark : theme::Scheme::Light);
+}
+
+// The card is only there while something is unread; it fades in and out.
+void TouchShell::unreadShown(lv_observer_t* o, lv_subject_t* s) {
+  lv_obj_t* card = lv_observer_get_target_obj(o);
+  fadeShow(card, lv_subject_get_int(s) > 0);
+}
+
+void TouchShell::openMessages(lv_event_t* e) {
+  ((TouchShell*)lv_event_get_user_data(e))->push(ScreenId::Messages);
+}
+
+void TouchShell::openApps(lv_event_t* e) {
+  ((TouchShell*)lv_event_get_user_data(e))->push(ScreenId::Apps);
+}
+
+bool TouchShell::appAvailable(AppsScreen::App app) {
+  return app == AppsScreen::App::Messages || app == AppsScreen::App::Contacts;
+}
+
+void TouchShell::appOpened(void* self, AppsScreen::App app) {
+  if (app == AppsScreen::App::Messages) ((TouchShell*)self)->push(ScreenId::Messages);
+  else if (app == AppsScreen::App::Contacts) ((TouchShell*)self)->push(ScreenId::Contacts);
 }
 
 void TouchShell::chatOpened(void* self, const ConvoKey& key) {
   TouchShell* shell = (TouchShell*)self;
   shell->_threadKey = key;
+  shell->_threadName[0] = '\0';
   shell->push(ScreenId::Thread);
 }
 
 void TouchShell::backFromScreen(void* self) { ((TouchShell*)self)->pop(); }
 
 void TouchShell::backClicked(lv_event_t* e) { ((TouchShell*)lv_event_get_user_data(e))->pop(); }
-
-lv_obj_t* TouchShell::buildThread() {
-  lv_obj_t* scr = newScreen();
-  lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
-  ChatRow row;
-  bool found = _messages != nullptr && findChat(*_messages, _threadKey, row);
-  header(scr, found ? row.name : "Chat", backClicked, this);
-  lv_obj_t* body = box(scr);
-  lv_obj_set_width(body, LV_PCT(100));
-  lv_obj_set_flex_grow(body, 1);
-  lv_obj_center(label(body, Type::Small, Token::TextDim, "Messages come in the next update"));
-  return scr;
-}
 
 void TouchShell::showMessageAlert(const ConvoKey& c, MsgAlert how) {
   if (how == MsgAlert::WakeAndBanner) wake(millis(), false);
@@ -316,6 +490,8 @@ void TouchShell::showMessageAlert(const ConvoKey& c, MsgAlert how) {
   label(_banner, Type::BodyStrong, Token::Text, found ? row.name : "New message");
   oneLine(label(_banner, Type::Small, Token::TextDim, preview));
   lv_obj_align(_banner, LV_ALIGN_TOP_MID, 0, theme::space(3));
+  lv_obj_remove_flag(_banner, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+  if (_modal != nullptr) lv_obj_move_foreground(_modal);
   lv_group_add_obj(_keys, _banner);
   focusTop();
 
@@ -330,6 +506,9 @@ void TouchShell::showMessageAlert(const ConvoKey& c, MsgAlert how) {
   lv_anim_set_duration(&a, BANNER_SLIDE_MS);
   lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
   lv_anim_start(&a);
+  // Without this the slide-out replaces the slide-in the moment it is
+  // started: same object, same setter.
+  lv_anim_set_early_apply(&a, false);
   lv_anim_set_values(&a, theme::space(3), hidden);
   lv_anim_set_delay(&a, BANNER_SLIDE_MS + BANNER_MS);
   lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
@@ -365,7 +544,8 @@ void TouchShell::showContactsFull(uint16_t used, uint16_t max) {
   showModal("Contacts full", body, ClockEvent::None);
 }
 
-void TouchShell::showModal(const char* title, const char* body, ClockEvent clock) {
+// With an action the modal is a Cancel / action choice for confirm().
+void TouchShell::showModal(const char* title, const char* body, ClockEvent clock, const char* action) {
   closeModal();
   _modalClock = clock;
   _modal = scrim();
@@ -382,7 +562,24 @@ void TouchShell::showModal(const char* title, const char* body, ClockEvent clock
     lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_width(b, LV_PCT(100));
   }
-  lv_obj_set_size(accentButton(c, "Dismiss", modalDismiss, this), LV_PCT(100), QUICK_H);
+  if (action == nullptr) {
+    lv_obj_set_size(accentButton(c, "Dismiss", modalDismiss, this), LV_PCT(100), QUICK_H);
+  } else {
+    lv_obj_t* row = box(c);
+    lv_obj_set_size(row, LV_PCT(100), QUICK_H);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, theme::space(3), 0);
+    lv_obj_t* cancel = button(row, modalDismiss, this);
+    lv_obj_set_height(cancel, LV_PCT(100));
+    lv_obj_set_flex_grow(cancel, 1);
+    lv_obj_center(label(cancel, Type::BodyStrong, Token::Text, "Cancel"));
+    // Every confirm guards something that cannot be undone.
+    lv_obj_t* ok = button(row, confirmClicked, this);
+    lv_obj_add_style(ok, theme::style(theme::Style::DangerButton), 0);
+    lv_obj_center(label(ok, Type::BodyStrong, Token::OnDanger, action));
+    lv_obj_set_height(ok, LV_PCT(100));
+    lv_obj_set_flex_grow(ok, 1);
+  }
   lv_obj_add_event_cb(_modal, modalDismiss, LV_EVENT_CANCEL, this);
   lv_group_add_obj(_keys, _modal);
   focusTop();
@@ -395,6 +592,7 @@ void TouchShell::closeModal() {
   if (_modal == nullptr) return;
   if (_modalClock != ClockEvent::None) clockService().acknowledge();
   _modalClock = ClockEvent::None;
+  _confirmFn = nullptr;
   lv_obj_t* m = _modal;
   _modal = nullptr;
   lv_group_remove_obj(m);
@@ -407,13 +605,123 @@ void TouchShell::modalDismiss(lv_event_t* e) {
   ((TouchShell*)lv_event_get_user_data(e))->closeModal();
 }
 
+void TouchShell::confirm(const char* title, const char* body, const char* action, ConfirmFn fn,
+                         void* ctx) {
+  showModal(title, body, ClockEvent::None, action);
+  _confirmFn = fn;
+  _confirmCtx = ctx;
+}
+
+void TouchShell::confirmClicked(lv_event_t* e) {
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  ConfirmFn fn = self->_confirmFn;
+  void* ctx = self->_confirmCtx;
+  self->closeModal();
+  if (fn != nullptr) fn(ctx);
+}
+
+void TouchShell::openSheet(const char* const* rows, int n, PickFn pick, void* ctx, int checked) {
+  closeSheet();
+  _sheetPick = pick;
+  _sheetCtx = ctx;
+  _sheet = scrim();
+  lv_obj_add_event_cb(_sheet, sheetDismiss, LV_EVENT_CLICKED, this);
+  lv_obj_add_event_cb(_sheet, sheetDismiss, LV_EVENT_CANCEL, this);
+  lv_obj_add_event_cb(_sheet, sheetDeleted, LV_EVENT_DELETE, this);
+
+  lv_obj_t* c = card(_sheet);
+  lv_obj_set_size(c, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_style_max_height(c, LV_PCT(75), 0);
+  lv_obj_set_style_pad_all(c, theme::space(2), 0);
+  lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+  // Long lists (ten quick replies) scroll inside the sheet.
+  lv_obj_add_flag(c, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+  lv_obj_set_scroll_dir(c, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_align(c, LV_ALIGN_BOTTOM_MID, 0, 0);
+  for (int i = 0; i < n; i++) {
+    lv_obj_t* r = listRow(c);
+    lv_obj_set_size(r, LV_PCT(100), theme::ROW_H);
+    lv_obj_set_style_pad_hor(r, theme::space(4), 0);
+    lv_obj_set_user_data(r, (void*)(intptr_t)i);
+    lv_obj_add_event_cb(r, sheetRowClicked, LV_EVENT_CLICKED, this);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t* l = label(r, Type::Body, Token::Text, rows[i]);
+    lv_obj_set_flex_grow(l, 1);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    if (i == checked) iconLabel(r, theme::Icon::Check, 18, Token::Accent);
+  }
+  lv_group_add_obj(_keys, _sheet);
+  focusTop();
+
+  lv_obj_update_layout(c);
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, c);
+  lv_anim_set_exec_cb(&a, (lv_anim_exec_xcb_t)lv_obj_set_y);
+  lv_anim_set_values(&a, lv_obj_get_height(c), 0);
+  lv_anim_set_duration(&a, BANNER_SLIDE_MS);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+  lv_anim_start(&a);
+}
+
+static void sheetSlide(void* scrim, int32_t y) { lv_obj_set_y(lv_obj_get_child((lv_obj_t*)scrim, 0), y); }
+
+// The sheet is gone at once for Back and focus, and slides away on its own.
+void TouchShell::closeSheet() {
+  if (_sheet == nullptr) return;
+  lv_obj_t* s = _sheet;
+  _sheet = nullptr;
+  lv_group_remove_obj(s);
+  lv_obj_t* card = lv_obj_get_child(s, 0);
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, s);
+  lv_anim_set_exec_cb(&a, sheetSlide);
+  lv_anim_set_values(&a, lv_obj_get_y(card), lv_obj_get_height(card));
+  lv_anim_set_duration(&a, BANNER_SLIDE_MS);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
+  lv_anim_set_completed_cb(&a, lv_obj_delete_anim_completed_cb);
+  lv_anim_start(&a);
+  lv_obj_fade_out(s, BANNER_SLIDE_MS, 0);
+  focusTop();
+}
+
+void TouchShell::sheetRowClicked(lv_event_t* e) {
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  int row = (int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e));
+  PickFn pick = self->_sheetPick;
+  void* ctx = self->_sheetCtx;
+  self->closeSheet();
+  if (pick != nullptr) pick(ctx, row);
+}
+
+// Taps on the card or its rows land on them, so a click on the scrim itself
+// is a tap outside the sheet.
+void TouchShell::sheetDismiss(lv_event_t* e) {
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  if (lv_event_get_code(e) == LV_EVENT_CANCEL || lv_event_get_target(e) == self->_sheet) self->closeSheet();
+}
+
+void TouchShell::sheetDeleted(lv_event_t* e) {
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  if (self->_sheet != lv_event_get_target(e)) return;
+  self->_sheet = nullptr;
+  self->focusTop();
+}
+
 #ifdef MISHMESH_FRAME_PROFILE
 // Dev builds only, and never with the USB companion env: these share Serial
 // with the app link.
-//   SOAK    open/close Chats, banners and alerts; report the LVGL pool
-//   FLING   scroll the open Chats list to the end and back
+//   SOAK    open/close Messages, threads, compose, settings, banners, alerts and sheets;
+//           report the LVGL pool
+//   FLING   scroll the open Messages list to the end and back
 //   SHOT    dump the last frame; LAYOUT  coordinates of the screen's children
-//   BANNER, MODAL  show one, to look at
+//   BANNER, MODAL, SHEET, CONFIRM  show one, to look at; TAP / HOLD x y  a short / long touch
+//   THREAD100  a synthetic full thread; KBD xx  keyboard layout code
+//   WAKE  wake the panel; SCROLLEND  scroll the screen's list to its end
+//   DRAG y1 y2  a vertical swipe at x 160
 static void settle(uint32_t ms);
 
 // 64 synthetic chats, so list scrolling can be measured on any node.
@@ -434,8 +742,32 @@ struct FakeChats : MessagesService {
     return true;
   }
   uint16_t totalUnread() const override { return 0; }
-  int messageCount(const ConvoKey&) const override { return 0; }
-  bool getMessage(const ConvoKey&, int, MessageView&) const override { return false; }
+  // Chat 0 holds a full 100-message thread of mixed lengths and senders.
+  int messageCount(const ConvoKey& k) const override { return k.type == 1 && k.id[0] == 0 ? PER_CHAT_CAP : 0; }
+  bool getMessage(const ConvoKey& k, int i, MessageView& m) const override {
+    static const char* const TEXTS[] = {
+      "ok",
+      "Pong! SPC2 | Path: 7566",
+      "Heading out to the ridge repeater now, will check the antenna and report back in an hour or so.",
+      "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82, \xD0\xBA\xD0\xB0\xD0\xBA \xD0\xB4\xD0\xB5\xD0\xBB\xD0\xB0?",
+      "@[Rob] thanks, got it",
+      "G\xC3\xBCnayd\xC4\xB1n! Mesaj\xC4\xB1n\xC4\xB1 ald\xC4\xB1m."};
+    static const char* const SENDERS[] = {"Rob", "Alice", "CF01", "Bln_Bot_ZH"};
+    if (i < 0 || i >= messageCount(k)) return false;
+    m = MessageView();
+    m.outbound = i % 3 == 1;
+    m.isChannel = true;
+    m.kind = m.outbound ? KIND_OUT_CHAN : KIND_INBOUND;
+    m.localTime = 1795000000u - (PER_CHAT_CAP - i) * 300u;
+    m.senderName = m.outbound ? "" : SENDERS[i % 4];
+    m.text = TEXTS[(i * 7) % 6];
+    m.heardCount = (uint8_t)(i % 4);
+    static const uint8_t PATH[] = {0xAA, 0x12, 0x34};
+    m.hops = (uint8_t)(i % 3);
+    m.path = PATH;
+    m.pathLen = m.hops;   // one-byte hashes
+    return true;
+  }
   void setActiveConvo(const ConvoKey&) override {}
   void clearActiveConvo() override {}
   int repeatCount(const ConvoKey&, int) const override { return 0; }
@@ -465,7 +797,7 @@ void TouchShell::pollDevSerial() {
     else if (strcmp(line, "FLING") == 0) fling();
 #ifdef MISHMESH_LV_PROFILE
     else if (strcmp(line, "PROF") == 0) {
-      // Run on the open synthetic list (CHATS64): profiles a scroll frame.
+      // Run on the open synthetic list (MESSAGES64): profiles a scroll frame.
       lv_obj_t* list = lv_obj_get_child(lv_screen_active(), 1);
       settle(300);
       lv_obj_scroll_by(list, 0, -100, LV_ANIM_OFF);
@@ -481,14 +813,53 @@ void TouchShell::pollDevSerial() {
       Serial.println("PROF END");
     }
 #endif
-    else if (strcmp(line, "CHATS") == 0) push(ScreenId::Chats);
-    else if (strcmp(line, "CHATS64") == 0) openTestList();
+    else if (strcmp(line, "MESSAGES") == 0) push(ScreenId::Messages);
+    else if (strcmp(line, "APPS") == 0) push(ScreenId::Apps);
+    else if (strcmp(line, "MESSAGES64") == 0) openTestList();
+    else if (strncmp(line, "KBD ", 4) == 0 && _storage != nullptr) {
+      _storage->save("kbdl", (const uint8_t*)line + 4, (uint8_t)strlen(line + 4));
+    }
+    else if (strcmp(line, "THREAD100") == 0) {
+      _threadSvc = &s_fakeChats;
+      _threadKey = channelKey(0);
+      push(ScreenId::Thread);
+    }
     else if (strcmp(line, "BACK") == 0) pop();
+    else if (strcmp(line, "WAKE") == 0) userWake(millis());
+    else if (strcmp(line, "SCROLLEND") == 0) {
+      lv_obj_t* list = lv_obj_get_child(lv_screen_active(), 1);
+      if (list != nullptr) lv_obj_scroll_to_y(list, LV_COORD_MAX, LV_ANIM_OFF);
+    }
     else if (strcmp(line, "BANNER") == 0) {
       ChatRow row;
       if (_messages != nullptr && chatRowAt(*_messages, 0, row)) showMessageAlert(row.key, MsgAlert::Banner);
     }
     else if (strcmp(line, "MODAL") == 0) showContactsFull(350, 350);
+    else if (strcmp(line, "SHEET") == 0) {
+      static const char* const ROWS[] = {"Reply", "Resend", "Delete", "Heard Repeats"};
+      openSheet(ROWS, 4, nullptr, nullptr);
+    }
+    else if (strcmp(line, "CONFIRM") == 0) confirm("Delete message?", "It is removed from this device only.", "Delete", nullptr, nullptr);
+    else if (strncmp(line, "DRAG ", 5) == 0) {
+      // A finger moving straight down or up at x 160 over ~200 ms.
+      int y1 = 0, y2 = 0;
+      if (sscanf(line + 5, "%d %d", &y1, &y2) == 2) {
+        for (int i = 0; i <= 12; i++) {
+          lvPortFakeTouch(true, 160, y1 + (y2 - y1) * i / 12);
+          settle(16);
+        }
+        lvPortFakeTouch(false, 160, y2);
+      }
+    }
+    else if (strncmp(line, "TAP ", 4) == 0 || strncmp(line, "HOLD ", 5) == 0) {
+      bool hold = line[0] == 'H';
+      int x = 0, y = 0;
+      if (sscanf(line + (hold ? 5 : 4), "%d %d", &x, &y) == 2) {
+        lvPortFakeTouch(true, x, y);
+        settle(hold ? 800 : 80);
+        lvPortFakeTouch(false, x, y);
+      }
+    }
     else if (strcmp(line, "SHOT") == 0) lvPortDumpFrame(Serial);
     else if (strcmp(line, "LAYOUT") == 0) {
       lv_obj_t* scr = lv_screen_active();
@@ -512,12 +883,8 @@ static void settle(uint32_t ms) {
 
 void TouchShell::openTestList() {
   if (_depth >= MAX_DEPTH) return;
-  _stack[_depth++] = ScreenId::Chats;
-  load(_chats.build(&s_fakeChats, _app, chatOpened, backFromScreen, this), LV_SCREEN_LOAD_ANIM_MOVE_LEFT);
-}
-
-void TouchShell::testListClicked(lv_event_t* e) {
-  ((TouchShell*)lv_event_get_user_data(e))->openTestList();
+  _stack[_depth++] = ScreenId::Messages;
+  load(_messagesScreen.build(&s_fakeChats, _app, chatOpened, backFromScreen, settingsFromMessages, this), LV_SCREEN_LOAD_ANIM_MOVE_LEFT);
 }
 
 void TouchShell::soak() {
@@ -528,7 +895,7 @@ void TouchShell::soak() {
   ChatRow row;
   if (_messages != nullptr && chatRowAt(*_messages, 0, row)) key = row.key;
   for (int i = 0; i < 50; i++) {
-    push(ScreenId::Chats);
+    push(ScreenId::Messages);
     settle(SLIDE_MS + 60);
     pop();
     settle(SLIDE_MS + 60);
@@ -543,6 +910,52 @@ void TouchShell::soak() {
     settle(50);
     closeModal();
   }
+  static const char* const ROWS[] = {"One", "Two", "Three"};
+  for (int i = 0; i < 20; i++) {
+    _threadSvc = &s_fakeChats;
+    _threadKey = channelKey(0);
+    push(ScreenId::Thread);
+    settle(SLIDE_MS + 60);
+    openSheet(ROWS, 3, nullptr, nullptr);
+    settle(50);
+    openCompose(_threadKey, "");
+    settle(SLIDE_MS + 60);
+    pop();
+    settle(SLIDE_MS + 60);
+    openChatSettings(_threadKey);
+    settle(SLIDE_MS + 60);
+    pop();
+    settle(SLIDE_MS + 60);
+    pop();
+    settle(SLIDE_MS + 60);
+    push(ScreenId::Contacts);
+    settle(SLIDE_MS + 60);
+    ContactView cv;
+    if (_contacts != nullptr && _contacts->contactAt(0, cv)) {
+      openContact(cv.pubKey);
+      settle(SLIDE_MS + 60);
+      pop();
+      settle(SLIDE_MS + 60);
+    }
+    openDiscover();
+    settle(SLIDE_MS + 60);
+    pop();
+    settle(SLIDE_MS + 60);
+    openContactsSettings();
+    settle(SLIDE_MS + 60);
+    pop();
+    settle(SLIDE_MS + 60);
+    pop();
+    settle(SLIDE_MS + 60);
+    openMessagesSettings();
+    settle(SLIDE_MS + 60);
+    openQuickReplies();
+    settle(SLIDE_MS + 60);
+    pop();
+    settle(SLIDE_MS + 60);
+    pop();
+    settle(SLIDE_MS + 60);
+  }
   settle(300);
   lv_mem_monitor(&after);
   Serial.printf("SOAK free_before=%u free_after=%u frag=%u%%\n",
@@ -556,11 +969,14 @@ void TouchShell::fling() {
   lv_obj_update_layout(list);
   Serial.printf("FLING bottom=%ld rows=%lu\n", (long)lv_obj_get_scroll_bottom(list),
                 (unsigned long)lv_obj_get_child_count(list));
-  // A finger dragging up at ~8 px per 16 ms, through LVGL's input path, then
-  // let go so momentum carries on.
+  // A finger dragging at ~8 px per 16 ms, through LVGL's input path, then
+  // let go so momentum carries on. A list opened at its end (a thread) is
+  // dragged down, toward older items.
   lvPortStatsReset();
-  int y = 220;
-  for (int i = 0; i < 20; i++, y -= 8) {
+  bool down = lv_obj_get_scroll_bottom(list) == 0;
+  int step = down ? 8 : -8;
+  int y = down ? 60 : 180;   // clear of a header or bottom bar
+  for (int i = 0; i < 20; i++, y += step) {
     lvPortFakeTouch(true, 160, y);
     settle(16);
   }

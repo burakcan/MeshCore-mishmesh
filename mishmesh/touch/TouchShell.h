@@ -2,7 +2,23 @@
 
 #ifdef MISHMESH_TOUCH_UI
 
-#include "ChatsScreen.h"
+#include "AppsScreen.h"
+#include "ChatSettingsScreen.h"
+#include "ComposeScreen.h"
+#include "ContactDetailScreen.h"
+#include "ContactsScreen.h"
+#include "ContactsSettingsScreen.h"
+#include "DiscoverScreen.h"
+#include "Drawer.h"
+#include "MessagesScreen.h"
+#include "MessagesSettingsScreen.h"
+#include "Nav.h"
+#include "PathScreen.h"
+#include "QuickRepliesScreen.h"
+#include "ShareScreen.h"
+#include "TelemetryScreen.h"
+#include "TextEntryScreen.h"
+#include "ThreadScreen.h"
 #include "LvPort.h"
 #include <helpers/ui/DisplayDriver.h>
 #include <mishmesh/core/Applet.h>
@@ -13,8 +29,9 @@ namespace mishmesh {
 namespace touch {
 
 // The LVGL UI for touch panels. Screens are built when shown and deleted when
-// left; only the alert layer outlives them.
-class TouchShell : public UiShell {
+// left, except a thread kept alive under Compose, Path or its settings; alerts
+// and sheets live on the top layer.
+class TouchShell : public UiShell, private Nav, private Drawer::Host {
 public:
   // panel is the variant's driver for the same LGFX device: it owns panel
   // sleep and the backlight.
@@ -36,13 +53,20 @@ public:
   void setWakeHomeMillis(uint32_t ms) override { _wakeHomeMs = ms; }
 
 private:
-  enum class ScreenId : uint8_t { Home, Chats, Thread };
-  static const int MAX_DEPTH = 4;
+  enum class ScreenId : uint8_t {
+    Home, Apps, Messages, Thread, Compose, Path, ChatSettings, MessagesSettings, Share, QuickReplies, TextEntry,
+    Contacts, ContactDetail, Telemetry, Discover, ContactsSettings
+  };
+  static const int MAX_DEPTH = 8;
+  // Messages are 160 bytes; a written-out path is longer.
+  static const int TEXT_ENTRY_MAX = 63 * 3;
 
   DisplayDriver* _panel = nullptr;
   AppServices* _app = nullptr;
   MessagesService* _messages = nullptr;
+  ContactsService* _contacts = nullptr;
   sound::SoundEngine* _sound = nullptr;
+  AppletStorage* _storage = nullptr;
   uint32_t _autoOffMs = 0;
   uint32_t _wakeHomeMs = 0;
   uint32_t _lastInputMs = 0;
@@ -54,34 +78,97 @@ private:
   lv_group_t* _keys = nullptr;
 
   ScreenId _stack[MAX_DEPTH];
+  // A screen pushed over with keepBelow stays alive here until it is shown again.
+  lv_obj_t* _kept[MAX_DEPTH] = {};
   int _depth = 0;
   ConvoKey _threadKey = {};
-  ChatsScreen _chats;
+  ConvoKey _targetKey = {};   // Compose and Path
+  char _composeSeed[48] = {0};
+  int _pathIndex = 0;
+  MessagesService* _threadSvc = nullptr;   // dev builds: a synthetic thread
+  MessagesService* _chatSvc = nullptr;     // what the open thread reads
+  Drawer _drawer;
+  lv_obj_t* _drawerScrim = nullptr;   // while the drawer is open
+  AppsScreen _apps;
+  MessagesScreen _messagesScreen;
+  ThreadScreen _thread;
+  ComposeScreen _compose;
+  PathScreen _path;
+  ChatSettingsScreen _chatSettings;
+  MessagesSettingsScreen _messagesSettings;
+  ShareScreen _share;
+  QuickRepliesScreen _quickReplies;
+  TextEntryScreen _textEntry;
+  ContactsScreen _contactsScreen;
+  ContactDetailScreen _contactDetail;
+  TelemetryScreen _telemetry;
+  DiscoverScreen _discover;
+  ContactsSettingsScreen _contactsSettings;
+  uint8_t _contactKey[PUBKEY_LEN] = {};
+  char _threadName[33] = {0};
+  // What the next TextEntry screen shows and reports to.
+  struct {
+    char title[24];
+    char initial[TEXT_ENTRY_MAX + 1];
+    int maxBytes;
+    TextFn done;
+    void* ctx;
+  } _text = {};
 
   lv_obj_t* _screen = nullptr;
   lv_obj_t* _banner = nullptr;
   lv_obj_t* _modal = nullptr;
   ClockEvent _modalClock = ClockEvent::None;
+  ConfirmFn _confirmFn = nullptr;
+  void* _confirmCtx = nullptr;
+  lv_obj_t* _sheet = nullptr;
+  PickFn _sheetPick = nullptr;
+  void* _sheetCtx = nullptr;
 
   void sleep(uint32_t nowMs);
   void wake(uint32_t nowMs, bool user);
   void refreshState();
   void focusTop();
   void showSplash();
-  void push(ScreenId id);
+  void push(ScreenId id, bool keepBelow = false);
   void pop();
   void goHome();
-  void show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay = 0);
-  void load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay = 0);
+  void show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay = 0, bool deleteOld = true);
+  void load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay = 0, bool fresh = true,
+            bool deleteOld = true);
+  static bool keepOnWake(ScreenId id);
   lv_obj_t* buildHome();
-  lv_obj_t* buildThread();
   void closeBanner();
-  void showModal(const char* title, const char* body, ClockEvent clock);
+  void showModal(const char* title, const char* body, ClockEvent clock, const char* action = nullptr);
   void closeModal();
+  void closeSheet();
+
+  void back(int levels = 1) override;
+  void drawerOpened(lv_obj_t* scrim) override;
+  void drawerClosed() override;
+  void themeChanged() override;
+  void changed() override { refreshState(); }
+  void alert(const char* title, const char* body) override;
+  void openCompose(const ConvoKey& k, const char* seed) override;
+  void openPath(const ConvoKey& k, int msgIndex) override;
+  void openSheet(const char* const* rows, int n, PickFn pick, void* ctx, int checked = -1) override;
+  void openChatSettings(const ConvoKey& k) override;
+  void openMessagesSettings() override;
+  void openShare(const ConvoKey& k) override;
+  void openQuickReplies() override;
+  void openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx) override;
+  static void settingsFromMessages(void* self);
+  void openChat(const ConvoKey& k, const char* name) override;
+  void openContact(const uint8_t* pubKey) override;
+  void openTelemetry(const uint8_t* pubKey) override;
+  void openDiscover() override { push(ScreenId::Discover); }
+  void openContactsSettings() override { push(ScreenId::ContactsSettings); }
+  static void openContacts(lv_event_t* e);
+  void confirm(const char* title, const char* body, const char* action, ConfirmFn fn,
+               void* ctx) override;
 #ifdef MISHMESH_FRAME_PROFILE
   void pollDevSerial();
   void openTestList();
-  static void testListClicked(lv_event_t* e);
   void soak();
   void fling();
 #endif
@@ -91,13 +178,21 @@ private:
   static void indicatorsChanged(lv_observer_t* o, lv_subject_t* s);
   static void screenBack(lv_event_t* e);
   static void screenDeleted(lv_event_t* e);
-  static void openChats(lv_event_t* e);
+  static void openMessages(lv_event_t* e);
+  static void unreadShown(lv_observer_t* o, lv_subject_t* s);
+  static void openApps(lv_event_t* e);
+  static bool appAvailable(AppsScreen::App app);
+  static void appOpened(void* self, AppsScreen::App app);
   static void chatOpened(void* self, const ConvoKey& key);
   static void backFromScreen(void* self);
   static void backClicked(lv_event_t* e);
   static void bannerClicked(lv_event_t* e);
   static void bannerDeleted(lv_event_t* e);
   static void modalDismiss(lv_event_t* e);
+  static void confirmClicked(lv_event_t* e);
+  static void sheetRowClicked(lv_event_t* e);
+  static void sheetDismiss(lv_event_t* e);
+  static void sheetDeleted(lv_event_t* e);
 };
 
 }  // namespace touch

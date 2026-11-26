@@ -18,6 +18,8 @@ void UiPrefs::begin(AppletStorage* s, bool defaultDark) {
   _uiScale = 2;
   _rotation = 0;
   _inputRot = INPUT_AUTO;
+  _backlight = 153;
+  _volumePct = 60;
   _qa[0][0] = _qa[1][0] = 0;
   if (!_st) return;
   uint8_t b = 0;
@@ -27,6 +29,8 @@ void UiPrefs::begin(AppletStorage* s, bool defaultDark) {
   if (_st->load("uiscl", &b, 1)) _uiScale = (b >= 1 && b <= 4) ? b : 2;
   if (_st->load("uirot", &b, 1)) _rotation = b < ROTATIONS ? b : 0;
   if (_st->load("uiinr", &b, 1)) _inputRot = (b == 0) ? INPUT_AUTO : (int)(b - 1) % ROTATIONS;
+  if (_st->load("uibl", &b, 1)) _backlight = b < BACKLIGHT_MIN ? BACKLIGHT_MIN : b;
+  if (_st->load("uivol", &b, 1)) _volumePct = b > 100 ? 100 : b;
   for (int i = 0; i < 2; i++) {
     uint8_t n = _st->load(QA_KEY[i], (uint8_t*)_qa[i], LABEL_CAP - 1);
     _qa[i][n] = 0;
@@ -102,8 +106,19 @@ const AppletRegistration* UiPrefs::quickAction(int slot) const {
   return findMenuApplet(QA_DEFAULT[slot]);
 }
 
+void UiPrefs::setBacklight(int level) {
+  _backlight = level < BACKLIGHT_MIN ? BACKLIGHT_MIN : level > 255 ? 255 : level;
+  if (_st) { uint8_t b = (uint8_t)_backlight; _st->save("uibl", &b, 1); }
+}
+
+void UiPrefs::setVolume(int pct) {
+  _volumePct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
+  if (_st) { uint8_t b = (uint8_t)_volumePct; _st->save("uivol", &b, 1); }
+}
+
 void UiPrefs::resetForTest() {
   _st = nullptr;
+  _backlight = 153;
   _battMode = BattMode::Gauge;
   _battCal = 100;
   _dark = true;

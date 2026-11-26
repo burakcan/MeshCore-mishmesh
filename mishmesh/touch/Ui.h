@@ -14,7 +14,7 @@ namespace touch {
 // never colors, fonts, borders or radii.
 
 lv_obj_t* newScreen();
-// A bare, non-scrolling container for layout.
+// A bare container for layout: not scrollable, not clickable.
 lv_obj_t* box(lv_obj_t* parent);
 lv_obj_t* label(lv_obj_t* parent, theme::Type type, theme::Token color, const char* text);
 lv_obj_t* iconLabel(lv_obj_t* parent, theme::Icon icon, int px, theme::Token color);
@@ -24,6 +24,8 @@ void setText(lv_obj_t* l, const char* text);
 // Swaps a label's text role (e.g. bold for unread) without restyling it when
 // it already has that role.
 void setType(lv_obj_t* l, theme::Type type);
+// Swaps a label's color token.
+void setColor(lv_obj_t* l, theme::Token color);
 // A label that stays on one line and ends in "..." when it does not fit.
 void oneLine(lv_obj_t* l);
 
@@ -31,6 +33,8 @@ lv_obj_t* card(lv_obj_t* parent);
 // lv_button based. A null onClick leaves the button disabled: shown, inert.
 lv_obj_t* tappableCard(lv_obj_t* parent, lv_event_cb_t onClick, void* ctx);
 lv_obj_t* button(lv_obj_t* parent, lv_event_cb_t onClick, void* ctx);
+// An enabled button whose events the caller wires (e.g. short and long press).
+lv_obj_t* pressable(lv_obj_t* parent);
 lv_obj_t* accentButton(lv_obj_t* parent, const char* text, lv_event_cb_t onClick, void* ctx);
 // A row of a list on the screen background: divider below, press highlight.
 lv_obj_t* listRow(lv_obj_t* parent);
@@ -39,6 +43,34 @@ lv_obj_t* avatar(lv_obj_t* parent, int size);
 lv_obj_t* badge(lv_obj_t* parent, int height);
 // Back chevron (calls onBack) and a title; returns the header row.
 lv_obj_t* header(lv_obj_t* scr, const char* title, lv_event_cb_t onBack, void* ctx);
+// An icon button at the right end of a header (e.g. the settings gear).
+lv_obj_t* headerAction(lv_obj_t* header, theme::Icon icon, lv_event_cb_t onClick, void* ctx);
+
+// Settings screens: a scrolling column of rows under the header.
+lv_obj_t* settingsList(lv_obj_t* scr);
+// Space between groups of rows. Groups are not titled: the rows say what
+// they are.
+void groupGap(lv_obj_t* list);
+// Label left, value (rowValue) right; drill shows a chevron. The value label
+// is empty until set.
+lv_obj_t* settingsRow(lv_obj_t* list, const char* text, lv_event_cb_t onClick, void* ctx, bool drill = false);
+lv_obj_t* rowValue(lv_obj_t* row);
+// A row ending in an lv_switch; onChange gets LV_EVENT_VALUE_CHANGED from the
+// switch. Returns the switch.
+lv_obj_t* switchRow(lv_obj_t* list, const char* text, bool on, lv_event_cb_t onChange, void* ctx);
+
+// A horizontally scrolling row of filter chips; one is checked at a time.
+lv_obj_t* chipRow(lv_obj_t* parent);
+lv_obj_t* chip(lv_obj_t* row, const char* text, lv_event_cb_t onClick, void* ctx);
+void setChipChecked(lv_obj_t* chip, bool on);
+
+// A favorite's star: filled yellow (the emoji) when on, an outline when off.
+extern const char* const STAR_ON;
+void setStar(lv_obj_t* label, bool on);
+
+// Shows or hides with a short fade; hidden objects take no taps or space.
+void fadeShow(lv_obj_t* obj, bool show);
+
 // Full-screen dimmer on the top layer, swallowing touches behind it.
 lv_obj_t* scrim();
 
