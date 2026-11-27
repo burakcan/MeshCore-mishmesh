@@ -69,7 +69,7 @@ int radius(Radius r);
 
 // Sizes the theme fixes for every screen.
 static const int STATUS_BAR_H = 16;
-static const int HEADER_H = 36;
+static const int HEADER_H = 32;
 static const int ROW_H = 44;
 static const int SIDE_PAD = 12;
 

@@ -150,16 +150,22 @@ lv_obj_t* badge(lv_obj_t* parent, int height) {
 lv_obj_t* header(lv_obj_t* scr, const char* title, lv_event_cb_t onBack, void* ctx) {
   lv_obj_t* h = box(scr);
   lv_obj_add_style(h, theme::style(Style::BarTop), 0);
-  lv_obj_set_size(h, LV_PCT(100), theme::HEADER_H);
+  // The fill runs up behind the global status bar so the two read as one
+  // panel, the way a phone's app bar does. The screen's top pad still
+  // reserves the status row; the negative margin only moves the fill.
+  lv_obj_set_size(h, LV_PCT(100), theme::STATUS_BAR_H + theme::HEADER_H);
+  lv_obj_set_style_margin_top(h, -theme::STATUS_BAR_H, 0);
+  lv_obj_set_style_pad_top(h, theme::STATUS_BAR_H, 0);
   // Every screen's content starts this far below the bar; screens do not
   // pad their own tops for it.
-  lv_obj_set_style_margin_bottom(h, theme::space(2), 0);
+  lv_obj_set_style_margin_bottom(h, theme::space(1), 0);
   lv_obj_set_flex_flow(h, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(h, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(h, theme::space(1), 0);
   // The chevron alone is too small to hit; the button spans the header height.
   lv_obj_t* back = bareButton(h, onBack, ctx);
   lv_obj_set_size(back, theme::HEADER_H, theme::HEADER_H);
+  lv_obj_set_ext_click_area(back, theme::space(1));
   lv_obj_center(iconLabel(back, theme::Icon::Back, 18, Token::Text));
   lv_obj_t* t = label(h, Type::Title, Token::Text, title);
   lv_obj_set_flex_grow(t, 1);
