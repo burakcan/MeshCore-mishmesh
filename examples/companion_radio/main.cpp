@@ -1,6 +1,11 @@
 #include <Arduino.h>   // needed for PlatformIO
 #include <Mesh.h>
 #include "MyMesh.h"
+// [mishmesh] BLE keyboard support
+#ifdef KEYBOARD
+#include "BLEKeyboard.h"
+#endif
+// [/mishmesh]
 
 // Believe it or not, this std C function is busted on some platforms!
 static uint32_t _atoi(const char* sp) {
@@ -158,6 +163,14 @@ void setup() {
     disp->endFrame();
   }
 #endif
+
+  // [mishmesh] Bluetooth services must be registered before begin()
+#ifdef KEYBOARD
+  ble_kb.registerServices();
+  ble_kb.setMainSecurity(true, true, false, false); // Main BLE settings to restore after pairing
+#endif
+  // [/mishmesh]
+
 
   if (!radio_init()) { halt(); }
 
