@@ -64,7 +64,10 @@ void BaseChatMesh::bootstrapRTCfromContacts() {
       latest = contacts[i].lastmod;
     }
   }
-  if (latest != 0) {
+  // [mishmesh] forward only: a clock that kept time across the reboot (ESP32
+  // RTC backup, an RTC chip) is newer than any contact and must not rewind
+  if (latest != 0 && latest + 1 > getRTCClock()->getCurrentTime()) {
+  // [/mishmesh]
     getRTCClock()->setCurrentTime(latest + 1);
   }
 }

@@ -131,6 +131,8 @@ struct AppServices {
   // Timezone as a WorldClock city index (source of truth): -1 = custom/fixed
   // (use the raw offset). tzOffsetMinutes() above resolves this DST-aware.
   virtual int  tzCityIndex() const { return -1; }
+  // The I2C RTC chip found at boot, or nullptr when the MCU keeps time itself.
+  virtual const char* rtcChip() const { return nullptr; }
   virtual void setTzCity(int cityIndex) { (void)cityIndex; }
   virtual uint8_t dateFormat() const { return 0; }   // mishmesh::DateFormat (0=DMY)
   virtual void    setDateFormat(uint8_t) {}

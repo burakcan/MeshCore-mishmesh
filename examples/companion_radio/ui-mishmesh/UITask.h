@@ -25,6 +25,7 @@
 #ifdef MISHMESH_WIFI
   #include <mishmesh/core/Wifi.h>
   #include <mishmesh/net/Esp32WifiDriver.h>
+  #include <mishmesh/net/Esp32NtpSync.h>
 #endif
 #include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/core/RetryEngine.h>
@@ -148,6 +149,7 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
 #ifdef MISHMESH_WIFI
   mishmesh::Esp32WifiDriver _wifiDriver;
   mishmesh::WifiService _wifi;
+  mishmesh::Esp32NtpSync _ntp;
 #endif
 
   // Repeating chirp for unread messages (Settings > Messages > Repeat alert).
@@ -359,6 +361,7 @@ public:
     _tzCacheMin = 0xFFFFFFFFu;     // invalidate memo
     the_mesh.savePrefs();
   }
+  const char* rtcChip() const override;   // defined in UITask.cpp (touches rtc_clock)
   int tzCityIndex() const override {
     return _node_prefs ? _node_prefs->tz_city_index : -1;
   }

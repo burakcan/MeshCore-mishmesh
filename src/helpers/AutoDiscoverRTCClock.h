@@ -15,6 +15,10 @@ public:
   uint32_t getCurrentTime() override;
   void setCurrentTime(uint32_t time) override;
 
+  // [mishmesh]
+  const char* chipName() const;   // the RTC chip begin() found, or nullptr
+  // [/mishmesh]
+
   void tick() override {
     _fallback->tick();   // is typically VolatileRTCClock, which now needs tick()
   }

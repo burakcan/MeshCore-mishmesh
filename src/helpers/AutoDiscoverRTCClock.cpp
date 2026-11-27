@@ -54,6 +54,16 @@ void AutoDiscoverRTCClock::begin(TwoWire& wire) {
   }
 }
 
+// [mishmesh]
+const char* AutoDiscoverRTCClock::chipName() const {
+  if (ds3231_success) return "DS3231";
+  if (rv3028_success) return "RV3028";
+  if (rtc_8563_success) return "PCF8563";
+  if (rtc_8130_success) return "RX8130CE";
+  return nullptr;
+}
+// [/mishmesh]
+
 uint32_t AutoDiscoverRTCClock::getCurrentTime() {
   if (ds3231_success) {
     return rtc_3231.now().unixtime();

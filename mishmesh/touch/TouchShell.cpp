@@ -13,6 +13,8 @@
 #include <mishmesh/sound/SoundEngine.h>
 #ifdef MISHMESH_FRAME_PROFILE
 #include <mishmesh/core/Wifi.h>
+#include <mishmesh/core/WorldClock.h>
+#include <mishmesh/core/TimeFormat.h>
 #endif
 
 namespace mishmesh {
@@ -1015,6 +1017,22 @@ void TouchShell::pollDevSerial() {
     }
     else if (strcmp(line, "BACK") == 0) pop();
     else if (strcmp(line, "NOSLEEP") == 0) _autoOffMs = 0;
+    else if (strncmp(line, "AUTOTIME ", 9) == 0 && _app != nullptr) _app->setAutoTimeSync(line[9] == '1');
+    else if (strcmp(line, "TIME") == 0 && _app != nullptr) {
+      uint32_t now = _app->epochSeconds();
+      int city = _app->tzCityIndex();
+      int16_t off = _app->tzOffsetMinutes();
+      LocalTime u = applyTz(now, 0), l = applyTz(now, off);
+      Serial.printf("TIME utc %lu %04d-%02d-%02d %02d:%02d:%02d\n", (unsigned long)now, u.year, u.month,
+                    u.day, u.hour, u.minute, u.second);
+      Serial.printf("TIME zone %d %s off %d base %d auto %d wifi %d\n", city,
+                    city >= 0 ? worldCity(city).name : "fixed", off,
+                    city >= 0 ? worldCity(city).baseOffsetMin : off, _app->autoTimeSync() ? 1 : 0,
+                    _app->wifiOnline() ? 1 : 0);
+      Serial.printf("TIME rtc %s\n", _app->rtcChip() ? _app->rtcChip() : "none");
+      Serial.printf("TIME local %04d-%02d-%02d %02d:%02d:%02d\n", l.year, l.month, l.day, l.hour, l.minute,
+                    l.second);
+    }
     else if (strcmp(line, "DRAWER") == 0) _drawer.open();
     else if (strcmp(line, "TEXT") == 0)
       openTextEntry("Text", "", 64, [](void*, const char*) { return true; }, nullptr);

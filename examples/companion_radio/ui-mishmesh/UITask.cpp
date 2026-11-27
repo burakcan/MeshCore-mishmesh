@@ -141,6 +141,8 @@ void UITask::setEpochSeconds(uint32_t secs) {
   rtc_clock.setCurrentTime(secs);
 }
 
+const char* UITask::rtcChip() const { return rtc_clock.chipName(); }
+
 void UITask::applyTimeSyncGate(bool on) {
   if (!_sensors) return;
   LocationProvider* lp = _sensors->getLocationProvider();
@@ -502,6 +504,7 @@ void UITask::tickUnreadReminder() {
 void UITask::loop() {
 #ifdef MISHMESH_WIFI
   _wifi.loop(millis());
+  if (uint32_t t = _ntp.loop(_wifi.online() && autoTimeSync())) rtc_clock.setCurrentTime(t);
 #endif
   // debounced message-store persistence. Each change pushes the quiet
   // window out, but _msgDirtySince caps total deferral so a continuously-active
