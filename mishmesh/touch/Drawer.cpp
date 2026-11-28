@@ -85,6 +85,7 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
   lv_obj_set_style_pad_bottom(_panel, theme::space(2), 0);
   lv_obj_set_flex_flow(_panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(_panel, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  wallpaperBackdrop(_panel, top, true);
 
   // Bluetooth and GPS as pills, the sliders with their buttons, then Wi-Fi and
   // Advert.
@@ -350,6 +351,7 @@ void Drawer::moved(void* ctx, int32_t offset, int32_t height) {
   Drawer* d = (Drawer*)ctx;
   d->_hintOwn = (lv_opa_t)(LV_OPA_COVER - pull::scrimOpa(offset, height, LV_OPA_COVER));
   d->showHint();
+  d->_host->drawerMoved(offset);
   bool shown = offset > 0;
   if (shown == d->_shown) return;
   d->_shown = shown;

@@ -43,6 +43,8 @@ void AppDrawer::begin(Host* host) {
   lv_obj_add_flag(_fill, LV_OBJ_FLAG_IGNORE_LAYOUT);
   lv_obj_add_style(_fill, theme::style(Style::Card), 0);
   lv_obj_set_width(_fill, LV_PCT(100));
+  // On the holder, which a launch carries along with Home's own picture.
+  wallpaperBackdrop(_fill, _holder, true);
 
   lv_obj_t* handle = box(_panel);
   lv_obj_add_style(handle, theme::style(Style::SwitchTrack), 0);

@@ -16,7 +16,13 @@ namespace theme {
 enum class Scheme : uint8_t { Dark, Light };
 // Danger marks what destroys data (delete, clear, remove).
 // Calm is the second accent, for rest (a Pomodoro break) next to Accent's work.
-enum class Token : uint8_t { Bg, Surface, Line, Text, TextDim, Accent, OnAccent, Danger, OnDanger, Calm };
+// OnImage and OnImageDim are text over the shaded wallpaper (Home, the lock,
+// the status bar there); Glass is the fill of a card on it. The OnImageDark
+// pair and GlassLight stand in for them where the picture is bright.
+enum class Token : uint8_t {
+  Bg, Surface, Line, Text, TextDim, Accent, OnAccent, Danger, OnDanger, Calm, OnImage, OnImageDim, Glass,
+  OnImageDark, OnImageDarkDim, GlassLight
+};
 // Display and Numeral carry digits, ':', '.' and space only.
 enum class Type : uint8_t { Caption, Small, Body, BodyStrong, Title, Display, Badge, Numeral };
 enum class Radius : uint8_t { Button, Card, Pill };
@@ -42,6 +48,10 @@ enum class Style : uint8_t {
   // Launcher icon shapes (rounded square, 64 and 48 px); the color comes from appColorStyle.
   // AppIconPressed goes on the pressable that holds one, for LV_STATE_PRESSED.
   AppIcon, DockIcon, AppIconPressed,
+  // See-through cards on the wallpaper, at rest and pressed.
+  Glass, GlassPressed, GlassLight, GlassLightPressed,
+  // A picker's thumbnail, and the ring around the current one.
+  Thumb, ThumbOn,
 };
 
 // Builds the shared styles and installs them as the display's LVGL theme;
@@ -68,6 +78,9 @@ lv_style_t* appInkStyle(int app);
 lv_style_t* tileStyle(int exp);
 
 lv_color_t color(Token t);
+// How much Surface covers the blurred wallpaper behind a sheet (frosted
+// glass); a lighter or heavier glass is a theme's call.
+lv_opa_t frostOpa();
 const lv_font_t* font(Type t);
 // Lucide glyphs at 14, 16, 18, 24 or 32 px (32 is the app icons only); other
 // sizes fall back to 16.

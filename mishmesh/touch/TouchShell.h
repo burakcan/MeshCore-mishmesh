@@ -34,8 +34,11 @@
 #include "TelemetryScreen.h"
 #include "TextEntryScreen.h"
 #include "ThreadScreen.h"
+#include "WallpaperScreen.h"
+#include "WallpaperUploadScreen.h"
 #include "WheelScreen.h"
 #include "LvPort.h"
+#include "Wallpaper.h"
 #include <helpers/ui/DisplayDriver.h>
 #include <mishmesh/core/Applet.h>
 #include <mishmesh/core/ClockRinger.h>
@@ -79,7 +82,7 @@ private:
     Home, Messages, Thread, Compose, Path, ChatSettings, MessagesSettings, Share, QuickReplies, TextEntry,
     Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, PomodoroSetup, Wheel,
     CityPicker, Settings, DisplaySettings, HomeSettings, BatterySettings, AdvertSettings, Radio,
-    Experimental, SystemInfo, Game2048
+    Experimental, SystemInfo, Game2048, Wallpaper, WallpaperUpload
   };
   static const int MAX_DEPTH = 8;
   // Messages are 160 bytes; a written-out path is longer.
@@ -121,6 +124,14 @@ private:
   // the time everywhere else.
   lv_obj_t* _barName = nullptr;
   lv_obj_t* _barTime = nullptr;
+  lv_obj_t* _barIcons = nullptr;
+  lv_obj_t* _barBattery = nullptr;
+  // The bar takes the on-image ink while it lies on Home's wallpaper, which
+  // a sheet coming far enough over it ends.
+  bool _barOnImage = false;
+  int32_t _drawerOffset = 0;
+  int32_t _appOffset = 0;
+  int32_t _appHeight = 0;
   MessagesScreen _messagesScreen;
   ThreadScreen _thread;
   ComposeScreen _compose;
@@ -150,6 +161,8 @@ private:
   RadioSettingsScreen _radio;
   ExperimentalSettingsScreen _experimental;
   SystemInfoScreen _systemInfo;
+  WallpaperScreen _wallpaperScreen;
+  WallpaperUploadScreen _wallpaperUpload;
   LockScreen _lock;
   // What the next Wheel and CityPicker screens show and report to.
   struct {
@@ -193,6 +206,12 @@ private:
   void rotationFailed();
 #endif
 
+  // Redraws block the loop, so they run under a busy cover.
+  void redrawWallpaper();
+  static void wallpaperResized(void* self);
+  bool _wallQueued = false;
+  bool _wallPending = false;   // a card came back while nothing showed the wallpaper
+
   void sleep(uint32_t nowMs);
   void wake(uint32_t nowMs, bool user);
   void refreshState();
@@ -200,6 +219,11 @@ private:
   void showSplash();
   void buildBar();
   void showBar(bool shown);
+  // refit: judge the bar against the picture again even if nothing else changed.
+  void barInk(bool refit = false);
+  void fitInk();
+  void hideUnderSheets();
+  void fillIndicators();
   void push(ScreenId id, bool keepBelow = false);
   void pop();
   void leaving(ScreenId id);
@@ -218,12 +242,14 @@ private:
   void unlocked() override {
     showBar(true);
     focusTop();
+    _wallpaperUpload.resume();
   }
   void lockBack() override { sleep(millis()); }
 
   void back(int levels = 1) override;
   void drawerOpened(lv_obj_t* scrim) override;
   void drawerClosed() override;
+  void drawerMoved(int32_t offset) override;
   void appDrawerOpened(lv_obj_t* scrim) override;
   void appDrawerClosed() override;
   void appDrawerMoved(int32_t offset, int32_t height) override;
@@ -256,6 +282,9 @@ private:
   void openPomodoroSetup() override { push(ScreenId::PomodoroSetup); }
   void openSettingsSection(SettingsSection s) override;
   void applyTheme() override { themeChanged(); }
+  void openWallpaper() override { push(ScreenId::Wallpaper); }
+  void setWallpaper(WallpaperChoice c) override;
+  void openWallpaperUpload() override { push(ScreenId::WallpaperUpload); }
   void confirm(const char* title, const char* body, const char* action, ConfirmFn fn,
                void* ctx) override;
 #ifdef MISHMESH_FRAME_PROFILE

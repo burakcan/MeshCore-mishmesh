@@ -13,6 +13,7 @@ struct ContactsService;   // mishmesh/core/ContactsService.h
 namespace sound { class SoundEngine; }
 class AirtimeHistory;     // mishmesh/core/AirtimeHistory.h
 class WifiService;        // mishmesh/core/Wifi.h
+struct SdCard;            // mishmesh/core/SdCard.h
 
 // Snapshot of device health for the System stats screen. Plain integers so the
 // framework stays free of companion/platform types. 0 (or nullptr) means
@@ -91,6 +92,12 @@ struct AppServices {
   // For the status bar, which only holds a const AppServices.
   virtual bool wifiEnabled() const { return false; }
   virtual bool wifiOnline() const { return false; }
+  // The SD card slot where the board has one; nullptr otherwise.
+  virtual SdCard* sdCard() { return nullptr; }
+  // Touch UI wallpaper, a WallpaperChoice (core/WallpaperArt.h). Persists
+  // only; the shell applies it.
+  virtual uint8_t wallpaperIndex() const { return 0; }
+  virtual void    setWallpaperIndex(uint8_t) {}
   // Broadcast a self-advert now. false = zero hop (neighbours only, no relay),
   // true = flood routed (propagates multi-hop across the mesh). Returns false if
   // it could not be sent (e.g. packet pool exhausted). Default: no-op.

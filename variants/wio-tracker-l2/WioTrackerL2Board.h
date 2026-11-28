@@ -87,6 +87,10 @@ public:
 
   bool expanderOK() const { return expander_ok; }
 
+  // [mishmesh] microSD card detect on expander P02
+  bool sdCardInserted();
+  // [/mishmesh]
+
 private:
   uint8_t out_shadow[2] = { 0xFF, 0xFF };  // TCA9535 output regs default high
   uint8_t cfg_shadow[2] = { 0xFF, 0xFF };  // 1 = input (power-on default)

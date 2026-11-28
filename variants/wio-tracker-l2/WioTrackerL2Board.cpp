@@ -176,6 +176,15 @@ bool WioTrackerL2Board::readWakeButton() {
   return ((uint8_t)(v & 1)) != wake_btn_baseline;
 }
 
+// [mishmesh]
+// The detect switch pulls P02 low while a card is seated.
+bool WioTrackerL2Board::sdCardInserted() {
+  if (!expander_ok) return false;
+  int v = expReadInputs();
+  return v >= 0 && (v & (1 << EXP_PIN_SD_DETECT)) == 0;
+}
+// [/mishmesh]
+
 int16_t WioTrackerL2Board::adsReadRaw() {
   Wire.beginTransmission(ADS1115_ADDR);
   Wire.write(ADS_REG_CONFIG);

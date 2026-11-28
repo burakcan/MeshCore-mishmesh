@@ -4,6 +4,7 @@
 #include "State.h"
 #include "Theme.h"
 #include "Ui.h"
+#include "Wallpaper.h"
 #include <Arduino.h>
 #include <mishmesh/core/ChatList.h>
 #include <mishmesh/core/ClockText.h>
@@ -12,6 +13,8 @@
 #include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/sound/SoundEngine.h>
 #ifdef MISHMESH_FRAME_PROFILE
+#include <esp_heap_caps.h>
+#include <mishmesh/core/SdCard.h>
 #include <mishmesh/core/Wifi.h>
 #include <mishmesh/core/WorldClock.h>
 #include <mishmesh/core/TimeFormat.h>
@@ -35,6 +38,9 @@ static const int DOCK_GLYPH = 24;
 static const int MAX_INDICATORS = 8;
 // Nobody reads a lock screen for long: it goes dark sooner than the rest.
 static const uint32_t LOCK_IDLE_MS = 10000;
+// The upload comes from a phone or laptop, so the panel stays on for it a
+// while past the usual auto-off.
+static const uint32_t UPLOAD_AWAKE_MS = 300000;
 
 #ifdef MISHMESH_TOUCH_ROTATION
 // Two choices: 0 Landscape, 1 Portrait. Portrait is the panel's quarter 3,
@@ -61,6 +67,7 @@ bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const Apple
   lv_obj_remove_flag(lv_layer_top(), LV_OBJ_FLAG_SCROLLABLE);
   // Mono's dark-mode preference picks the touch scheme too.
   theme::setScheme(uiPrefs().darkMode() ? theme::Scheme::Dark : theme::Scheme::Light);
+  wallpaper().begin(ctx.app != nullptr ? ctx.app->sdCard() : nullptr);
   if (panel != nullptr && panel->supportsBrightness()) panel->setBrightness((uint8_t)uiPrefs().backlight());
   if (ctx.sound != nullptr && ctx.sound->hasFineVolume()) ctx.sound->setFineVolume((uint8_t)uiPrefs().volume());
   state::begin();
@@ -100,7 +107,14 @@ void TouchShell::loop(uint32_t nowMs) {
 #endif
   // A clock alert rings until dismissed or rung out, screen on or off.
   if (_modalClock != ClockEvent::None && !_ringer.poll(_sound, nowMs)) closeModal();
+  if (wallpaper().cardReturned()) {
+    if (_on && (atHome() || _lock.shown())) redrawWallpaper();
+    else _wallPending = true;
+  }
   if (!_on) return;
+  // Here, not when Home is built: a wake can rebuild Home while the panel is
+  // still dark, and a Home or lock already up would keep the fallback.
+  if (_wallPending && (atHome() || _lock.shown())) redrawWallpaper();
   // LVGL counts touches and Back; a user wake reports itself.
   uint32_t idle = lv_display_get_inactive_time(nullptr);
   if (idle < nowMs - _lastInputMs) _lastInputMs = nowMs - idle;
@@ -110,7 +124,10 @@ void TouchShell::loop(uint32_t nowMs) {
   if (nowMs - _wokeAt < quiet) quiet = nowMs - _wokeAt;
   // A running stopwatch is being watched, unless the lock is over it.
   bool locked = _lock.shown();
-  bool held = !locked && _depth > 0 && _stack[_depth - 1] == ScreenId::Clock && _clock.blocksSleep();
+  ScreenId top = _depth > 0 ? _stack[_depth - 1] : ScreenId::Home;
+  bool held = !locked && ((top == ScreenId::Clock && _clock.blocksSleep()) ||
+                          (top == ScreenId::WallpaperUpload && _wallpaperUpload.serving() &&
+                           (quiet < UPLOAD_AWAKE_MS || _wallpaperUpload.receiving())));
   uint32_t autoOff = locked && _autoOffMs > LOCK_IDLE_MS ? LOCK_IDLE_MS : _autoOffMs;
   if (autoOff > 0 && quiet >= autoOff && !held) {
     sleep(nowMs);
@@ -121,6 +138,7 @@ void TouchShell::loop(uint32_t nowMs) {
 
 void TouchShell::sleep(uint32_t nowMs) {
   if (!_on) return;
+  _wallpaperUpload.pause();
   _drawer.closeNow();
   _appDrawer.closeNow();
   if (uiPrefs().lockScreen() && !_lock.shown()) {
@@ -149,6 +167,7 @@ void TouchShell::wake(uint32_t nowMs, bool user) {
   _panel->turnOn();
   lvPortSetActive(true);
   _on = true;
+  if (!_lock.shown()) _wallpaperUpload.resume();
   _wokeAt = nowMs;
   if (user) {
     _lastInputMs = nowMs;
@@ -197,10 +216,59 @@ void TouchShell::showSplash() {
   label(b, Type::Title, Token::Text, "MeshCore");
   label(b, Type::Small, Token::TextDim, "mishmesh");
   lv_screen_load(scr);
+  // The wallpaper is drawn while the splash is on the glass, so Home is built
+  // over a finished one and the splash lasts no longer for it.
+  uint32_t t0 = millis();
+  lv_refr_now(nullptr);
+  wallpaper().set(_app != nullptr ? wallpaperFromIndex(_app->wallpaperIndex()) : WallpaperChoice::None);
+  uint32_t spent = millis() - t0;
+  uint32_t wait = spent < SPLASH_MS ? SPLASH_MS - spent : 0;
   _depth = 1;
   _stack[0] = ScreenId::Home;
-  show(ScreenId::Home, LV_SCREEN_LOAD_ANIM_FADE_IN, SPLASH_MS);
-  lv_obj_fade_in(_bar, SLIDE_MS, SPLASH_MS);
+  show(ScreenId::Home, LV_SCREEN_LOAD_ANIM_FADE_IN, wait);
+  lv_obj_fade_in(_bar, SLIDE_MS, wait);
+}
+
+// Home picks its ink and cards when it is built: one up already is built
+// again when the picture comes or goes (a dev command can do that on Home).
+void TouchShell::setWallpaper(WallpaperChoice c) {
+  if (_app != nullptr) _app->setWallpaperIndex((uint8_t)c);
+  _wallPending = false;
+  bool had = wallpaper().has();
+  if (c == WallpaperChoice::None) {
+    wallpaper().set(c);
+  } else {
+    lv_obj_t* cover = busyCover("Applying...");
+    wallpaper().set(c);
+    lv_obj_delete(cover);
+  }
+  if (wallpaper().has() != had && atHome() && !_appDrawer.lent()) show(ScreenId::Home, LV_SCREEN_LOAD_ANIM_NONE);
+  else fitInk();
+}
+
+void TouchShell::redrawWallpaper() {
+  _wallPending = false;
+  if (wallpaper().choice() == WallpaperChoice::None) return;
+  lv_obj_t* cover = busyCover("Applying...");
+  wallpaper().rebuild();
+  lv_obj_delete(cover);
+  fitInk();
+}
+
+// Each piece of text on the picture re-judged against the new pixels or
+// layout: Home (up or kept under an app), the lock and the bar.
+void TouchShell::fitInk() {
+  fitWallInk(lv_screen_active());
+  for (lv_obj_t* k : _kept) fitWallInk(k);
+  fitWallInk(lv_layer_top());
+  barInk(true);
+}
+
+// Queued from the resize event, so the cover renders outside layout.
+void TouchShell::wallpaperResized(void* p) {
+  TouchShell* self = (TouchShell*)p;
+  self->_wallQueued = false;
+  self->redrawWallpaper();
 }
 
 void TouchShell::buildBar() {
@@ -210,8 +278,10 @@ void TouchShell::buildBar() {
   lv_obj_set_flex_flow(_bar, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(_bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(_bar, theme::space(2), 0);
+  wallZone(_bar);
   _barName = label(_bar, Type::Caption, Token::TextDim, "");
   _barTime = label(_bar, Type::Caption, Token::TextDim, "");
+  _barOnImage = false;
   lv_label_bind_text(_barTime, state::clock(), nullptr);
   lv_obj_t* left[] = {_barName, _barTime};
   for (lv_obj_t* l : left) {
@@ -219,18 +289,43 @@ void TouchShell::buildBar() {
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_height(l, lv_font_get_line_height(theme::font(Type::Caption)));
   }
-  lv_obj_t* icons = box(_bar);
-  lv_obj_set_size(icons, LV_SIZE_CONTENT, LV_PCT(100));
-  lv_obj_set_flex_flow(icons, LV_FLEX_FLOW_ROW_REVERSE);
-  lv_obj_set_flex_align(icons, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(icons, theme::space(2), 0);
+  _barIcons = box(_bar);
+  lv_obj_set_size(_barIcons, LV_SIZE_CONTENT, LV_PCT(100));
+  lv_obj_set_flex_flow(_barIcons, LV_FLEX_FLOW_ROW_REVERSE);
+  lv_obj_set_flex_align(_barIcons, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(_barIcons, theme::space(2), 0);
   // Rebuilt only when the set changes, not every second.
-  lv_subject_add_observer_obj(state::indicatorsChanged(), indicatorsChanged, icons, this);
-  lv_label_bind_text(label(_bar, Type::Caption, Token::TextDim, ""), state::battery(), nullptr);
+  lv_subject_add_observer_obj(state::indicatorsChanged(), indicatorsChanged, _barIcons, this);
+  _barBattery = label(_bar, Type::Caption, Token::TextDim, "");
+  lv_label_bind_text(_barBattery, state::battery(), nullptr);
   // The app drawer sits lowest on the top layer, under quick settings and
   // the status bar, which are built after it.
   _appDrawer.begin(this);
   _drawer.begin(_bar, _app, _sound, _panel, this);
+}
+
+// Quick settings hides the rows above its bottom edge; the app drawer those
+// below its top, less the round corners. Lent to Home, the drawer still
+// hides the same rows: screens only slide sideways.
+void TouchShell::hideUnderSheets() {
+  int32_t h = lv_display_get_vertical_resolution(nullptr);
+  if (_drawerOffset > 0) wallpaperHidden(0, _drawerOffset - 1);
+  else if (_appOffset > 0) wallpaperHidden(h - _appOffset + theme::radius(theme::Radius::Card), h - 1);
+  else wallpaperHidden(1, 0);
+}
+
+// Off Home's picture, or once quick settings covers the bar or the app
+// drawer's scrim has dimmed it past half, the theme's own ink reads better.
+void TouchShell::barInk(bool refit) {
+  bool onImage = wallpaper().has() && _depth == 1 && _drawerOffset < theme::STATUS_BAR_H &&
+                 _appOffset * 2 <= _appHeight;
+  if (onImage == _barOnImage && !refit) return;
+  _barOnImage = onImage;
+  Token dim = onImage ? Token::OnImageDim : Token::TextDim;
+  setColor(_barName, dim);
+  setColor(_barTime, dim);
+  setColor(_barBattery, dim);
+  fillIndicators();
 }
 
 void TouchShell::showBar(bool shown) {
@@ -473,6 +568,8 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
     case ScreenId::Radio: scr = _radio.build(_app, this); break;
     case ScreenId::Experimental: scr = _experimental.build(_app, this); break;
     case ScreenId::SystemInfo: scr = _systemInfo.build(_app, this); break;
+    case ScreenId::Wallpaper: scr = _wallpaperScreen.build(this); break;
+    case ScreenId::WallpaperUpload: scr = _wallpaperUpload.build(_app, this); break;
     case ScreenId::Game2048: scr = _game2048.build(_storage, this); break;
     case ScreenId::Clock: scr = _clock.build(_app, _sound, this); break;
     case ScreenId::ClockSettings: scr = _clockSettings.build(_app, _sound, this); break;
@@ -517,6 +614,7 @@ void TouchShell::load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay,
   else lv_obj_add_flag(_barName, LV_OBJ_FLAG_HIDDEN);
   if (home) lv_obj_add_flag(_barTime, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_remove_flag(_barTime, LV_OBJ_FLAG_HIDDEN);
+  barInk();
   uint32_t time = anim == LV_SCREEN_LOAD_ANIM_NONE ? 0 : SLIDE_MS;
   lv_screen_load_anim(scr, anim, time, delay, deleteOld);
 }
@@ -531,22 +629,29 @@ void TouchShell::screenDeleted(lv_event_t* e) {
 
 void TouchShell::indicatorsChanged(lv_observer_t* o, lv_subject_t* s) {
   (void)s;
+  ((TouchShell*)lv_observer_get_user_data(o))->fillIndicators();
+}
+
+void TouchShell::fillIndicators() {
   static const theme::Icon ICON[] = {theme::Icon::VolumeOff, theme::Icon::Satellite, theme::Icon::Bluetooth,
                                      theme::Icon::Repeater, theme::Icon::Alarm, theme::Icon::Timer,
                                      theme::Icon::Pomodoro, theme::Icon::Stopwatch, theme::Icon::Wifi};
-  lv_obj_t* holder = lv_observer_get_target_obj(o);
   IndicatorState ind[MAX_INDICATORS];
   int n = state::indicators(ind, MAX_INDICATORS);
-  lv_obj_clean(holder);
+  lv_obj_clean(_barIcons);
   for (int i = 0; i < n; i++) {
     theme::Icon icon = ICON[(int)ind[i].what];
     if (ind[i].what == Indicator::Bluetooth && ind[i].emphasised) icon = theme::Icon::BluetoothConnected;
-    iconLabel(holder, icon, 14, ind[i].emphasised ? Token::Accent : Token::TextDim);
+    Token ink = ind[i].emphasised ? Token::Accent : _barOnImage ? Token::OnImageDim : Token::TextDim;
+    iconLabel(_barIcons, icon, 14, ink);
   }
+  if (_barOnImage) fitWallInk(_bar);
 }
 
 lv_obj_t* TouchShell::buildHome() {
   lv_obj_t* scr = newScreen();
+  wallpaperBackdrop(scr, scr, false);
+  bool glass = wallpaper().has();
   lv_obj_set_style_pad_hor(scr, theme::SIDE_PAD, 0);
   // Below the status bar by what Home's own bar row and gap used to take.
   lv_obj_set_style_pad_top(scr, theme::STATUS_BAR_H + theme::space(3) + theme::space(2), 0);
@@ -554,22 +659,23 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(scr, theme::space(2), 0);
 
-  lv_obj_t* clock = label(scr, Type::Display, Token::Text, "");
+  lv_obj_t* clock = label(scr, Type::Display, wallInk(Token::Text), "");
   // Digits have no descenders: drop the space the font keeps below them.
   lv_obj_set_height(clock, lv_font_get_line_height(theme::font(Type::Display)) - theme::font(Type::Display)->base_line);
   lv_obj_set_style_margin_top(clock, theme::space(3), 0);
   lv_label_bind_text(clock, state::clock(), nullptr);
-  lv_label_bind_text(label(scr, Type::Small, Token::TextDim, ""), state::date(), nullptr);
+  lv_label_bind_text(label(scr, Type::Small, wallInk(Token::TextDim), ""), state::date(), nullptr);
 
   lv_obj_t* unread = tappableCard(scr, openMessages, this);
+  if (glass) setGlass(unread);
   lv_obj_set_size(unread, LV_PCT(100), LV_SIZE_CONTENT);
   lv_obj_set_style_margin_top(unread, theme::space(5), 0);
   lv_obj_set_style_pad_hor(unread, theme::space(4), 0);
   lv_obj_set_style_pad_ver(unread, theme::space(4), 0);
   lv_obj_set_style_pad_row(unread, theme::space(0), 0);
   lv_obj_set_flex_flow(unread, LV_FLEX_FLOW_COLUMN);
-  lv_label_bind_text(label(unread, Type::BodyStrong, Token::Text, ""), state::unreadTitle(), nullptr);
-  lv_obj_t* preview = label(unread, Type::Small, Token::TextDim, "");
+  lv_label_bind_text(label(unread, Type::BodyStrong, wallInk(Token::Text), ""), state::unreadTitle(), nullptr);
+  lv_obj_t* preview = label(unread, Type::Small, wallInk(Token::TextDim), "");
   oneLine(preview);
   lv_label_bind_text(preview, state::unreadPreview(), nullptr);
   _drawer.pullFrom(unread);
@@ -595,10 +701,15 @@ lv_obj_t* TouchShell::buildHome() {
   }
   lv_obj_t* grid = iconTile(row, DOCK_ICON, theme::Icon::Grid, DOCK_GLYPH);
   lv_obj_add_style(grid, theme::style(Style::Card), 0);
+  if (glass) {
+    setGlass(grid);
+    setColor(lv_obj_get_child(grid, 0), wallInk(Token::Text));
+  }
   lv_obj_add_style(grid, theme::style(Style::DockIcon), 0);
   pressTarget(grid, openApps);
   _drawer.pullFrom(scr);
   _appDrawer.pullFrom(scr);
+  fitWallInk(scr);
   return scr;
 }
 
@@ -612,6 +723,12 @@ void TouchShell::drawerClosed() {
   if (_drawerScrim != nullptr) lv_group_remove_obj(_drawerScrim);
   _drawerScrim = nullptr;
   focusTop();
+}
+
+void TouchShell::drawerMoved(int32_t offset) {
+  _drawerOffset = offset;
+  hideUnderSheets();
+  barInk();
 }
 
 void TouchShell::appDrawerOpened(lv_obj_t* scrim) {
@@ -628,6 +745,7 @@ void TouchShell::appDrawerClosed() {
 
 void TouchShell::themeChanged() {
   theme::setScheme(uiPrefs().darkMode() ? theme::Scheme::Dark : theme::Scheme::Light);
+  redrawWallpaper();
 }
 
 // The card is only there while something is unread; it fades in and out.
@@ -677,7 +795,13 @@ void TouchShell::launchApp(apps::App app) {
   }
 }
 
-void TouchShell::appDrawerMoved(int32_t offset, int32_t height) { _drawer.coverHint(offset, height); }
+void TouchShell::appDrawerMoved(int32_t offset, int32_t height) {
+  _drawer.coverHint(offset, height);
+  _appOffset = offset;
+  _appHeight = height;
+  hideUnderSheets();
+  barInk();
+}
 
 void TouchShell::openApp(apps::App app) {
   if (app == apps::App::Messages) push(ScreenId::Messages);
@@ -762,6 +886,10 @@ void TouchShell::showMessageAlert(const ConvoKey& c, MsgAlert how) {
 void TouchShell::topResized(lv_event_t* e) {
   TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
   if (self->_banner != nullptr) lv_obj_set_width(self->_banner, bannerWidth());
+  // A rotation: the wallpaper is drawn again for the new shape.
+  if (wallpaper().choice() != WallpaperChoice::None && !self->_wallQueued &&
+      lv_async_call(wallpaperResized, self) == LV_RESULT_OK)
+    self->_wallQueued = true;
 }
 
 void TouchShell::closeBanner() {
@@ -981,6 +1109,11 @@ void TouchShell::sheetDeleted(lv_event_t* e) {
 //   THREAD100  a synthetic full thread; KBD xx  keyboard layout code
 //   WAKE  wake the panel; SCROLLEND  scroll the screen's list to its end
 //   DRAG y1 y2  a vertical swipe at x 160
+//   WALL n  set and save wallpaper n; WALLT  redraw it now, print timing and heap
+//   WALLSHOW 0|1|off  the sharp / blurred buffer over everything, for a SHOT
+//   WALLSAVE  write the sharp buffer (shade and all) as this orientation's custom file; SD  card state
+//   WALLPICK  open the wallpaper picker; LOCK  sleep and wake onto the lock screen
+//   WALLUP  open the upload screen; HEAP  free internal and PSRAM heap
 static void settle(uint32_t ms);
 
 // 64 synthetic chats, so list scrolling can be measured on any node.
@@ -1155,11 +1288,13 @@ void TouchShell::pollDevSerial() {
       openSheet(ROWS, 4, nullptr, nullptr);
     }
     else if (strcmp(line, "CONFIRM") == 0) confirm("Delete message?", "It is removed from this device only.", "Delete", nullptr, nullptr);
-    else if (strncmp(line, "DRAG ", 5) == 0) {
+    else if (strncmp(line, "DRAG ", 5) == 0 || strncmp(line, "DRAGHOLD ", 9) == 0) {
       // "DRAG y1 y2" moves straight down or up at x 160; "DRAG x1 y1 x2 y2"
-      // goes anywhere (the lock's slider). Either takes ~200 ms.
+      // goes anywhere (the lock's slider). Either takes ~200 ms. DRAGHOLD
+      // keeps the finger down at the end, for a SHOT of a half-pulled sheet.
+      bool hold = line[4] == 'H';
       int a = 0, b = 0, c = 0, d = 0;
-      int n = sscanf(line + 5, "%d %d %d %d", &a, &b, &c, &d);
+      int n = sscanf(line + (hold ? 9 : 5), "%d %d %d %d", &a, &b, &c, &d);
       if (n == 2) {
         d = b;
         b = a;
@@ -1170,6 +1305,10 @@ void TouchShell::pollDevSerial() {
         for (int i = 0; i <= 12; i++) {
           lvPortFakeTouch(true, a + (c - a) * i / 12, b + (d - b) * i / 12);
           settle(16);
+        }
+        if (hold) {
+          settle(100);
+          continue;
         }
         lvPortFakeTouch(false, c, d);
         // Through a sheet's snap, so the stats cover the whole gesture.
@@ -1198,6 +1337,74 @@ void TouchShell::pollDevSerial() {
       }
     }
     else if (strcmp(line, "SHOT") == 0) lvPortDumpFrame(Serial);
+    else if (strcmp(line, "WALLPICK") == 0) openWallpaper();
+    else if (strcmp(line, "WALLUP") == 0) openWallpaperUpload();
+    else if (strcmp(line, "HEAP") == 0) {
+      Serial.printf("HEAP internal %u (largest %u, min %u) psram %u\n",
+                    (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                    (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                    (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                    (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    }
+    else if (strcmp(line, "LOCK") == 0) {
+      sleep(millis());
+      wake(millis(), true);
+    }
+    else if (strncmp(line, "WALL ", 5) == 0 || strcmp(line, "WALLT") == 0) {
+      if (line[4] == ' ') setWallpaper(wallpaperFromIndex(atoi(line + 5)));
+      else redrawWallpaper();
+      Wallpaper::Timing t = wallpaper().timing();
+      Serial.printf("WALL %s shown %s %ldx%ld draw %lu blur %lu ms\n", wallpaperName(wallpaper().choice()),
+                    wallpaperName(wallpaper().shown()), (long)lv_display_get_horizontal_resolution(nullptr),
+                    (long)lv_display_get_vertical_resolution(nullptr), (unsigned long)t.drawMs,
+                    (unsigned long)t.blurMs);
+      Serial.printf("WALL heap internal %u (largest %u) psram %u\n",
+                    (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                    (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                    (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    }
+    else if (strncmp(line, "WALLSHOW ", 9) == 0) {
+      static lv_obj_t* shown = nullptr;
+      if (shown != nullptr) lv_obj_delete(shown);
+      shown = nullptr;
+      if (line[9] != 'o' && wallpaper().has()) {
+        shown = lv_image_create(lv_layer_sys());
+        lv_obj_set_pos(shown, 0, 0);
+        lv_image_set_src(shown, line[9] == '1' ? wallpaper().blurred() : wallpaper().sharp());
+      }
+      Serial.println(shown != nullptr ? "WALLSHOW on" : "WALLSHOW off");
+    }
+    else if (strcmp(line, "SD") == 0) {
+      SdCard* sd = _app != nullptr ? _app->sdCard() : nullptr;
+      static const char* const STATES[] = {"nocard", "inserted", "ready", "unreadable"};
+      if (sd == nullptr) {
+        Serial.println("SD none");
+      } else {
+        SdState before = sd->state();
+        uint32_t t0 = millis();
+        bool ok = sd->mount();
+        Serial.printf("SD %s -> %s (%lu ms) total %lu KB free %lu KB\n", STATES[(int)before],
+                      STATES[(int)sd->state()], (unsigned long)(millis() - t0),
+                      (unsigned long)(ok ? sd->totalBytes() / 1024 : 0), (unsigned long)(ok ? sd->freeBytes() / 1024 : 0));
+      }
+    }
+    else if (strcmp(line, "WALLSAVE") == 0) {
+      SdCard* sd = _app != nullptr ? _app->sdCard() : nullptr;
+      const lv_image_dsc_t* img = wallpaper().has() ? wallpaper().sharp() : nullptr;
+      bool portrait = img != nullptr && img->header.h > img->header.w;
+      uint32_t t0 = millis();
+      int f = img != nullptr && sd != nullptr && sd->mount() ? sd->openWrite(customWallpaperTmpPath(portrait)) : -1;
+      bool ok = f >= 0;
+      for (uint32_t off = 0; ok && off < img->data_size; off += 4096) {
+        int n = img->data_size - off < 4096 ? (int)(img->data_size - off) : 4096;
+        ok = sd->write(f, img->data + off, n) == n;
+      }
+      if (f >= 0) sd->close(f);
+      ok = ok && sd->rename(customWallpaperTmpPath(portrait), customWallpaperPath(portrait));
+      wallpaper().customChanged();
+      Serial.printf("WALLSAVE %s %s %lu ms\n", customWallpaperPath(portrait), ok ? "ok" : "fail",
+                    (unsigned long)(millis() - t0));
+    }
     else if (strcmp(line, "LAYOUT") == 0) {
       lv_obj_t* scr = lv_screen_active();
       for (uint32_t i = 0; i < lv_obj_get_child_count(scr); i++) {

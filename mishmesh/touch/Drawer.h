@@ -26,6 +26,8 @@ public:
     // Open: the scrim joins the Back key group; closed: it has left.
     virtual void drawerOpened(lv_obj_t* scrim) = 0;
     virtual void drawerClosed() = 0;
+    // On every move; offset 0 is shut.
+    virtual void drawerMoved(int32_t offset) = 0;
     virtual void themeChanged() = 0;
     virtual void openWifi() = 0;
   };

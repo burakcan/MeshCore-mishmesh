@@ -4,6 +4,7 @@
 
 #include <mishmesh/core/ContactsService.h>
 #include <mishmesh/core/MessageStore.h>
+#include <mishmesh/core/WallpaperArt.h>
 
 namespace mishmesh {
 namespace touch {
@@ -72,6 +73,11 @@ struct Nav {
   virtual void openSettingsSection(SettingsSection s) = 0;
   // The dark-mode pref changed: restyle what is on screen.
   virtual void applyTheme() = 0;
+  virtual void openWallpaper() = 0;
+  // Saves c and redraws the wallpaper now, under a busy cover. Also how a
+  // finished upload switches to Custom.
+  virtual void setWallpaper(WallpaperChoice c) = 0;
+  virtual void openWallpaperUpload() = 0;
 #ifdef MISHMESH_TOUCH_ROTATION
   // A UiPrefs rotation choice. Saved now, turned on the next LVGL pass: the
   // turn re-lays out and reparents objects, the tapped one included.

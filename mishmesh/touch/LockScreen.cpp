@@ -3,6 +3,7 @@
 #include "LockScreen.h"
 #include "State.h"
 #include "Ui.h"
+#include "Wallpaper.h"
 #include <mishmesh/sound/Sounds.h>
 
 namespace mishmesh {
@@ -33,6 +34,8 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   _root = box(lv_layer_top());
   lv_obj_set_size(_root, LV_PCT(100), LV_PCT(100));
   lv_obj_add_style(_root, theme::style(theme::Style::Screen), 0);
+  wallpaperBackdrop(_root, _root, false);
+  bool glass = wallpaper().has();
   // Taps anywhere but the knob stop here instead of reaching the screen below.
   lv_obj_add_flag(_root, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_remove_flag(_root, LV_OBJ_FLAG_CLICK_FOCUSABLE);
@@ -49,33 +52,35 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_move_to_index(_root, 0);
 
   lv_obj_t* bar = box(_root);
+  wallZone(bar);
   lv_obj_set_size(bar, LV_PCT(100), theme::STATUS_BAR_H);
   lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_flex_grow(box(bar), 1);
-  iconLabel(bar, theme::Icon::Lock, 14, Token::TextDim);
+  iconLabel(bar, theme::Icon::Lock, 14, wallInk(Token::TextDim));
   lv_obj_t* right = box(bar);
   lv_obj_set_size(right, LV_SIZE_CONTENT, LV_PCT(100));
   lv_obj_set_flex_grow(right, 1);
   lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_label_bind_text(label(right, Type::Caption, Token::TextDim, ""), state::battery(), nullptr);
+  lv_label_bind_text(label(right, Type::Caption, wallInk(Token::TextDim), ""), state::battery(), nullptr);
 
-  lv_obj_t* clock = label(_root, Type::Display, Token::Text, "");
+  lv_obj_t* clock = label(_root, Type::Display, wallInk(Token::Text), "");
   lv_obj_set_height(clock, lv_font_get_line_height(theme::font(Type::Display)) - theme::font(Type::Display)->base_line);
   lv_obj_set_style_margin_top(clock, theme::space(3) + theme::space(2), 0);
   lv_label_bind_text(clock, state::clock(), nullptr);
-  lv_label_bind_text(label(_root, Type::Small, Token::TextDim, ""), state::date(), nullptr);
+  lv_label_bind_text(label(_root, Type::Small, wallInk(Token::TextDim), ""), state::date(), nullptr);
 
   lv_obj_t* unread = card(_root);
+  if (glass) setGlass(unread);
   lv_obj_set_size(unread, LV_PCT(100), LV_SIZE_CONTENT);
   lv_obj_set_style_margin_top(unread, theme::space(3), 0);
   lv_obj_set_style_pad_hor(unread, theme::space(4), 0);
   lv_obj_set_style_pad_ver(unread, theme::space(3), 0);
   lv_obj_set_style_pad_row(unread, theme::space(0), 0);
   lv_obj_set_flex_flow(unread, LV_FLEX_FLOW_COLUMN);
-  lv_label_bind_text(label(unread, Type::BodyStrong, Token::Text, ""), state::unreadTitle(), nullptr);
-  lv_obj_t* preview = label(unread, Type::Small, Token::TextDim, "");
+  lv_label_bind_text(label(unread, Type::BodyStrong, wallInk(Token::Text), ""), state::unreadTitle(), nullptr);
+  lv_obj_t* preview = label(unread, Type::Small, wallInk(Token::TextDim), "");
   oneLine(preview);
   lv_label_bind_text(preview, state::unreadPreview(), nullptr);
   lv_subject_add_observer_obj(state::unreadCount(), unreadShown, unread, nullptr);
@@ -85,6 +90,7 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_set_width(spacer, LV_PCT(100));
 
   _track = card(_root);
+  if (glass) setGlass(_track);
   lv_obj_remove_flag(_track, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_size(_track, LV_PCT(100), TRACK_H);
   lv_obj_set_style_pad_all(_track, theme::space(1), 0);
@@ -93,7 +99,7 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   _hint = box(_track);
   lv_obj_set_height(_hint, LV_PCT(100));
   lv_obj_set_x(_hint, KNOB_W);
-  _dim = label(_hint, Type::Body, Token::TextDim, "slide to unlock");
+  _dim = label(_hint, Type::Body, wallInk(Token::TextDim), "slide to unlock");
   lv_obj_set_style_text_align(_dim, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(_dim, LV_ALIGN_LEFT_MID, 0, 0);
   // The shine is the same text, brighter, seen through a window that sweeps
@@ -101,7 +107,7 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   // stays lined up with the dim copy.
   _shine = box(_hint);
   lv_obj_set_size(_shine, SHINE_W, LV_PCT(100));
-  _shineText = label(_shine, Type::Body, Token::Text, "slide to unlock");
+  _shineText = label(_shine, Type::Body, wallInk(Token::Text), "slide to unlock");
   lv_obj_set_style_text_align(_shineText, LV_TEXT_ALIGN_CENTER, 0);
 
   _knob = pressable(_track);
@@ -112,6 +118,7 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_add_event_cb(_knob, knobEvent, LV_EVENT_ALL, this);
   lv_obj_update_layout(_root);
   layoutTrack();
+  fitWallInk(_root);
   lv_obj_add_event_cb(_track, trackResized, LV_EVENT_SIZE_CHANGED, this);
   lv_obj_add_event_cb(_root, rootResized, LV_EVENT_SIZE_CHANGED, this);
 }

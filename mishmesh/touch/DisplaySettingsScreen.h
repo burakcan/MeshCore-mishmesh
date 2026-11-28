@@ -12,7 +12,7 @@
 namespace mishmesh {
 namespace touch {
 
-// Brightness, sleep, return-to-home, theme and lock. Brightness and the theme
+// Brightness, sleep, return-to-home, wallpaper, theme and lock. Brightness and the theme
 // are also in the drawer, which reads the same prefs.
 class DisplaySettingsScreen {
 public:
@@ -41,6 +41,7 @@ private:
   static void homeClicked(lv_event_t* e);
   static void sleepPicked(void* ctx, int row);
   static void homePicked(void* ctx, int row);
+  static void wallpaperClicked(lv_event_t* e);
   static void darkToggled(lv_event_t* e);
   static void lockToggled(lv_event_t* e);
   static void backClicked(lv_event_t* e);

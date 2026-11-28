@@ -2,6 +2,7 @@
 
 #include "DisplaySettingsScreen.h"
 #include "Ui.h"
+#include "Wallpaper.h"
 #include <mishmesh/core/UiPrefs.h>
 #include <stdint.h>
 
@@ -37,6 +38,8 @@ lv_obj_t* DisplaySettingsScreen::build(AppServices* app, DisplayDriver* panel, N
   _orientValue = rowValue(settingsRow(list, "Orientation", orientClicked, this, true));
   showOrientation();
 #endif
+  setText(rowValue(settingsRow(list, "Wallpaper", wallpaperClicked, this, true)),
+          wallpaperName(wallpaper().choice()));
   switchRow(list, "Dark mode", uiPrefs().darkMode(), darkToggled, this);
   switchRow(list, "Lock screen", uiPrefs().lockScreen(), lockToggled, this);
   return scr;
@@ -100,6 +103,10 @@ void DisplaySettingsScreen::darkToggled(lv_event_t* e) {
   DisplaySettingsScreen* self = (DisplaySettingsScreen*)lv_event_get_user_data(e);
   uiPrefs().setDarkMode(lv_obj_has_state((lv_obj_t*)lv_event_get_target(e), LV_STATE_CHECKED));
   self->_nav->applyTheme();
+}
+
+void DisplaySettingsScreen::wallpaperClicked(lv_event_t* e) {
+  ((DisplaySettingsScreen*)lv_event_get_user_data(e))->_nav->openWallpaper();
 }
 
 void DisplaySettingsScreen::lockToggled(lv_event_t* e) {

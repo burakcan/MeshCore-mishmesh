@@ -2,6 +2,7 @@
 
 #include "Ui.h"
 #include "AppCatalog.h"
+#include "Wallpaper.h"
 #include <string.h>
 
 namespace mishmesh {
@@ -51,10 +52,98 @@ lv_obj_t* box(lv_obj_t* parent) {
   return b;
 }
 
+lv_obj_t* busyCover(const char* text) {
+  lv_obj_t* c = lv_obj_create(lv_layer_sys());
+  lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_style(c, theme::style(Style::Screen), 0);
+  lv_obj_set_size(c, LV_PCT(100), LV_PCT(100));
+  lv_obj_center(label(c, Type::Body, Token::TextDim, text));
+  // The caller is about to stall the loop: put the cover on the glass first.
+  lv_refr_now(nullptr);
+  return c;
+}
+
+static int32_t s_hiddenY1 = 1, s_hiddenY2 = 0;
+
+void wallpaperHidden(int32_t y1, int32_t y2) {
+  s_hiddenY1 = y1;
+  s_hiddenY2 = y2;
+}
+
+// A screen's picture leaves out the rows a sheet hides when they run to its
+// top or bottom edge. The part is static because the draw task reads it
+// after this returns; only the one screen being drawn uses it.
+static const lv_image_dsc_t* visibleRows(const lv_image_dsc_t* img, lv_area_t& at) {
+  static lv_image_dsc_t part;
+  int32_t r0 = 0, r1 = (int32_t)img->header.h - 1;
+  int32_t h1 = s_hiddenY1 - at.y1, h2 = s_hiddenY2 - at.y1;
+  if (h1 > h2) return img;
+  if (h1 <= r0) r0 = h2 + 1;
+  else if (h2 >= r1) r1 = h1 - 1;
+  else return img;
+  if (r0 > r1) return nullptr;
+  part = *img;
+  part.data = img->data + r0 * img->header.stride;
+  part.header.h = (uint32_t)(r1 - r0 + 1);
+  part.data_size = part.header.h * img->header.stride;
+  at.y1 += r0;
+  at.y2 = at.y1 + (int32_t)part.header.h - 1;
+  return &part;
+}
+
+template <bool BLURRED>
+static void drawBackdrop(lv_event_t* e) {
+  if (!wallpaper().has()) return;
+  lv_obj_t* obj = (lv_obj_t*)lv_event_get_current_target(e);
+  const lv_image_dsc_t* img = BLURRED ? wallpaper().blurred() : wallpaper().sharp();
+  lv_area_t at;
+  lv_obj_get_coords((lv_obj_t*)lv_event_get_user_data(e), &at);
+  at.x2 = at.x1 + (int32_t)img->header.w - 1;
+  at.y2 = at.y1 + (int32_t)img->header.h - 1;
+  if (!BLURRED && lv_obj_get_parent(obj) == nullptr) img = visibleRows(img, at);
+  if (img != nullptr) {
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.src = img;
+    lv_obj_get_coords(obj, &d.image_area);
+    d.clip_radius = lv_obj_get_style_radius(obj, LV_PART_MAIN);
+    lv_draw_image(lv_event_get_layer(e), &d, &at);
+  }
+  // Instead of obj's fill and border, which the picture would only cover:
+  // a full-screen fill under it costs a drag frame several ms. obj's style
+  // still reports it opaque, so nothing under it is drawn either.
+  lv_event_stop_processing(e);
+}
+
+void wallpaperBackdrop(lv_obj_t* obj, lv_obj_t* frame, bool blurred) {
+  lv_obj_add_event_cb(obj, blurred ? drawBackdrop<true> : drawBackdrop<false>,
+                      (lv_event_code_t)(LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS), frame);
+}
+
+Token wallInk(Token t) {
+  if (!wallpaper().has()) return t;
+  return t == Token::Text ? Token::OnImage : t == Token::TextDim ? Token::OnImageDim : t;
+}
+
+// USER_3: ink (or, with USER_4, glass) that fitWallInk() picks. USER_4: a
+// zone whose children follow its judgment.
+static const lv_obj_flag_t WALL_INK = LV_OBJ_FLAG_USER_3;
+static const lv_obj_flag_t WALL_ZONE = LV_OBJ_FLAG_USER_4;
+
+static bool onImageInk(Token t) {
+  return t == Token::OnImage || t == Token::OnImageDim || t == Token::OnImageDark || t == Token::OnImageDarkDim;
+}
+
+static void markInk(lv_obj_t* l, Token color) {
+  if (onImageInk(color)) lv_obj_add_flag(l, WALL_INK);
+  else lv_obj_remove_flag(l, WALL_INK);
+}
+
 lv_obj_t* label(lv_obj_t* parent, Type type, Token color, const char* text) {
   lv_obj_t* l = lv_label_create(parent);
   if (type != Type::Body) lv_obj_add_style(l, theme::textStyle(type), 0);
   if (color != Token::Text) lv_obj_add_style(l, theme::colorStyle(color), 0);
+  markInk(l, color);
   lv_label_set_text(l, text);
   return l;
 }
@@ -63,8 +152,53 @@ lv_obj_t* iconLabel(lv_obj_t* parent, theme::Icon icon, int px, Token color) {
   lv_obj_t* l = lv_label_create(parent);
   lv_obj_add_style(l, theme::iconStyle(px), 0);
   if (color != Token::Text) lv_obj_add_style(l, theme::colorStyle(color), 0);
+  markInk(l, color);
   lv_label_set_text(l, theme::icon(icon));
   return l;
+}
+
+void wallZone(lv_obj_t* obj) { lv_obj_add_flag(obj, WALL_ZONE); }
+
+static void setGlassTone(lv_obj_t* obj, WallInk ink) {
+  bool light = ink == WallInk::Dark;
+  lv_obj_remove_style(obj, theme::style(light ? Style::Glass : Style::GlassLight), 0);
+  lv_obj_remove_style(obj, theme::style(light ? Style::GlassPressed : Style::GlassLightPressed), LV_STATE_PRESSED);
+  lv_obj_add_style(obj, theme::style(light ? Style::GlassLight : Style::Glass), 0);
+  lv_obj_add_style(obj, theme::style(light ? Style::GlassLightPressed : Style::GlassPressed), LV_STATE_PRESSED);
+}
+
+static bool dimInk(lv_obj_t* l) {
+  lv_color_t c = lv_obj_get_style_text_color(l, LV_PART_MAIN);
+  return lv_color_eq(c, theme::color(Token::OnImageDim)) || lv_color_eq(c, theme::color(Token::OnImageDarkDim));
+}
+
+static void fitInk(lv_obj_t* obj, const WallInk* inherited) {
+  WallInk ink;
+  bool ownJudgment = inherited == nullptr && lv_obj_has_flag(obj, WALL_ZONE);
+  bool marked = lv_obj_has_flag(obj, WALL_INK);
+  if (ownJudgment || (marked && inherited == nullptr)) {
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    ink = wallpaper().inkAt(a);
+  } else if (inherited != nullptr) {
+    ink = *inherited;
+  }
+  if (marked && lv_obj_has_flag(obj, WALL_ZONE)) {
+    setGlassTone(obj, ink);
+  } else if (marked) {
+    bool dim = dimInk(obj);
+    setColor(obj, ink == WallInk::Dark ? (dim ? Token::OnImageDarkDim : Token::OnImageDark)
+                                       : (dim ? Token::OnImageDim : Token::OnImage));
+  }
+  const WallInk* pass = ownJudgment || inherited != nullptr ? &ink : nullptr;
+  uint32_t n = lv_obj_get_child_count(obj);
+  for (uint32_t i = 0; i < n; i++) fitInk(lv_obj_get_child(obj, (int32_t)i), pass);
+}
+
+void fitWallInk(lv_obj_t* root) {
+  if (root == nullptr || !wallpaper().has()) return;
+  lv_obj_update_layout(root);
+  fitInk(root, nullptr);
 }
 
 lv_obj_t* iconTile(lv_obj_t* parent, int size, theme::Icon icon, int glyphPx) {
@@ -94,8 +228,9 @@ void setType(lv_obj_t* l, Type type) {
 }
 
 void setColor(lv_obj_t* l, Token color) {
-  for (int t = 0; t <= (int)Token::OnDanger; t++) lv_obj_remove_style(l, theme::colorStyle((Token)t), 0);
+  for (int t = 0; t <= (int)Token::GlassLight; t++) lv_obj_remove_style(l, theme::colorStyle((Token)t), 0);
   lv_obj_add_style(l, theme::colorStyle(color), 0);
+  markInk(l, color);
 }
 
 void oneLine(lv_obj_t* l) {
@@ -418,6 +553,41 @@ void setCardInset(lv_obj_t* c, bool on) {
   if (on) lv_obj_add_style(c, theme::style(Style::Inset), 0);
   else lv_obj_remove_style(c, theme::style(Style::Inset), 0);
   lv_obj_set_style_radius(c, theme::radius(theme::Radius::Card), 0);
+}
+
+void setGlass(lv_obj_t* obj) {
+  lv_obj_add_style(obj, theme::style(Style::Glass), 0);
+  lv_obj_add_style(obj, theme::style(Style::GlassPressed), LV_STATE_PRESSED);
+  lv_obj_add_flag(obj, (lv_obj_flag_t)(WALL_INK | WALL_ZONE));
+}
+
+lv_obj_t* thumbnail(lv_obj_t* parent, const char* name, lv_event_cb_t onClick, void* ctx) {
+  lv_obj_t* t = box(parent);
+  lv_obj_add_flag(t, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_style(t, theme::style(Style::AppIconPressed), LV_STATE_PRESSED);
+  lv_obj_set_size(t, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  // Room for the ring, which is drawn outside the picture.
+  lv_obj_set_style_pad_all(t, theme::space(1), 0);
+  lv_obj_set_style_pad_row(t, theme::space(1), 0);
+  lv_obj_set_flex_flow(t, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(t, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_add_style(lv_image_create(t), theme::style(Style::Thumb), 0);
+  label(t, Type::Caption, Token::TextDim, name);
+  lv_obj_add_event_cb(t, onClick, LV_EVENT_CLICKED, ctx);
+  return t;
+}
+
+void setThumbnail(lv_obj_t* thumb, const lv_image_dsc_t* img, int w, int h) {
+  lv_obj_t* pic = lv_obj_get_child(thumb, 0);
+  lv_image_set_src(pic, img);
+  lv_obj_set_size(pic, w, h);
+}
+
+void setThumbChecked(lv_obj_t* thumb, bool on) {
+  lv_obj_t* pic = lv_obj_get_child(thumb, 0);
+  if (on) lv_obj_add_style(pic, theme::style(Style::ThumbOn), 0);
+  else lv_obj_remove_style(pic, theme::style(Style::ThumbOn), 0);
+  setColor(lv_obj_get_child(thumb, 1), on ? Token::Text : Token::TextDim);
 }
 
 lv_obj_t* ring(lv_obj_t* parent, int size) {

@@ -16,8 +16,19 @@ namespace theme {
 static Scheme s_scheme = Scheme::Dark;
 
 // Indexed by Token.
-static const uint32_t DARK[] = {0x0B0F1A, 0x151B29, 0x202838, 0xE8ECF5, 0x8A93A8, 0x6EA8FE, 0x0B0F1A, 0xF87171, 0x0B0F1A, 0x5FD3A6};
-static const uint32_t LIGHT[] = {0xF3F0EB, 0xFFFFFF, 0xE7E1D8, 0x1B1A18, 0x6A655E, 0x2563EB, 0xFFFFFF, 0xDC2626, 0xFFFFFF, 0x0B7A54};
+// The on-image tokens follow the picture, not the scheme, so they are the
+// same in both.
+static const uint32_t DARK[] = {0x0B0F1A, 0x151B29, 0x202838, 0xE8ECF5, 0x8A93A8, 0x6EA8FE, 0x0B0F1A,
+                                0xF87171, 0x0B0F1A, 0x5FD3A6, 0xF4F6FA, 0xC3CAD8, 0x05070C,
+                                0x11141B, 0x3A4150, 0xF4F6FA};
+static const uint32_t LIGHT[] = {0xF3F0EB, 0xFFFFFF, 0xE7E1D8, 0x1B1A18, 0x6A655E, 0x2563EB, 0xFFFFFF,
+                                 0xDC2626, 0xFFFFFF, 0x0B7A54, 0xF4F6FA, 0xC3CAD8, 0x05070C,
+                                 0x11141B, 0x3A4150, 0xF4F6FA};
+// Frosted glass strength, by Scheme: white needs more to read as a surface.
+static const uint8_t FROST_OPA[] = {140, 166};
+// A Glass card over the wallpaper, at rest and pressed, by Scheme.
+static const uint8_t GLASS_OPA[] = {110, 110};
+static const uint8_t GLASS_PRESSED_OPA[] = {170, 170};
 
 // 2048 tiles 2..4096, fill then ink. Only the two smallest follow the scheme;
 // from 8 up the fill is saturated enough to carry white ink on either.
@@ -101,9 +112,9 @@ static const char* const ICONS[] = {
 
 static const uint8_t SPACE[] = {2, 4, 6, 8, 10, 12, 16};
 
-static const int STYLE_COUNT = (int)Style::AppIconPressed + 1;
+static const int STYLE_COUNT = (int)Style::ThumbOn + 1;
 static const int TYPE_COUNT = (int)Type::Numeral + 1;
-static const int TOKEN_COUNT = (int)Token::Calm + 1;
+static const int TOKEN_COUNT = (int)Token::GlassLight + 1;
 static lv_style_t s_styles[STYLE_COUNT];
 static lv_style_t s_text[TYPE_COUNT];
 static lv_style_t s_color[TOKEN_COUNT];
@@ -257,6 +268,23 @@ static void build() {
   // Fades the icon and its label together: opa reaches the children without
   // a layer.
   lv_style_set_opa(&st[(int)Style::AppIconPressed], LV_OPA_60);
+  surface(&st[(int)Style::Glass], Token::Glass, radius(Radius::Card), false);
+  lv_style_set_bg_opa(&st[(int)Style::Glass], GLASS_OPA[(int)s_scheme]);
+  lv_style_set_border_width(&st[(int)Style::Glass], 0);
+  surface(&st[(int)Style::GlassPressed], Token::Glass, -1, false);
+  lv_style_set_bg_opa(&st[(int)Style::GlassPressed], GLASS_PRESSED_OPA[(int)s_scheme]);
+  surface(&st[(int)Style::GlassLight], Token::GlassLight, radius(Radius::Card), false);
+  lv_style_set_bg_opa(&st[(int)Style::GlassLight], GLASS_OPA[(int)s_scheme]);
+  lv_style_set_border_width(&st[(int)Style::GlassLight], 0);
+  surface(&st[(int)Style::GlassLightPressed], Token::GlassLight, -1, false);
+  lv_style_set_bg_opa(&st[(int)Style::GlassLightPressed], GLASS_PRESSED_OPA[(int)s_scheme]);
+  // None's thumbnail is the plain screen it stands for; a picture covers
+  // the fill and the border.
+  surface(&st[(int)Style::Thumb], Token::Bg, radius(Radius::Button), true);
+  lv_style_t* thumbOn = &st[(int)Style::ThumbOn];
+  lv_style_set_outline_width(thumbOn, 2);
+  lv_style_set_outline_pad(thumbOn, 2);
+  lv_style_set_outline_color(thumbOn, color(Token::Accent));
   // The transition sits on both ends so the fade runs into and out of press.
   static const Style FADED[] = {Style::Card, Style::Button, Style::AccentButton, Style::ListRow,
                                 Style::PressedOnBg, Style::PressedOnSurface, Style::Chip, Style::ChipOn,
@@ -395,6 +423,8 @@ lv_color_t color(Token t) {
   const uint32_t* pal = s_scheme == Scheme::Dark ? DARK : LIGHT;
   return lv_color_hex(pal[(int)t]);
 }
+
+lv_opa_t frostOpa() { return FROST_OPA[(int)s_scheme]; }
 
 static const lv_font_t* baseFont(Type t) {
   switch (t) {

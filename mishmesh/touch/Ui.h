@@ -30,6 +30,33 @@ void slidOff(lv_event_t* e);
 lv_obj_t* newScreen();
 // A bare container for layout: not scrollable, not clickable.
 lv_obj_t* box(lv_obj_t* parent);
+// Covers the whole glass, status bar and sheets too, while the loop blocks on
+// work it cannot split (redrawing the wallpaper). Already rendered when this
+// returns; delete it when the work is done.
+lv_obj_t* busyCover(const char* text);
+// The wallpaper as obj's background, pinned to frame (the glass, or a holder
+// a screen carries) instead of to obj: a sheet is a window onto the blurred
+// copy that lines up with the sharp one however far it is pulled, with no
+// work per move. One opaque blit in place of obj's own fill and border, its
+// corners cut to obj's radius. While the wallpaper is None obj keeps its own
+// look.
+void wallpaperBackdrop(lv_obj_t* obj, lv_obj_t* frame, bool blurred);
+// Rows of the glass an opaque sheet hides right now, from an edge (y1 > y2:
+// none). A screen's picture leaves them out: a drag frame would otherwise
+// blit it in full under the sheet's own.
+void wallpaperHidden(int32_t y1, int32_t y2);
+// t over the wallpaper when one is shown (Text and TextDim become the
+// on-image ink); anything else, or no wallpaper, t itself. A label or icon
+// given on-image ink is marked for fitWallInk().
+theme::Token wallInk(theme::Token t);
+// The marked text under root takes light or dark ink from the picture under
+// it, and glass (setGlass) the matching fill; text inside glass or a
+// wallZone() follows that instead of measuring for itself. Lays root out
+// first. Again after the picture or the layout changes.
+void fitWallInk(lv_obj_t* root);
+// One judgment for everything inside obj (a bar row), so its pieces never
+// disagree.
+void wallZone(lv_obj_t* obj);
 lv_obj_t* label(lv_obj_t* parent, theme::Type type, theme::Token color, const char* text);
 lv_obj_t* iconLabel(lv_obj_t* parent, theme::Icon icon, int px, theme::Token color);
 // A square with one glyph centered in it (child 0); the caller adds the shape
@@ -118,6 +145,17 @@ void setAction(lv_obj_t* button, theme::Icon icon, const char* text);
 // A tappable card in the screen color instead of the surface one (a city
 // where it is night).
 void setCardInset(lv_obj_t* card, bool on);
+// A card or tile on the wallpaper: see-through glass instead of its surface,
+// dark until fitWallInk() finds a bright picture under it. Its text takes
+// wallInk().
+void setGlass(lv_obj_t* obj);
+
+// A picker's thumbnail above its name; tapping calls onClick. setThumbnail
+// shows img at w x h (nullptr: a plain screen, for None) and can run again
+// with the same buffer redrawn; setThumbChecked rings the current one.
+lv_obj_t* thumbnail(lv_obj_t* parent, const char* name, lv_event_cb_t onClick, void* ctx);
+void setThumbnail(lv_obj_t* thumb, const lv_image_dsc_t* img, int w, int h);
+void setThumbChecked(lv_obj_t* thumb, bool on);
 
 // Progress ring: an lv_arc that only shows, never takes a drag. Its value is
 // in permille, filled clockwise from the top.

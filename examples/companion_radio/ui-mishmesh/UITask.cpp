@@ -329,6 +329,9 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   _wifiDriver.setHostname(nodeName());
   _wifi.begin(&_wifiDriver, &_theStorage);
 #endif
+#ifdef MISHMESH_SD_MMC
+  _sd.begin(MISHMESH_SD_CLK, MISHMESH_SD_CMD, MISHMESH_SD_D0, [] { return board.sdCardInserted(); });
+#endif
 #ifdef MISHMESH_TOUCH_UI
   // No onboarding wizard on touch yet: a fresh node starts on home.
   // Without a shell the radio keeps running; the panel just stays on the splash.
@@ -502,6 +505,9 @@ void UITask::tickUnreadReminder() {
 }
 
 void UITask::loop() {
+#ifdef MISHMESH_SD_MMC
+  _sd.poll(millis());
+#endif
 #ifdef MISHMESH_WIFI
   _wifi.loop(millis());
   if (uint32_t t = _ntp.loop(_wifi.online() && autoTimeSync())) rtc_clock.setCurrentTime(t);

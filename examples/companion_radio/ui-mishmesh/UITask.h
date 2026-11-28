@@ -27,6 +27,9 @@
   #include <mishmesh/net/Esp32WifiDriver.h>
   #include <mishmesh/net/Esp32NtpSync.h>
 #endif
+#ifdef MISHMESH_SD_MMC
+  #include <mishmesh/esp32/Esp32SdCard.h>
+#endif
 #include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/core/RetryEngine.h>
 #include <mishmesh/core/UnreadReminder.h>
@@ -151,6 +154,9 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
   mishmesh::WifiService _wifi;
   mishmesh::Esp32NtpSync _ntp;
 #endif
+#ifdef MISHMESH_SD_MMC
+  mishmesh::Esp32SdCard _sd;
+#endif
 
   // Repeating chirp for unread messages (Settings > Messages > Repeat alert).
   // Armed by the notification router, which also records the chat whose tone the
@@ -229,6 +235,21 @@ public:
   mishmesh::WifiService* wifi() override { return &_wifi; }
   bool wifiEnabled() const override { return _wifi.enabled(); }
   bool wifiOnline() const override { return _wifi.online(); }
+#endif
+#ifdef MISHMESH_SD_MMC
+  mishmesh::SdCard* sdCard() override { return &_sd; }
+#endif
+#ifdef MISHMESH_TOUCH_UI
+  uint8_t wallpaperIndex() const override {
+    const NodePrefs* p = the_mesh.getNodePrefs();
+    return p ? p->wallpaper : 0;
+  }
+  void setWallpaperIndex(uint8_t i) override {
+    NodePrefs* p = the_mesh.getNodePrefs();
+    if (!p || p->wallpaper == i) return;
+    p->wallpaper = i;
+    the_mesh.savePrefs();
+  }
 #endif
 #if defined(MISHMESH_TOUCH_UI) && defined(MISHMESH_TOUCH_ROTATION)
   bool rotationSupported() const override { return true; }
