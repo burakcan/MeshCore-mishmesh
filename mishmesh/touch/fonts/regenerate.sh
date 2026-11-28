@@ -24,3 +24,6 @@ $CONV --bpp 4 --size 10 --no-compress --format lvgl --font Inter-SemiBold.ttf -r
 for s in 14 16 18 24; do
   $CONV --bpp 4 --size $s --no-compress --format lvgl --font Lucide.ttf -r "$ICONS" --lv-font-name lucide_$s -o lucide_$s.c
 done
+# 32 px holds only the app icons (Chat, Users, Radio, Clock, Activity, Gamepad, Settings, Info).
+APP_ICONS="0xE11A,0xE1A4,0xE146,0xE08B,0xE038,0xE0E2,0xE158,0xE0FE"
+$CONV --bpp 4 --size 32 --no-compress --format lvgl --font Lucide.ttf -r "$APP_ICONS" --lv-font-name lucide_32 -o lucide_32.c

@@ -1,6 +1,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "Ui.h"
+#include "AppCatalog.h"
 #include <string.h>
 
 namespace mishmesh {
@@ -20,6 +21,18 @@ bool turned(lv_event_t* e) {
   lv_obj_t* obj = (lv_obj_t*)lv_event_get_target(e);
   bool tallNow = lv_obj_get_height(obj) > lv_obj_get_width(obj);
   return tallNow != (lv_area_get_height(was) > lv_area_get_width(was));
+}
+
+bool releasedOn(lv_event_t* e) {
+  lv_indev_t* indev = lv_indev_active();
+  if (indev == nullptr) return false;
+  lv_point_t p;
+  lv_indev_get_point(indev, &p);
+  return lv_obj_hit_test((lv_obj_t*)lv_event_get_current_target(e), &p);
+}
+
+void slidOff(lv_event_t* e) {
+  if (!releasedOn(e)) lv_obj_remove_state((lv_obj_t*)lv_event_get_current_target(e), LV_STATE_PRESSED);
 }
 
 lv_obj_t* newScreen() {
@@ -52,6 +65,22 @@ lv_obj_t* iconLabel(lv_obj_t* parent, theme::Icon icon, int px, Token color) {
   if (color != Token::Text) lv_obj_add_style(l, theme::colorStyle(color), 0);
   lv_label_set_text(l, theme::icon(icon));
   return l;
+}
+
+lv_obj_t* iconTile(lv_obj_t* parent, int size, theme::Icon icon, int glyphPx) {
+  lv_obj_t* t = box(parent);
+  lv_obj_set_size(t, size, size);
+  lv_obj_center(iconLabel(t, icon, glyphPx, Token::Text));
+  return t;
+}
+
+lv_obj_t* appTile(lv_obj_t* parent, int app, theme::Style shape, int size, int glyphPx) {
+  lv_obj_t* t = iconTile(parent, size, apps::icon((apps::App)app), glyphPx);
+  lv_obj_add_flag(t, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+  lv_obj_add_style(t, theme::style(shape), 0);
+  lv_obj_add_style(t, theme::appColorStyle(app), 0);
+  lv_obj_add_style(lv_obj_get_child(t, 0), theme::appInkStyle(app), 0);
+  return t;
 }
 
 void setText(lv_obj_t* l, const char* text) {

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <mishmesh/core/TouchGesture.h>
 #include <mishmesh/core/GatedSource.h>
+#include <mishmesh/core/PullMath.h>
 #include <vector>
 
 using namespace mishmesh;
@@ -290,6 +291,68 @@ TEST(TouchGesture, ThresholdsAreConfigurable) {
   ty = 80; loop(1050);                // 20 px: under the 24 px swipe threshold
   tch = false; loop(1100);
   EXPECT_TRUE(got.empty());
+}
+
+// Pull sheets: the decisions behind drag-to-open, kept free of LVGL.
+TEST(PullMath, BottomOpensOnlyOnUpwardDrag) {
+  EXPECT_FALSE(pull::startsPull(pull::Edge::Bottom, false, 20));
+  EXPECT_FALSE(pull::startsPull(pull::Edge::Bottom, false, -8));
+  EXPECT_TRUE(pull::startsPull(pull::Edge::Bottom, false, -9));
+  EXPECT_TRUE(pull::startsPull(pull::Edge::Bottom, true, 9));
+}
+
+TEST(PullMath, TopOpensOnlyOnDownwardDrag) {
+  EXPECT_TRUE(pull::startsPull(pull::Edge::Top, false, 9));
+  EXPECT_FALSE(pull::startsPull(pull::Edge::Top, false, -20));
+}
+
+TEST(PullMath, SmallWobbleIsStillATap) {
+  for (int32_t dy = -8; dy <= 8; dy++) {
+    EXPECT_FALSE(pull::startsPull(pull::Edge::Top, false, dy));
+    EXPECT_FALSE(pull::startsPull(pull::Edge::Bottom, false, dy));
+  }
+}
+
+TEST(PullMath, FollowClamps) {
+  EXPECT_EQ(50, pull::follow(pull::Edge::Bottom, 0, -50, 200));
+  EXPECT_EQ(200, pull::follow(pull::Edge::Bottom, 150, -100, 200));
+  EXPECT_EQ(0, pull::follow(pull::Edge::Bottom, 20, 100, 200));
+  EXPECT_EQ(30, pull::follow(pull::Edge::Top, 0, 30, 200));
+}
+
+TEST(PullMath, SettlesByFlickThenHalfWay) {
+  EXPECT_TRUE(pull::settlesOpen(pull::Edge::Bottom, 10, 200, -9));
+  EXPECT_FALSE(pull::settlesOpen(pull::Edge::Bottom, 190, 200, 9));
+  EXPECT_TRUE(pull::settlesOpen(pull::Edge::Bottom, 101, 200, 0));
+  EXPECT_FALSE(pull::settlesOpen(pull::Edge::Bottom, 100, 200, 0));
+  EXPECT_TRUE(pull::settlesOpen(pull::Edge::Top, 10, 200, 9));
+}
+
+TEST(PullMath, ScrimScales) {
+  EXPECT_EQ(0, pull::scrimOpa(0, 200, 153));
+  EXPECT_EQ(153, pull::scrimOpa(200, 200, 153));
+  EXPECT_EQ(76, pull::scrimOpa(100, 200, 153));
+  EXPECT_EQ(0, pull::scrimOpa(50, 0, 153));
+}
+
+TEST(PullMath, SecondSheetCannotStartWhileOneOwnsThePress) {
+  pull::PressOwner o;
+  int a, b;
+  EXPECT_TRUE(o.claim(&a));
+  EXPECT_FALSE(o.claim(&b));
+  o.release(&b);
+  EXPECT_FALSE(o.claim(&b));
+  o.release(&a);
+  EXPECT_TRUE(o.claim(&b));
+}
+
+TEST(PullMath, NewPressClearsTheOwner) {
+  pull::PressOwner o;
+  int a, b;
+  EXPECT_TRUE(o.claim(&a));
+  o.clear();
+  EXPECT_TRUE(o.claim(&b));
+  EXPECT_FALSE(o.claim(&a));
 }
 
 int main(int argc, char** argv) {

@@ -2,7 +2,7 @@
 
 #ifdef MISHMESH_TOUCH_UI
 
-#include "AppsScreen.h"
+#include "AppCatalog.h"
 #include "Nav.h"
 #include <lvgl.h>
 #include <mishmesh/core/UiPrefs.h>
@@ -13,11 +13,10 @@ namespace touch {
 // Which apps the home screen's first three buttons open.
 class HomeSettingsScreen {
 public:
-  lv_obj_t* build(Nav* nav, AppsScreen::AvailableFn available);
+  lv_obj_t* build(Nav* nav);
 
 private:
   Nav* _nav = nullptr;
-  AppsScreen::AvailableFn _available = nullptr;
   lv_obj_t* _values[UiPrefs::TOUCH_SHORTCUTS] = {};
   // Sheet row i maps to _apps[i]; row 0 is always "None".
   const char* _rows[UiPrefs::TOUCH_APP_COUNT + 1] = {};

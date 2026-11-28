@@ -39,6 +39,9 @@ enum class Style : uint8_t {
   Ring, RingOn, RingCalm, Wheel, WheelSelected, CalmFill,
   // A panel in the phase color, and ink (OnAccent) for what sits on it.
   PanelFocus, PanelRest, PanelInk,
+  // Launcher icon shapes (rounded square, 64 and 48 px); the color comes from appColorStyle.
+  // AppIconPressed goes on the pressable that holds one, for LV_STATE_PRESSED.
+  AppIcon, DockIcon, AppIconPressed,
 };
 
 // Builds the shared styles and installs them as the display's LVGL theme;
@@ -51,15 +54,23 @@ Scheme scheme();
 lv_style_t* style(Style s);
 lv_style_t* textStyle(Type t);
 lv_style_t* colorStyle(Token t);
-// Lucide at 14, 16, 18 or 24 px; other sizes get 16.
+// Lucide at 14, 16, 18, 24 or 32 px; other sizes get 16. The 32 px atlas
+// holds only the app icons (see apps::icon), nothing else renders at 32.
 lv_style_t* iconStyle(int px);
+// Fill and ink of app index 0..7 (apps::App order). Identical in both
+// schemes: an app keeps its color, only the chrome around it changes.
+lv_style_t* appColorStyle(int app);
+// The ink alone, for a glyph on the fill: a label takes the theme's text
+// color for itself, so it does not inherit the ink from appColorStyle.
+lv_style_t* appInkStyle(int app);
 // A 2048 tile holding 2^exp (fill and ink): cool for small values, warming
 // toward 2048. Exponents past the palette share its last entry.
 lv_style_t* tileStyle(int exp);
 
 lv_color_t color(Token t);
 const lv_font_t* font(Type t);
-// Lucide glyphs at 14, 16, 18 or 24 px; other sizes fall back to 16.
+// Lucide glyphs at 14, 16, 18, 24 or 32 px (32 is the app icons only); other
+// sizes fall back to 16.
 const lv_font_t* iconFont(int px);
 // Type t that draws Lucide glyphs at px through its fallback, centered on
 // its line: for widgets with one font for text and icons (button matrix keys).

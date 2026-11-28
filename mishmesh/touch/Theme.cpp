@@ -2,10 +2,11 @@
 
 #include "Theme.h"
 #include "emoji/Emoji.h"
+#include <mishmesh/core/UiPrefs.h>
 
 extern "C" {
 extern const lv_font_t inter_caption, inter_small, inter_body, inter_body_strong,
-    inter_title, inter_display, inter_badge, inter_numeral, lucide_14, lucide_16, lucide_18, lucide_24;
+    inter_title, inter_display, inter_badge, inter_numeral, lucide_14, lucide_16, lucide_18, lucide_24, lucide_32;
 }
 
 namespace mishmesh {
@@ -27,6 +28,14 @@ static const uint32_t TILE_HIGH[][2] = {
   {0x2F7FD8, 0xFFFFFF}, {0x1696A8, 0xFFFFFF}, {0x169C78, 0xFFFFFF}, {0x58A83A, 0xFFFFFF},
   {0xD9A21B, 0x1B1A18}, {0xE5811F, 0xFFFFFF}, {0xE25A2B, 0xFFFFFF}, {0xD63A44, 0xFFFFFF},
   {0xC92E86, 0xFFFFFF}, {0x7D45D6, 0xFFFFFF},
+};
+
+// Indexed by apps::App: fill then ink.
+static const int APP_COLORS = 8;
+static_assert(APP_COLORS == UiPrefs::TOUCH_APP_COUNT, "one app color per apps::App");
+static const uint32_t APP_PALETTE[APP_COLORS][2] = {
+  {0x2F7FD8, 0xFFFFFF}, {0x169C78, 0xFFFFFF}, {0xE5811F, 0xFFFFFF}, {0x7D45D6, 0xFFFFFF},
+  {0x1696A8, 0xFFFFFF}, {0xD9A21B, 0x1B1A18}, {0x5A6478, 0xFFFFFF}, {0xC92E86, 0xFFFFFF},
 };
 
 static const char* const ICONS[] = {
@@ -92,13 +101,15 @@ static const char* const ICONS[] = {
 
 static const uint8_t SPACE[] = {2, 4, 6, 8, 10, 12, 16};
 
-static const int STYLE_COUNT = (int)Style::PanelInk + 1;
+static const int STYLE_COUNT = (int)Style::AppIconPressed + 1;
 static const int TYPE_COUNT = (int)Type::Numeral + 1;
 static const int TOKEN_COUNT = (int)Token::Calm + 1;
 static lv_style_t s_styles[STYLE_COUNT];
 static lv_style_t s_text[TYPE_COUNT];
 static lv_style_t s_color[TOKEN_COUNT];
-static lv_style_t s_icon[4];
+static lv_style_t s_icon[5];
+static lv_style_t s_app[APP_COLORS];
+static lv_style_t s_appInk[APP_COLORS];
 static lv_style_t s_tile[TILE_STYLES];
 static bool s_ready = false;
 static lv_theme_t* s_theme = nullptr;
@@ -239,6 +250,13 @@ static void build() {
   lv_style_set_border_width(&st[(int)Style::PanelRest], 0);
   surface(&st[(int)Style::PanelInk], Token::OnAccent, radius(Radius::Button), false);
   lv_style_set_border_width(&st[(int)Style::PanelInk], 0);
+  lv_style_set_radius(&st[(int)Style::AppIcon], 18);
+  lv_style_set_radius(&st[(int)Style::DockIcon], 14);
+  lv_style_set_border_width(&st[(int)Style::AppIcon], 0);
+  lv_style_set_border_width(&st[(int)Style::DockIcon], 0);
+  // Fades the icon and its label together: opa reaches the children without
+  // a layer.
+  lv_style_set_opa(&st[(int)Style::AppIconPressed], LV_OPA_60);
   // The transition sits on both ends so the fade runs into and out of press.
   static const Style FADED[] = {Style::Card, Style::Button, Style::AccentButton, Style::ListRow,
                                 Style::PressedOnBg, Style::PressedOnSurface, Style::Chip, Style::ChipOn,
@@ -322,10 +340,18 @@ void begin(lv_display_t* disp) {
     lv_style_init(&s_text[i]);
     lv_style_set_text_font(&s_text[i], font((Type)i));
   }
-  static const int ICON_PX[] = {14, 16, 18, 24};
-  for (int i = 0; i < 4; i++) {
+  static const int ICON_PX[] = {14, 16, 18, 24, 32};
+  for (int i = 0; i < 5; i++) {
     lv_style_init(&s_icon[i]);
     lv_style_set_text_font(&s_icon[i], iconFont(ICON_PX[i]));
+  }
+  for (int i = 0; i < APP_COLORS; i++) {
+    lv_style_init(&s_app[i]);
+    lv_style_set_bg_opa(&s_app[i], LV_OPA_COVER);
+    lv_style_set_bg_color(&s_app[i], lv_color_hex(APP_PALETTE[i][0]));
+    lv_style_set_text_color(&s_app[i], lv_color_hex(APP_PALETTE[i][1]));
+    lv_style_init(&s_appInk[i]);
+    lv_style_set_text_color(&s_appInk[i], lv_color_hex(APP_PALETTE[i][1]));
   }
   build();
   s_ready = true;
@@ -346,7 +372,17 @@ Scheme scheme() { return s_scheme; }
 lv_style_t* style(Style s) { return &s_styles[(int)s]; }
 lv_style_t* textStyle(Type t) { return &s_text[(int)t]; }
 lv_style_t* colorStyle(Token t) { return &s_color[(int)t]; }
-lv_style_t* iconStyle(int px) { return &s_icon[px == 14 ? 0 : px == 18 ? 2 : px == 24 ? 3 : 1]; }
+lv_style_t* iconStyle(int px) { return &s_icon[px == 14 ? 0 : px == 18 ? 2 : px == 24 ? 3 : px == 32 ? 4 : 1]; }
+
+lv_style_t* appColorStyle(int app) {
+  if (app < 0 || app >= APP_COLORS) app = 0;
+  return &s_app[app];
+}
+
+lv_style_t* appInkStyle(int app) {
+  if (app < 0 || app >= APP_COLORS) app = 0;
+  return &s_appInk[app];
+}
 
 lv_style_t* tileStyle(int exp) {
   int i = exp - 1;
@@ -394,6 +430,7 @@ const lv_font_t* iconFont(int px) {
   if (px == 14) return &lucide_14;
   if (px == 18) return &lucide_18;
   if (px == 24) return &lucide_24;
+  if (px == 32) return &lucide_32;
   return &lucide_16;
 }
 

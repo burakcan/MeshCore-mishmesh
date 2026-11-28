@@ -20,6 +20,7 @@
 namespace mishmesh {
 namespace touch {
 
+using theme::Style;
 using theme::Token;
 using theme::Type;
 
@@ -28,7 +29,9 @@ static const uint32_t BANNER_MS = 4000;
 static const uint32_t BANNER_SLIDE_MS = 180;
 static const uint32_t MODAL_FADE_MS = 120;
 static const uint32_t SLIDE_MS = 220;
-static const int QUICK_H = 40;
+static const int MODAL_BTN_H = 40;
+static const int DOCK_ICON = 48;
+static const int DOCK_GLYPH = 24;
 static const int MAX_INDICATORS = 8;
 // Nobody reads a lock screen for long: it goes dark sooner than the rest.
 static const uint32_t LOCK_IDLE_MS = 10000;
@@ -53,10 +56,13 @@ bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const Apple
   _rotApplied = uiPrefs().rotation();
 #endif
   theme::begin(lv_display_get_default());
+  // Sheets hang off the glass, which gives the top layer content to scroll:
+  // a drag on one would elastic-scroll the layer, status bar and all.
+  lv_obj_remove_flag(lv_layer_top(), LV_OBJ_FLAG_SCROLLABLE);
   // Mono's dark-mode preference picks the touch scheme too.
   theme::setScheme(uiPrefs().darkMode() ? theme::Scheme::Dark : theme::Scheme::Light);
   if (panel != nullptr && panel->supportsBrightness()) panel->setBrightness((uint8_t)uiPrefs().backlight());
-  if (_sound != nullptr && _sound->hasFineVolume()) _sound->setFineVolume((uint8_t)uiPrefs().volume());
+  if (ctx.sound != nullptr && ctx.sound->hasFineVolume()) ctx.sound->setFineVolume((uint8_t)uiPrefs().volume());
   state::begin();
   _panel = panel;
   _app = ctx.app;
@@ -116,6 +122,7 @@ void TouchShell::loop(uint32_t nowMs) {
 void TouchShell::sleep(uint32_t nowMs) {
   if (!_on) return;
   _drawer.closeNow();
+  _appDrawer.closeNow();
   if (uiPrefs().lockScreen() && !_lock.shown()) {
     // A sheet or a confirm belongs to the screen the lock now covers.
     closeSheet();
@@ -170,9 +177,10 @@ void TouchShell::readBack(lv_indev_t* indev, lv_indev_data_t* data) {
 }
 
 void TouchShell::focusTop() {
-  // In the order they stack: a banner shows over the drawer, so Back closes it first.
+  // In the order they stack: a banner shows over the drawers, so Back closes it
+  // first. Only one drawer is out at a time.
   lv_obj_t* top = _modal ? _modal : _sheet ? _sheet : _banner ? _banner : _lock.shown() ? _lock.root()
-                 : _drawerScrim ? _drawerScrim : _screen;
+                 : _drawerScrim ? _drawerScrim : _appDrawerScrim ? _appDrawerScrim : _screen;
   if (top != nullptr) lv_group_focus_obj(top);
 }
 
@@ -219,6 +227,9 @@ void TouchShell::buildBar() {
   // Rebuilt only when the set changes, not every second.
   lv_subject_add_observer_obj(state::indicatorsChanged(), indicatorsChanged, icons, this);
   lv_label_bind_text(label(_bar, Type::Caption, Token::TextDim, ""), state::battery(), nullptr);
+  // The app drawer sits lowest on the top layer, under quick settings and
+  // the status bar, which are built after it.
+  _appDrawer.begin(this);
   _drawer.begin(_bar, _app, _sound, _panel, this);
 }
 
@@ -232,8 +243,12 @@ void TouchShell::showBar(bool shown) {
 void TouchShell::push(ScreenId id, bool keepBelow) {
   if (_depth >= MAX_DEPTH) return;
   if (keepBelow) _kept[_depth - 1] = _screen;
+  // Nothing opens under the app drawer unless it is riding a launch.
+  if (!_appDrawer.lent()) _appDrawer.closeNow();
+  // An app slides in over Home; deeper screens push the one before aside.
+  lv_screen_load_anim_t anim = _depth == 1 ? LV_SCREEN_LOAD_ANIM_OVER_LEFT : LV_SCREEN_LOAD_ANIM_MOVE_LEFT;
   _stack[_depth++] = id;
-  show(id, LV_SCREEN_LOAD_ANIM_MOVE_LEFT, 0, !keepBelow);
+  show(id, anim, 0, !keepBelow);
 }
 
 void TouchShell::pop() {
@@ -242,15 +257,17 @@ void TouchShell::pop() {
   _depth--;
   lv_obj_t* kept = _kept[_depth - 1];
   _kept[_depth - 1] = nullptr;
+  lv_screen_load_anim_t anim = _depth == 1 ? LV_SCREEN_LOAD_ANIM_OUT_RIGHT : LV_SCREEN_LOAD_ANIM_MOVE_RIGHT;
   if (kept != nullptr) {
     closeSheet();
     if (_confirmFn != nullptr) closeModal();
-    load(kept, LV_SCREEN_LOAD_ANIM_MOVE_RIGHT, 0, false);
+    load(kept, anim, 0, false);
   }
-  else show(_stack[_depth - 1], LV_SCREEN_LOAD_ANIM_MOVE_RIGHT);
+  else show(_stack[_depth - 1], anim);
 }
 
 void TouchShell::goHome() {
+  _backToDrawer = false;
   for (int i = _depth - 1; i > 0; i--) leaving(_stack[i]);
   for (int i = 0; i < MAX_DEPTH; i++) {
     if (_kept[i] != nullptr) lv_obj_delete(_kept[i]);
@@ -420,7 +437,6 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
   lv_obj_t* scr = nullptr;
   switch (id) {
     case ScreenId::Home: scr = buildHome(); break;
-    case ScreenId::Apps: scr = _apps.build(appAvailable, appOpened, backFromScreen, this); break;
     case ScreenId::Messages: scr = _messagesScreen.build(_messages, _app, chatOpened, backFromScreen, settingsFromMessages, this); break;
     case ScreenId::Thread:
       _chatSvc = _threadSvc ? _threadSvc : _messages;
@@ -451,7 +467,7 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
     case ScreenId::ContactsSettings: scr = _contactsSettings.build(_contacts, this); break;
     case ScreenId::Settings: scr = _settings.build(_app, this); break;
     case ScreenId::DisplaySettings: scr = _displaySettings.build(_app, _panel, this); break;
-    case ScreenId::HomeSettings: scr = _homeSettings.build(this, appAvailable); break;
+    case ScreenId::HomeSettings: scr = _homeSettings.build(this); break;
     case ScreenId::BatterySettings: scr = _batterySettings.build(_app, this); break;
     case ScreenId::AdvertSettings: scr = _advertSettings.build(_app, this); break;
     case ScreenId::Radio: scr = _radio.build(_app, this); break;
@@ -470,6 +486,13 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
     case ScreenId::TextEntry:
       scr = _textEntry.build(_storage, this, _text.title, _text.initial, _text.maxBytes, _text.done, _text.ctx);
       break;
+  }
+  // Like the mono app menu: an app opened from the drawer goes back to it,
+  // already open on Home as the app slides off.
+  if (id == ScreenId::Home && _backToDrawer) {
+    _backToDrawer = false;
+    _appDrawer.openNow();
+    _appDrawer.lendTo(scr, false);
   }
   load(scr, anim, delay, true, deleteOld);
 }
@@ -549,6 +572,9 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_t* preview = label(unread, Type::Small, Token::TextDim, "");
   oneLine(preview);
   lv_label_bind_text(preview, state::unreadPreview(), nullptr);
+  _drawer.pullFrom(unread);
+  _appDrawer.pullFrom(unread);
+  lv_obj_add_event_cb(unread, slidOff, LV_EVENT_PRESSING, nullptr);
   lv_subject_add_observer_obj(state::unreadCount(), unreadShown, unread, nullptr);
 
   lv_obj_t* spacer = box(scr);
@@ -556,24 +582,23 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_set_width(spacer, LV_PCT(100));
 
   lv_obj_t* row = box(scr);
-  lv_obj_set_size(row, LV_PCT(100), QUICK_H);
+  lv_obj_set_size(row, LV_PCT(100), DOCK_ICON);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(row, theme::space(3), 0);
-  // An empty or unavailable slot leaves no gap; the others share its room.
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  // An empty or unavailable slot leaves no gap; the others share the row.
   for (int i = 0; i < UiPrefs::TOUCH_SHORTCUTS; i++) {
     int app = uiPrefs().touchShortcut(i);
-    if (app == UiPrefs::SHORTCUT_NONE || !appAvailable((AppsScreen::App)app)) continue;
-    lv_obj_t* b = button(row, shortcutClicked, this);
+    if (app == UiPrefs::SHORTCUT_NONE || !apps::available((apps::App)app)) continue;
+    lv_obj_t* b = appTile(row, app, Style::DockIcon, DOCK_ICON, DOCK_GLYPH);
     lv_obj_set_user_data(b, (void*)(uintptr_t)app);
-    lv_obj_set_height(b, LV_PCT(100));
-    lv_obj_set_flex_grow(b, 1);
-    lv_obj_center(iconLabel(b, AppsScreen::appIcon((AppsScreen::App)app), 18, Token::Text));
+    pressTarget(b, shortcutClicked);
   }
-  lv_obj_t* grid = button(row, openApps, this);
-  lv_obj_set_height(grid, LV_PCT(100));
-  lv_obj_set_flex_grow(grid, 1);
-  lv_obj_center(iconLabel(grid, theme::Icon::Grid, 18, Token::Text));
+  lv_obj_t* grid = iconTile(row, DOCK_ICON, theme::Icon::Grid, DOCK_GLYPH);
+  lv_obj_add_style(grid, theme::style(Style::Card), 0);
+  lv_obj_add_style(grid, theme::style(Style::DockIcon), 0);
+  pressTarget(grid, openApps);
   _drawer.pullFrom(scr);
+  _appDrawer.pullFrom(scr);
   return scr;
 }
 
@@ -589,6 +614,18 @@ void TouchShell::drawerClosed() {
   focusTop();
 }
 
+void TouchShell::appDrawerOpened(lv_obj_t* scrim) {
+  _appDrawerScrim = scrim;
+  lv_group_add_obj(_keys, scrim);
+  focusTop();
+}
+
+void TouchShell::appDrawerClosed() {
+  if (_appDrawerScrim != nullptr) lv_group_remove_obj(_appDrawerScrim);
+  _appDrawerScrim = nullptr;
+  focusTop();
+}
+
 void TouchShell::themeChanged() {
   theme::setScheme(uiPrefs().darkMode() ? theme::Scheme::Dark : theme::Scheme::Light);
 }
@@ -599,27 +636,55 @@ void TouchShell::unreadShown(lv_observer_t* o, lv_subject_t* s) {
   fadeShow(card, lv_subject_get_int(s) > 0);
 }
 
+// A tap on a dock icon still launches; a swipe that starts on one pulls
+// whichever sheet it heads for.
+void TouchShell::pressTarget(lv_obj_t* obj, lv_event_cb_t onClick) {
+  _drawer.pullFrom(obj);
+  _appDrawer.pullFrom(obj);
+  lv_obj_add_event_cb(obj, onClick, LV_EVENT_CLICKED, this);
+  lv_obj_add_event_cb(obj, slidOff, LV_EVENT_PRESSING, nullptr);
+  lv_obj_add_style(obj, theme::style(Style::AppIconPressed), LV_STATE_PRESSED);
+}
+
+bool TouchShell::pulled() const { return _drawer.dragged() || _appDrawer.dragged(); }
+
 void TouchShell::openMessages(lv_event_t* e) {
-  ((TouchShell*)lv_event_get_user_data(e))->push(ScreenId::Messages);
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  if (self->pulled() || !releasedOn(e)) return;
+  self->push(ScreenId::Messages);
 }
 
 void TouchShell::openApps(lv_event_t* e) {
-  ((TouchShell*)lv_event_get_user_data(e))->push(ScreenId::Apps);
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  if (self->pulled() || !releasedOn(e)) return;
+  self->_appDrawer.open();
 }
 
-bool TouchShell::appAvailable(AppsScreen::App app) {
-  return app == AppsScreen::App::Messages || app == AppsScreen::App::Contacts || app == AppsScreen::App::Clock ||
-         app == AppsScreen::App::Settings || app == AppsScreen::App::Game2048;
+// The drawer stays up on Home while the app slides in over both, then goes
+// back shut; Back is the app's from the start.
+void TouchShell::launchApp(apps::App app) {
+  if (_depth == 1 && _screen != nullptr) {
+    _backToDrawer = true;
+    _appDrawer.lendTo(_screen, true);
+    appDrawerClosed();
+  }
+  openApp(app);
+  // Nothing was pushed (an app without a touch screen): no transition will
+  // hand the drawer back.
+  if (_depth == 1 && _appDrawer.lent()) {
+    _backToDrawer = false;
+    _appDrawer.takeBack();
+  }
 }
 
-void TouchShell::appOpened(void* self, AppsScreen::App app) { ((TouchShell*)self)->openApp(app); }
+void TouchShell::appDrawerMoved(int32_t offset, int32_t height) { _drawer.coverHint(offset, height); }
 
-void TouchShell::openApp(AppsScreen::App app) {
-  if (app == AppsScreen::App::Messages) push(ScreenId::Messages);
-  else if (app == AppsScreen::App::Contacts) push(ScreenId::Contacts);
-  else if (app == AppsScreen::App::Settings) push(ScreenId::Settings);
-  else if (app == AppsScreen::App::Game2048) push(ScreenId::Game2048);
-  else if (app == AppsScreen::App::Clock) {
+void TouchShell::openApp(apps::App app) {
+  if (app == apps::App::Messages) push(ScreenId::Messages);
+  else if (app == apps::App::Contacts) push(ScreenId::Contacts);
+  else if (app == apps::App::Settings) push(ScreenId::Settings);
+  else if (app == apps::App::Game2048) push(ScreenId::Game2048);
+  else if (app == apps::App::Clock) {
     _clock.resetTab();
     push(ScreenId::Clock);
   }
@@ -627,8 +692,9 @@ void TouchShell::openApp(AppsScreen::App app) {
 
 void TouchShell::shortcutClicked(lv_event_t* e) {
   TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  if (self->pulled() || !releasedOn(e)) return;
   int app = (int)(uintptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e));
-  self->openApp((AppsScreen::App)app);
+  self->openApp((apps::App)app);
 }
 
 void TouchShell::chatOpened(void* self, const ConvoKey& key) {
@@ -747,10 +813,10 @@ void TouchShell::showModal(const char* title, const char* body, ClockEvent clock
     lv_obj_set_width(b, LV_PCT(100));
   }
   if (action == nullptr) {
-    lv_obj_set_size(accentButton(c, "Dismiss", modalDismiss, this), LV_PCT(100), QUICK_H);
+    lv_obj_set_size(accentButton(c, "Dismiss", modalDismiss, this), LV_PCT(100), MODAL_BTN_H);
   } else {
     lv_obj_t* row = box(c);
-    lv_obj_set_size(row, LV_PCT(100), QUICK_H);
+    lv_obj_set_size(row, LV_PCT(100), MODAL_BTN_H);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, theme::space(3), 0);
     lv_obj_t* cancel = button(row, modalDismiss, this);
@@ -1007,7 +1073,7 @@ void TouchShell::pollDevSerial() {
     }
 #endif
     else if (strcmp(line, "MESSAGES") == 0) push(ScreenId::Messages);
-    else if (strcmp(line, "APPS") == 0) push(ScreenId::Apps);
+    else if (strcmp(line, "APPS") == 0) _appDrawer.open();
     else if (strcmp(line, "GAME") == 0) {
       if (_stack[_depth - 1] != ScreenId::Game2048) push(ScreenId::Game2048);
       Serial.println("GAME ok");
@@ -1026,6 +1092,25 @@ void TouchShell::pollDevSerial() {
       push(ScreenId::Thread);
     }
     else if (strcmp(line, "BACK") == 0) pop();
+    else if (strcmp(line, "BACKS") == 0) {
+      // BACK, timed through the slide.
+      lvPortStatsReset();
+      pop();
+      settle(SLIDE_MS + 100);
+      lvPortStatsPrint("BACK");
+    }
+    else if (strncmp(line, "TAPS ", 5) == 0) {
+      // TAP, timed through whatever slide it starts.
+      int x = 0, y = 0;
+      if (sscanf(line + 5, "%d %d", &x, &y) == 2) {
+        lvPortStatsReset();
+        lvPortFakeTouch(true, x, y);
+        settle(80);
+        lvPortFakeTouch(false, x, y);
+        settle(SLIDE_MS + 100);
+        lvPortStatsPrint("TAP");
+      }
+    }
     else if (strcmp(line, "NOSLEEP") == 0) _autoOffMs = 0;
     else if (strncmp(line, "AUTOTIME ", 9) == 0 && _app != nullptr) _app->setAutoTimeSync(line[9] == '1');
     else if (strcmp(line, "TIME") == 0 && _app != nullptr) {
@@ -1081,11 +1166,15 @@ void TouchShell::pollDevSerial() {
         a = c = 160;
       }
       if (n == 2 || n == 4) {
+        lvPortStatsReset();
         for (int i = 0; i <= 12; i++) {
           lvPortFakeTouch(true, a + (c - a) * i / 12, b + (d - b) * i / 12);
           settle(16);
         }
         lvPortFakeTouch(false, c, d);
+        // Through a sheet's snap, so the stats cover the whole gesture.
+        settle(250);
+        lvPortStatsPrint("DRAG");
       }
     }
     else if (strncmp(line, "TAP ", 4) == 0 || strncmp(line, "HOLD ", 5) == 0) {

@@ -23,11 +23,7 @@ static const int DOT_TALL = 26;
 static const int ROUND = 38;
 static const int SLIDER_H = 38;
 static const int HANDLE_W = 36;
-static const uint32_t SNAP_MS = 200;
 static const uint32_t FLASH_MS = 2000;
-static const int32_t DRAG_START = 8;   // px before a press becomes a pull
-static const int32_t FLICK = 8;        // px per input sample (~500 px/s) that counts as a flick
-static const lv_opa_t SCRIM_OPA = LV_OPA_60;
 
 // Children of a pill, and of its text, in the order pill() creates them.
 enum { PILL_DOT, PILL_TEXT };
@@ -76,12 +72,6 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
   lv_obj_set_size(_hint, HANDLE_W, 4);
   lv_obj_align(_hint, LV_ALIGN_TOP_MID, 0, 3 - lv_obj_get_style_pad_top(statusBar, LV_PART_MAIN));
 
-  _scrim = box(top);
-  lv_obj_add_flag(_scrim, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN));
-  lv_obj_remove_flag(_scrim, LV_OBJ_FLAG_CLICK_FOCUSABLE);
-  lv_obj_set_size(_scrim, LV_PCT(100), LV_PCT(100));
-  lv_obj_add_style(_scrim, theme::style(Style::Scrim), 0);
-
   // The panel runs up behind the status bar, which stays on top of it.
   _panel = box(top);
   lv_obj_add_flag(_panel, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN));
@@ -95,7 +85,6 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
   lv_obj_set_style_pad_bottom(_panel, theme::space(2), 0);
   lv_obj_set_flex_flow(_panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(_panel, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_user_data(_panel, this);
 
   // Bluetooth and GPS as pills, the sliders with their buttons, then Wi-Fi and
   // Advert.
@@ -119,7 +108,7 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
   roundLook(_mute);
   lv_obj_center(iconLabel(_mute, Icon::VolumeOff, 18, Token::Text));
   lv_obj_add_event_cb(_mute, muteClicked, LV_EVENT_CLICKED, this);
-  lv_obj_add_event_cb(_mute, dragEvent, LV_EVENT_ALL, this);
+  _sheet.feed(_mute);
   _bottom = row(_panel);
   for (int t = 0; t < n; t++)
     if (all[t] == QuickTile::Wifi) pill(_bottom, all[t]);
@@ -135,36 +124,22 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
   lv_obj_add_style(handle, theme::style(Style::SwitchTrack), 0);
   lv_obj_set_size(handle, HANDLE_W, 4);
 
-  lv_obj_update_layout(_panel);
-  _height = lv_obj_get_height(_panel);
-  setY(-_height);
-  _target = -_height;
+  _timer = lv_timer_create(tick, 1000, this);
+  lv_timer_pause(_timer);
+  _sheet.begin(pull::Edge::Top, _panel, 0, this, moved, this);
   lv_obj_move_foreground(statusBar);
 
   pullFrom(statusBar);
-  lv_obj_add_event_cb(_scrim, dragEvent, LV_EVENT_ALL, this);
-  lv_obj_add_event_cb(_panel, dragEvent, LV_EVENT_ALL, this);
-  lv_obj_add_event_cb(_scrim, scrimClicked, LV_EVENT_CLICKED, this);
-  lv_obj_add_event_cb(_scrim, cancel, LV_EVENT_CANCEL, this);
   lv_obj_add_event_cb(top, layerResized, LV_EVENT_SIZE_CHANGED, this);
-  lv_obj_add_event_cb(_panel, panelResized, LV_EVENT_SIZE_CHANGED, this);
-  _timer = lv_timer_create(tick, 1000, this);
-  lv_timer_pause(_timer);
 }
 
-// The press stays with obj while the finger moves over the scrim and panel
-// it brings out; an object is not press-locked by default.
-void Drawer::pullFrom(lv_obj_t* obj) {
-  lv_obj_add_flag(obj, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_PRESS_LOCK));
-  lv_obj_remove_flag(obj, LV_OBJ_FLAG_CLICK_FOCUSABLE);
-  lv_obj_add_event_cb(obj, dragEvent, LV_EVENT_ALL, this);
-}
+void Drawer::pullFrom(lv_obj_t* obj) { _sheet.pullFrom(obj); }
 
 // Landscape: Bluetooth and GPS above the sliders, Wi-Fi and Advert below.
 // Portrait packs them two to a row above the sliders, in the order Bluetooth,
 // Wi-Fi, GPS, Advert, with tighter insides so "Bluetooth" still fits half a
 // row. A pill left alone keeps its half: the filler takes the other. The panel
-// is sized after layout, in panelResized().
+// is sized after layout, when the sheet sees its new height.
 void Drawer::arrange() {
   static const QuickTile PORTRAIT_ORDER[] = {QuickTile::Ble, QuickTile::Wifi, QuickTile::Gps, QuickTile::Advert};
   static const QuickTile LANDSCAPE_ORDER[] = {QuickTile::Ble, QuickTile::Gps, QuickTile::Wifi, QuickTile::Advert};
@@ -212,27 +187,11 @@ void Drawer::pillShape(lv_obj_t* b, QuickTile t, bool tall) {
 }
 
 // Turned with the drawer up or down: the scrim and panel follow the layer by
-// themselves, the pills rearrange, and the panel's new height arrives in
-// panelResized().
+// themselves, the pills rearrange, and the sheet picks up the panel's new
+// height.
 void Drawer::layerResized(lv_event_t* e) {
   Drawer* d = (Drawer*)lv_event_get_user_data(e);
   if (lv_event_get_target(e) == lv_layer_top() && turned(e)) d->arrange();
-}
-
-// Open stays open and shut stays shut at the new height.
-void Drawer::panelResized(lv_event_t* e) {
-  Drawer* d = (Drawer*)lv_event_get_user_data(e);
-  if (d->_panel != lv_event_get_target(e)) return;
-  int32_t h = lv_obj_get_height(d->_panel);
-  if (h == d->_height) return;
-  bool open = d->_target == 0;
-  lv_anim_delete(d->_panel, animY);
-  d->_dragging = false;
-  d->_height = h;
-  d->_target = open ? 0 : -h;
-  d->setY(d->_target);
-  // A close cut short here never reaches animDone().
-  if (!open) d->release();
 }
 
 // A round button; on (checked) fills with the accent.
@@ -282,7 +241,7 @@ void Drawer::track(lv_obj_t* b, QuickTile t) {
   lv_obj_set_user_data(b, (void*)(intptr_t)i);
   lv_obj_add_event_cb(b, tileShort, LV_EVENT_SHORT_CLICKED, this);
   if (t == QuickTile::Advert || t == QuickTile::Wifi) lv_obj_add_event_cb(b, tileLong, LV_EVENT_LONG_PRESSED, this);
-  lv_obj_add_event_cb(b, dragEvent, LV_EVENT_ALL, this);
+  _sheet.feed(b);
 }
 
 // A thick slider, the fill rounded at its end and the icon inside the track,
@@ -369,7 +328,7 @@ void Drawer::apply(int v, bool save) {
 // Mute remembers the level it took away.
 void Drawer::muteClicked(lv_event_t* e) {
   Drawer* d = (Drawer*)lv_event_get_user_data(e);
-  if (d->_dragged || d->_snd == nullptr) return;
+  if (d->_sheet.dragged() || d->_snd == nullptr) return;
   int now = d->level();
   if (now > 0) d->_unmuted = now;
   d->apply(now > 0 ? 0 : (d->_unmuted > 0 ? d->_unmuted : (d->_fine ? 60 : 2)), true);
@@ -385,134 +344,42 @@ void Drawer::brightnessChanged(lv_event_t* e) {
   uiPrefs().setBacklight(v);
 }
 
-// The scrim darkens with how far the panel is out.
-void Drawer::setY(int32_t y) {
-  if (y > 0) y = 0;
-  if (y < -_height) y = -_height;
-  _y = y;
-  lv_obj_set_y(_panel, y);
-  lv_opa_t opa = (lv_opa_t)((int32_t)SCRIM_OPA * (_height + y) / (_height > 0 ? _height : 1));
-  lv_obj_set_style_bg_opa(_scrim, opa, 0);
-  // The panel brings its own handle; the hint fades out as it comes.
-  lv_obj_set_style_opa(_hint, (lv_opa_t)(LV_OPA_COVER - opa * LV_OPA_COVER / SCRIM_OPA), 0);
-  bool shown = y > -_height;
-  if (shown != _shown) {
-    _shown = shown;
-    if (shown) {
-      lv_obj_remove_flag(_scrim, LV_OBJ_FLAG_HIDDEN);
-      lv_obj_remove_flag(_panel, LV_OBJ_FLAG_HIDDEN);
-      refresh();
-      lv_timer_resume(_timer);
-    } else {
-      lv_obj_add_flag(_scrim, LV_OBJ_FLAG_HIDDEN);
-      lv_obj_add_flag(_panel, LV_OBJ_FLAG_HIDDEN);
-      lv_timer_pause(_timer);
-    }
+// The panel brings its own handle; the hint fades out as it comes. The
+// tiles only refresh while the panel is out.
+void Drawer::moved(void* ctx, int32_t offset, int32_t height) {
+  Drawer* d = (Drawer*)ctx;
+  d->_hintOwn = (lv_opa_t)(LV_OPA_COVER - pull::scrimOpa(offset, height, LV_OPA_COVER));
+  d->showHint();
+  bool shown = offset > 0;
+  if (shown == d->_shown) return;
+  d->_shown = shown;
+  if (shown) {
+    d->refresh();
+    lv_timer_resume(d->_timer);
+  } else {
+    lv_timer_pause(d->_timer);
   }
 }
 
-void Drawer::animY(void* panel, int32_t y) {
-  ((Drawer*)lv_obj_get_user_data((lv_obj_t*)panel))->setY(y);
+// The app drawer rising takes the hint away too; the bar cannot pull while
+// it is out.
+void Drawer::coverHint(int32_t offset, int32_t height) {
+  _hintCover = (lv_opa_t)(LV_OPA_COVER - pull::scrimOpa(offset, height, LV_OPA_COVER));
+  showHint();
 }
 
-void Drawer::animDone(lv_anim_t* a) {
-  Drawer* d = (Drawer*)lv_anim_get_user_data(a);
-  if (d->_target != 0) d->release();
+// The app drawer is built first and reports its offset before the bar's
+// hint exists.
+void Drawer::showHint() {
+  if (_hint == nullptr) return;
+  lv_obj_set_style_opa(_hint, _hintOwn < _hintCover ? _hintOwn : _hintCover, 0);
 }
 
-// The shell is told once when the drawer starts opening and once when it is
-// gone, however it closes.
-void Drawer::release() {
-  if (!_announced) return;
-  _announced = false;
-  _host->drawerClosed();
-}
+void Drawer::sheetOpened(PullSheet*, lv_obj_t* scrim) { _host->drawerOpened(scrim); }
 
-void Drawer::snap(bool open) {
-  int32_t to = open ? 0 : -_height;
-  _target = to;
-  if (open && !_announced) {
-    _announced = true;
-    _host->drawerOpened(_scrim);
-  }
-  lv_anim_t a;
-  lv_anim_init(&a);
-  lv_anim_set_var(&a, _panel);
-  lv_anim_set_exec_cb(&a, animY);
-  lv_anim_set_values(&a, _y, to);
-  lv_anim_set_duration(&a, SNAP_MS);
-  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-  lv_anim_set_completed_cb(&a, animDone);
-  lv_anim_set_user_data(&a, this);
-  lv_anim_start(&a);
-}
+void Drawer::sheetClosed(PullSheet*) { _host->drawerClosed(); }
 
-void Drawer::closeNow() {
-  if (_panel == nullptr) return;
-  lv_anim_delete(_panel, animY);
-  _dragging = false;
-  _target = -_height;
-  setY(-_height);
-  release();
-}
-
-// The status bar, Home, the scrim, the panel and the tiles all feed one drag: a press that
-// moves far enough vertically becomes a pull, and the release decides open or
-// shut. A press alone leaves a running snap alone.
-void Drawer::dragEvent(lv_event_t* e) {
-  Drawer* d = (Drawer*)lv_event_get_user_data(e);
-  lv_event_code_t code = lv_event_get_code(e);
-  // Home can be replaced mid-pull; settle where the finger left the panel.
-  if (code == LV_EVENT_DELETE) {
-    if (d->_dragging) {
-      d->_dragging = false;
-      d->snap(d->_y > -d->_height / 2);
-    }
-    return;
-  }
-  if (code != LV_EVENT_PRESSED && code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED &&
-      code != LV_EVENT_PRESS_LOST)
-    return;
-  lv_indev_t* indev = lv_indev_active();
-  if (indev == nullptr || lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER) return;
-  lv_point_t p;
-  lv_indev_get_point(indev, &p);
-  if (code == LV_EVENT_PRESSED) {
-    d->_pressY = p.y;
-    d->_dragging = false;
-    d->_dragged = false;
-    return;
-  }
-  int32_t dy = p.y - d->_pressY;
-  if (code == LV_EVENT_PRESSING) {
-    if (!d->_dragging) {
-      bool opening = d->_target != 0;
-      if (!(opening && dy > DRAG_START) && !(!opening && dy < -DRAG_START)) return;
-      // The pull takes over from wherever a snap had got to.
-      lv_anim_delete(d->_panel, animY);
-      d->_dragging = d->_dragged = true;
-      d->_pressY = p.y;
-      d->_pressPanelY = d->_y;
-      dy = 0;
-    }
-    d->setY(d->_pressPanelY + dy);
-    return;
-  }
-  if (!d->_dragging) return;
-  d->_dragging = false;
-  lv_point_t v;
-  lv_indev_get_vect(indev, &v);
-  bool open = v.y > FLICK ? true : v.y < -FLICK ? false : d->_y > -d->_height / 2;
-  d->snap(open);
-}
-
-// A tap below the panel closes it; a drag that started there does not count.
-void Drawer::scrimClicked(lv_event_t* e) {
-  Drawer* d = (Drawer*)lv_event_get_user_data(e);
-  if (lv_event_get_target(e) == d->_scrim && !d->_dragged) d->snap(false);
-}
-
-void Drawer::cancel(lv_event_t* e) { ((Drawer*)lv_event_get_user_data(e))->snap(false); }
+void Drawer::closeNow() { _sheet.closeNow(); }
 
 void Drawer::activate(int i, bool longPress) {
   // Wi-Fi's settings: on a hold, or when switching on has nothing to join.
@@ -535,13 +402,13 @@ void Drawer::activate(int i, bool longPress) {
 
 void Drawer::tileShort(lv_event_t* e) {
   Drawer* d = (Drawer*)lv_event_get_user_data(e);
-  if (d->_dragged) return;
+  if (d->_sheet.dragged()) return;
   d->activate((int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e)), false);
 }
 
 void Drawer::tileLong(lv_event_t* e) {
   Drawer* d = (Drawer*)lv_event_get_user_data(e);
-  if (d->_dragged) return;
+  if (d->_sheet.dragged()) return;
   d->activate((int)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e)), true);
 }
 

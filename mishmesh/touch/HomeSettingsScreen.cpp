@@ -8,9 +8,8 @@
 namespace mishmesh {
 namespace touch {
 
-lv_obj_t* HomeSettingsScreen::build(Nav* nav, AppsScreen::AvailableFn available) {
+lv_obj_t* HomeSettingsScreen::build(Nav* nav) {
   _nav = nav;
-  _available = available;
   lv_obj_t* scr = newScreen();
   lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
   header(scr, "Home", backClicked, this);
@@ -27,7 +26,7 @@ lv_obj_t* HomeSettingsScreen::build(Nav* nav, AppsScreen::AvailableFn available)
 
 void HomeSettingsScreen::setValue(int slot) {
   int app = uiPrefs().touchShortcut(slot);
-  setText(_values[slot], app == UiPrefs::SHORTCUT_NONE ? "None" : AppsScreen::appLabel((AppsScreen::App)app));
+  setText(_values[slot], app == UiPrefs::SHORTCUT_NONE ? "None" : apps::label((apps::App)app));
 }
 
 void HomeSettingsScreen::rowClicked(lv_event_t* e) {
@@ -39,8 +38,8 @@ void HomeSettingsScreen::rowClicked(lv_event_t* e) {
   self->_apps[0] = UiPrefs::SHORTCUT_NONE;
   int n = 1;
   for (int a = 0; a < UiPrefs::TOUCH_APP_COUNT; a++) {
-    if (!self->_available((AppsScreen::App)a)) continue;
-    self->_rows[n] = AppsScreen::appLabel((AppsScreen::App)a);
+    if (!apps::available((apps::App)a)) continue;
+    self->_rows[n] = apps::label((apps::App)a);
     self->_apps[n] = a;
     if (a == current) checked = n;
     n++;

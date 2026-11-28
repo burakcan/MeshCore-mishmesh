@@ -3,7 +3,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "AdvertSettingsScreen.h"
-#include "AppsScreen.h"
+#include "AppDrawer.h"
 #include "BatterySettingsScreen.h"
 #include "ChatSettingsScreen.h"
 #include "CityPickerScreen.h"
@@ -47,9 +47,10 @@ namespace touch {
 
 // The LVGL UI for touch panels. Screens are built when shown and deleted when
 // left, except a thread kept alive under Compose, Path or its settings. The
-// status bar and drawer are built once at the bottom of the top layer, so they
-// stay over every screen and under alerts, banners and sheets.
-class TouchShell : public UiShell, private Nav, private Drawer::Host, private LockScreen::Host {
+// status bar and both drawers are built once at the bottom of the top layer,
+// so they stay over every screen and under alerts, banners and sheets.
+class TouchShell : public UiShell, private Nav, private Drawer::Host, private AppDrawer::Host,
+                   private LockScreen::Host {
 public:
   // panel is the variant's driver for the same LGFX device: it owns panel
   // sleep and the backlight.
@@ -75,7 +76,7 @@ public:
 
 private:
   enum class ScreenId : uint8_t {
-    Home, Apps, Messages, Thread, Compose, Path, ChatSettings, MessagesSettings, Share, QuickReplies, TextEntry,
+    Home, Messages, Thread, Compose, Path, ChatSettings, MessagesSettings, Share, QuickReplies, TextEntry,
     Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, PomodoroSetup, Wheel,
     CityPicker, Settings, DisplaySettings, HomeSettings, BatterySettings, AdvertSettings, Radio,
     Experimental, SystemInfo, Game2048
@@ -112,12 +113,14 @@ private:
   MessagesService* _chatSvc = nullptr;     // what the open thread reads
   Drawer _drawer;
   lv_obj_t* _drawerScrim = nullptr;   // while the drawer is open
+  AppDrawer _appDrawer;
+  lv_obj_t* _appDrawerScrim = nullptr;
+  bool _backToDrawer = false;   // the open app came from the app drawer
   lv_obj_t* _bar = nullptr;
   // The bar's left side: the node name on Home, which has the big clock,
   // the time everywhere else.
   lv_obj_t* _barName = nullptr;
   lv_obj_t* _barTime = nullptr;
-  AppsScreen _apps;
   MessagesScreen _messagesScreen;
   ThreadScreen _thread;
   ComposeScreen _compose;
@@ -206,6 +209,8 @@ private:
             bool deleteOld = true);
   bool keepOnWake(ScreenId id) const;
   lv_obj_t* buildHome();
+  void pressTarget(lv_obj_t* obj, lv_event_cb_t onClick);
+  bool pulled() const;
   void closeBanner();
   void showModal(const char* title, const char* body, ClockEvent clock, const char* action = nullptr);
   void closeModal();
@@ -219,6 +224,10 @@ private:
   void back(int levels = 1) override;
   void drawerOpened(lv_obj_t* scrim) override;
   void drawerClosed() override;
+  void appDrawerOpened(lv_obj_t* scrim) override;
+  void appDrawerClosed() override;
+  void appDrawerMoved(int32_t offset, int32_t height) override;
+  void launchApp(apps::App app) override;
   void themeChanged() override;
   void changed() override { refreshState(); }
   void alert(const char* title, const char* body) override;
@@ -264,10 +273,8 @@ private:
   static void openMessages(lv_event_t* e);
   static void unreadShown(lv_observer_t* o, lv_subject_t* s);
   static void openApps(lv_event_t* e);
-  static bool appAvailable(AppsScreen::App app);
-  static void appOpened(void* self, AppsScreen::App app);
   static void shortcutClicked(lv_event_t* e);
-  void openApp(AppsScreen::App app);
+  void openApp(apps::App app);
   static void chatOpened(void* self, const ConvoKey& key);
   static void backFromScreen(void* self);
   static void backClicked(lv_event_t* e);

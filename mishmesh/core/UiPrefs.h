@@ -77,11 +77,12 @@ public:
   bool lockScreen() const { return _lock; }
   void setLockScreen(bool on);
 
-  // Touch home shortcuts: AppsScreen::App ids (kept as plain ints so core does
-  // not include touch headers), or SHORTCUT_NONE for an empty slot ("uihs").
+  // Touch home shortcuts: apps::App ids (touch/AppCatalog.h; plain ints so
+  // core does not include touch headers), or SHORTCUT_NONE for an empty slot
+  // ("uihs").
   static constexpr int TOUCH_SHORTCUTS = 3;
   static constexpr int SHORTCUT_NONE = -1;
-  static constexpr int TOUCH_APP_COUNT = 8;   // must match AppsScreen::App
+  static constexpr int TOUCH_APP_COUNT = 8;   // must match apps::App
   int  touchShortcut(int slot) const;
   void setTouchShortcut(int slot, int app);
 

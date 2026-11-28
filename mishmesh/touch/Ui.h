@@ -20,6 +20,11 @@ bool portrait();
 // before its children are laid out again, so such a handler sets layout
 // (flow, cells, sizes) and must not read laid-out sizes.
 bool turned(lv_event_t* e);
+// A press-locked object reports CLICKED wherever the finger lifts: a tap
+// handler checks releasedOn(), and slidOff, on LV_EVENT_PRESSING, un-dims it
+// once the finger leaves.
+bool releasedOn(lv_event_t* e);
+void slidOff(lv_event_t* e);
 
 // Content starts under the shell's status bar, which floats over every screen.
 lv_obj_t* newScreen();
@@ -27,6 +32,13 @@ lv_obj_t* newScreen();
 lv_obj_t* box(lv_obj_t* parent);
 lv_obj_t* label(lv_obj_t* parent, theme::Type type, theme::Token color, const char* text);
 lv_obj_t* iconLabel(lv_obj_t* parent, theme::Icon icon, int px, theme::Token color);
+// A square with one glyph centered in it (child 0); the caller adds the shape
+// and fill. Not clickable: the caller makes it so.
+lv_obj_t* iconTile(lv_obj_t* parent, int size, theme::Icon icon, int glyphPx);
+// A launcher icon: iconTile in the app's own color and ink. shape is AppIcon
+// or DockIcon. Overflow stays visible because the drawer hangs a badge over
+// the icon's corner.
+lv_obj_t* appTile(lv_obj_t* parent, int app, theme::Style shape, int size, int glyphPx);
 // Setting a label relays out its parents even when the text is the same, so
 // periodic refreshes only touch what changed.
 void setText(lv_obj_t* l, const char* text);
