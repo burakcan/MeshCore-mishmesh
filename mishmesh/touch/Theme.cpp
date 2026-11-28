@@ -18,6 +18,17 @@ static Scheme s_scheme = Scheme::Dark;
 static const uint32_t DARK[] = {0x0B0F1A, 0x151B29, 0x202838, 0xE8ECF5, 0x8A93A8, 0x6EA8FE, 0x0B0F1A, 0xF87171, 0x0B0F1A, 0x5FD3A6};
 static const uint32_t LIGHT[] = {0xF3F0EB, 0xFFFFFF, 0xE7E1D8, 0x1B1A18, 0x6A655E, 0x2563EB, 0xFFFFFF, 0xDC2626, 0xFFFFFF, 0x0B7A54};
 
+// 2048 tiles 2..4096, fill then ink. Only the two smallest follow the scheme;
+// from 8 up the fill is saturated enough to carry white ink on either.
+static const int TILE_STYLES = 12;
+static const uint32_t TILE_DARK_LOW[][2] = {{0x26324A, 0xE8ECF5}, {0x2F4466, 0xE8ECF5}};
+static const uint32_t TILE_LIGHT_LOW[][2] = {{0xE4E9F2, 0x1B1A18}, {0xCBD8EE, 0x1B1A18}};
+static const uint32_t TILE_HIGH[][2] = {
+  {0x2F7FD8, 0xFFFFFF}, {0x1696A8, 0xFFFFFF}, {0x169C78, 0xFFFFFF}, {0x58A83A, 0xFFFFFF},
+  {0xD9A21B, 0x1B1A18}, {0xE5811F, 0xFFFFFF}, {0xE25A2B, 0xFFFFFF}, {0xD63A44, 0xFFFFFF},
+  {0xC92E86, 0xFFFFFF}, {0x7D45D6, 0xFFFFFF},
+};
+
 static const char* const ICONS[] = {
   "\xEE\x84\x9A",   // Chat
   "\xEE\x86\x9F",   // User
@@ -88,6 +99,7 @@ static lv_style_t s_styles[STYLE_COUNT];
 static lv_style_t s_text[TYPE_COUNT];
 static lv_style_t s_color[TOKEN_COUNT];
 static lv_style_t s_icon[4];
+static lv_style_t s_tile[TILE_STYLES];
 static bool s_ready = false;
 static lv_theme_t* s_theme = nullptr;
 
@@ -232,6 +244,16 @@ static void build() {
                                 Style::PressedOnBg, Style::PressedOnSurface, Style::Chip, Style::ChipOn,
                                 Style::DangerButton};
   for (Style f : FADED) lv_style_set_transition(&st[(int)f], &s_pressFade);
+  for (int i = 0; i < TILE_STYLES; i++) {
+    if (s_ready) lv_style_reset(&s_tile[i]);
+    lv_style_init(&s_tile[i]);
+    const uint32_t* c = i < 2 ? (s_scheme == Scheme::Dark ? TILE_DARK_LOW[i] : TILE_LIGHT_LOW[i]) : TILE_HIGH[i - 2];
+    lv_style_set_bg_opa(&s_tile[i], LV_OPA_COVER);
+    lv_style_set_bg_color(&s_tile[i], lv_color_hex(c[0]));
+    lv_style_set_text_color(&s_tile[i], lv_color_hex(c[1]));
+    lv_style_set_radius(&s_tile[i], radius(Radius::Button));
+    lv_style_set_border_width(&s_tile[i], 0);
+  }
 }
 
 // What every new widget gets by type; components add the specifics.
@@ -325,6 +347,13 @@ lv_style_t* style(Style s) { return &s_styles[(int)s]; }
 lv_style_t* textStyle(Type t) { return &s_text[(int)t]; }
 lv_style_t* colorStyle(Token t) { return &s_color[(int)t]; }
 lv_style_t* iconStyle(int px) { return &s_icon[px == 14 ? 0 : px == 18 ? 2 : px == 24 ? 3 : 1]; }
+
+lv_style_t* tileStyle(int exp) {
+  int i = exp - 1;
+  if (i < 0) i = 0;
+  if (i >= TILE_STYLES) i = TILE_STYLES - 1;
+  return &s_tile[i];
+}
 
 lv_color_t color(Token t) {
   const uint32_t* pal = s_scheme == Scheme::Dark ? DARK : LIGHT;

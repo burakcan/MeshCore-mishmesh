@@ -53,6 +53,9 @@ lv_style_t* textStyle(Type t);
 lv_style_t* colorStyle(Token t);
 // Lucide at 14, 16, 18 or 24 px; other sizes get 16.
 lv_style_t* iconStyle(int px);
+// A 2048 tile holding 2^exp (fill and ink): cool for small values, warming
+// toward 2048. Exponents past the palette share its last entry.
+lv_style_t* tileStyle(int exp);
 
 lv_color_t color(Token t);
 const lv_font_t* font(Type t);

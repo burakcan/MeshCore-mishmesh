@@ -457,6 +457,7 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
     case ScreenId::Radio: scr = _radio.build(_app, this); break;
     case ScreenId::Experimental: scr = _experimental.build(_app, this); break;
     case ScreenId::SystemInfo: scr = _systemInfo.build(_app, this); break;
+    case ScreenId::Game2048: scr = _game2048.build(_storage, this); break;
     case ScreenId::Clock: scr = _clock.build(_app, _sound, this); break;
     case ScreenId::ClockSettings: scr = _clockSettings.build(_app, _sound, this); break;
     case ScreenId::PomodoroSetup: scr = _pomodoroSetup.build(this); break;
@@ -608,7 +609,7 @@ void TouchShell::openApps(lv_event_t* e) {
 
 bool TouchShell::appAvailable(AppsScreen::App app) {
   return app == AppsScreen::App::Messages || app == AppsScreen::App::Contacts || app == AppsScreen::App::Clock ||
-         app == AppsScreen::App::Settings;
+         app == AppsScreen::App::Settings || app == AppsScreen::App::Game2048;
 }
 
 void TouchShell::appOpened(void* self, AppsScreen::App app) { ((TouchShell*)self)->openApp(app); }
@@ -617,6 +618,7 @@ void TouchShell::openApp(AppsScreen::App app) {
   if (app == AppsScreen::App::Messages) push(ScreenId::Messages);
   else if (app == AppsScreen::App::Contacts) push(ScreenId::Contacts);
   else if (app == AppsScreen::App::Settings) push(ScreenId::Settings);
+  else if (app == AppsScreen::App::Game2048) push(ScreenId::Game2048);
   else if (app == AppsScreen::App::Clock) {
     _clock.resetTab();
     push(ScreenId::Clock);
@@ -974,7 +976,7 @@ struct FakeChats : MessagesService {
 static FakeChats s_fakeChats;
 
 void TouchShell::pollDevSerial() {
-  static char line[16];
+  static char line[32];
   static uint8_t len = 0;
   while (Serial.available()) {
     char ch = (char)Serial.read();
@@ -1006,6 +1008,14 @@ void TouchShell::pollDevSerial() {
 #endif
     else if (strcmp(line, "MESSAGES") == 0) push(ScreenId::Messages);
     else if (strcmp(line, "APPS") == 0) push(ScreenId::Apps);
+    else if (strcmp(line, "GAME") == 0) {
+      if (_stack[_depth - 1] != ScreenId::Game2048) push(ScreenId::Game2048);
+      Serial.println("GAME ok");
+    }
+    else if (strncmp(line, "GAMEFILL ", 9) == 0) {
+      _game2048.devFill(atoi(line + 9));
+      Serial.println("GAMEFILL ok");
+    }
     else if (strcmp(line, "MESSAGES64") == 0) openTestList();
     else if (strncmp(line, "KBD ", 4) == 0 && _storage != nullptr) {
       _storage->save("kbdl", (const uint8_t*)line + 4, (uint8_t)strlen(line + 4));

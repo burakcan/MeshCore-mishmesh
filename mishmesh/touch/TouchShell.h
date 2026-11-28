@@ -8,6 +8,7 @@
 #include "ChatSettingsScreen.h"
 #include "CityPickerScreen.h"
 #include "ClockScreen.h"
+#include "Game2048Screen.h"
 #include "ClockSettingsScreen.h"
 #include "ComposeScreen.h"
 #include "ContactDetailScreen.h"
@@ -77,7 +78,7 @@ private:
     Home, Apps, Messages, Thread, Compose, Path, ChatSettings, MessagesSettings, Share, QuickReplies, TextEntry,
     Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, PomodoroSetup, Wheel,
     CityPicker, Settings, DisplaySettings, HomeSettings, BatterySettings, AdvertSettings, Radio,
-    Experimental, SystemInfo
+    Experimental, SystemInfo, Game2048
   };
   static const int MAX_DEPTH = 8;
   // Messages are 160 bytes; a written-out path is longer.
@@ -133,6 +134,7 @@ private:
   WifiScreen _wifi;
   ContactsSettingsScreen _contactsSettings;
   ClockScreen _clock;
+  Game2048Screen _game2048;
   ClockSettingsScreen _clockSettings;
   PomodoroSetupScreen _pomodoroSetup;
   WheelScreen _wheel;
