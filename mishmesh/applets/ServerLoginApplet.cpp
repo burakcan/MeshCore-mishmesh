@@ -3,13 +3,11 @@
 #include <mishmesh/core/StrUtil.h>
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/Canvas.h>
-#include <mishmesh/core/AppletStorage.h>
 #include <mishmesh/core/MsgTypes.h>
 #include <mishmesh/text/Fonts.h>
 #include <mishmesh/applets/MessageThreadApplet.h>
 #include <mishmesh/applets/RepeaterManageApplet.h>
 #include <string.h>
-#include <stdio.h>
 
 namespace mishmesh {
 
@@ -21,25 +19,17 @@ void ServerLoginApplet::setTarget(const uint8_t* pubKey, const char* name, Mode 
 }
 
 void ServerLoginApplet::onStart(AppletContext& ctx) {
-  _ctx = &ctx;
   _host = ctx.host;
   _svc = ctx.contacts;
   _storage = ctx.storage;
   _phase = Phase::Start;
   _submitted = false;
-  _freshPw = false;
-  _waitStartMs = 0;
+  _login.target(_svc, _storage, _pub, _mode == Mode::Repeater ? ContactKind::Repeater : ContactKind::Room);
 }
 
 void ServerLoginApplet::onForeground() {
   // Back-returned from the keypad without an OK -> abort the whole flow.
   if (_phase == Phase::Entering && !_submitted && _host) _host->pop();
-}
-
-int ServerLoginApplet::storageKey(char* dst, int cap) const {
-  const char* prefix = (_mode == Mode::Repeater) ? "repw" : "rmpw";
-  return snprintf(dst, cap, "%s%02x%02x%02x%02x%02x%02x", prefix,
-                  _pub[0], _pub[1], _pub[2], _pub[3], _pub[4], _pub[5]);
 }
 
 void ServerLoginApplet::promptPassword() {
@@ -58,15 +48,8 @@ void ServerLoginApplet::onPwDone(void* ctx, const char* text) {
     copyStr(self->_pwBuf, sizeof(self->_pwBuf), text);
   }
   self->_submitted = true;
-  self->_freshPw = true;      // typed by hand -> may offer to remember on success
-  self->startLogin();
-}
-
-void ServerLoginApplet::startLogin() {
-  _phase = Phase::WaitingLogin;
-  _waitStartMs = 0;
-  _seqStart = _svc ? _svc->loginSeq() : 0;
-  if (_svc) _svc->login(_pub, _pwBuf);
+  self->_phase = Phase::WaitingLogin;
+  self->_login.submit(self->_pwBuf, self->_host ? self->_host->nowMs() : 0);
 }
 
 void ServerLoginApplet::onSuccess() {
@@ -85,19 +68,14 @@ int ServerLoginApplet::onRender(Canvas& c) {
   if (_phase == Phase::Start) {
     // First frame: pick the path (host navigation is safe here, as in
     // NotificationApplet's auto-dismiss).
-    if (_svc && _svc->isLoggedIn(_pub)) { onSuccess(); return 0; }
-    char key[24];
-    storageKey(key, sizeof(key));
-    uint8_t n = _storage ? _storage->load(key, (uint8_t*)_pwBuf, sizeof(_pwBuf) - 1) : 0;
-    if (n > 0) {
-      _pwBuf[n] = 0;
-      _freshPw = false;
-      _submitted = true;
-      startLogin();             // -> WaitingLogin, fall through to draw
-    } else {
+    ServerLogin::State st = _login.start(c.now());
+    if (st == ServerLogin::State::LoggedIn) { onSuccess(); return 0; }
+    if (st == ServerLogin::State::NeedPassword) {
       promptPassword();         // -> Entering, keypad now on top
       return 50;
     }
+    _submitted = true;
+    _phase = Phase::WaitingLogin;
   }
 
   if (_phase == Phase::Entering) return 200;   // keypad draws itself on top
@@ -113,31 +91,25 @@ int ServerLoginApplet::onRender(Canvas& c) {
              DisplayDriver::LIGHT, TextAlign::Center);
 
   if (_phase == Phase::WaitingLogin) {
-    if (_waitStartMs == 0) _waitStartMs = c.now();
-    uint32_t seq = _svc ? _svc->loginSeq() : _seqStart;
-    if (seq != _seqStart) {
-      bool ok = false, admin = false;
-      uint8_t perms = 0;
-      if (_svc && _svc->loginResult(_pub, ok, admin, perms)) {
-        if (ok) {
-          if (_freshPw && _storage) {
-            _remember.configure("Save password?");
-            _phase = Phase::AskRemember;
-            return 100;
-          }
-          onSuccess();
-          return 0;
+    switch (_login.poll(c.now())) {
+      case ServerLogin::State::LoggedIn:
+        if (_login.canRemember()) {
+          _remember.configure("Save password?");
+          _phase = Phase::AskRemember;
+          return 100;
         }
+        onSuccess();
+        return 0;
+      case ServerLogin::State::Rejected:
         if (_host) _host->postToast("Login failed");
         promptPassword();       // let them re-enter
         return 50;
-      }
-      _seqStart = seq;          // a result for a different contact; keep waiting
-    } else if (c.now() - _waitStartMs > LOGIN_TIMEOUT_MS) {
-      if (_host) { _host->postToast("No response"); _host->pop(); }
-      return 0;
+      case ServerLogin::State::NoReply:
+        if (_host) { _host->postToast("No response"); _host->pop(); }
+        return 0;
+      default:
+        return 150;
     }
-    return 150;
   }
 
   // AskRemember: overlay the confirm dialog atop the card.
@@ -150,11 +122,7 @@ bool ServerLoginApplet::onInput(InputEvent ev) {
     if (_remember.onInput(ev)) {
       ConfirmResult r = _remember.result();
       if (r != ConfirmResult::None) {
-        if (r == ConfirmResult::Confirmed && _storage) {
-          char key[24];
-          storageKey(key, sizeof(key));
-          _storage->save(key, (const uint8_t*)_pwBuf, (uint8_t)strlen(_pwBuf));
-        }
+        if (r == ConfirmResult::Confirmed) _login.remember();
         onSuccess();
       }
     }

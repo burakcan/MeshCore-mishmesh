@@ -45,31 +45,14 @@ const char* MessagesApplet::ChatsModel::value(int i) const {
 
 // ---- NewModel ----
 
-MessagesApplet::NewAction MessagesApplet::NewModel::actionAt(int i) const {
-  if (i == 0) return NewAction::Message;
-  if (i == 1) return NewAction::CreatePrivate;
-  if (i == 2) return NewAction::JoinPrivate;
-  bool showPublic = svc && !svc->publicChannelJoined();
-  if (showPublic && i == 3) return NewAction::JoinPublic;
-  return NewAction::JoinHashtag;   // i == 4 (public shown) or i == 3 (public hidden)
-}
-
-const char* MessagesApplet::NewModel::label(int i) const {
-  switch (actionAt(i)) {
-    case NewAction::Message:       return "New message";
-    case NewAction::CreatePrivate: return "Create private channel";
-    case NewAction::JoinPrivate:   return "Join private channel";
-    case NewAction::JoinPublic:    return "Join public channel";
-    default:                       return "Join hashtag channel";
-  }
-}
+const char* MessagesApplet::NewModel::label(int i) const { return newChatActionLabel(newChatActionAt(svc, i)); }
 
 uint16_t MessagesApplet::NewModel::icon(int i) const {
-  switch (actionAt(i)) {
-    case NewAction::Message:       return (uint16_t)Icon::Message;
-    case NewAction::CreatePrivate: return (uint16_t)Icon::Users;
-    case NewAction::JoinPrivate:   return (uint16_t)Icon::Users;
-    case NewAction::JoinPublic:    return (uint16_t)Icon::Comment;
+  switch (newChatActionAt(svc, i)) {
+    case NewChatAction::Message:       return (uint16_t)Icon::Message;
+    case NewChatAction::CreatePrivate: return (uint16_t)Icon::Users;
+    case NewChatAction::JoinPrivate:   return (uint16_t)Icon::Users;
+    case NewChatAction::JoinPublic:    return (uint16_t)Icon::Comment;
     default:                       return (uint16_t)Icon::Comment;
   }
 }
@@ -208,17 +191,17 @@ bool MessagesApplet::onInput(InputEvent ev) {
         if (_host) _host->push(&messageThreadApplet());
       }
     } else {
-      switch (_new.actionAt(_list.selected())) {
-        case NewAction::Message:
+      switch (newChatActionAt(_svc, _list.selected())) {
+        case NewChatAction::Message:
           contactsApplet().beginPick();
           if (_host) _host->push(&contactsApplet());
           break;
-        case NewAction::CreatePrivate: openCreatePrivate(); break;
-        case NewAction::JoinPrivate:   openJoinPrivate();   break;
-        case NewAction::JoinPublic:
+        case NewChatAction::CreatePrivate: openCreatePrivate(); break;
+        case NewChatAction::JoinPrivate:   openJoinPrivate();   break;
+        case NewChatAction::JoinPublic:
           applyResult(_svc ? _svc->joinPublicChannel() : ChanResult::Error, "Joined Public");
           break;
-        case NewAction::JoinHashtag:   openJoinHashtag();   break;
+        case NewChatAction::JoinHashtag:   openJoinHashtag();   break;
       }
     }
     return true;
@@ -237,28 +220,14 @@ bool MessagesApplet::onInput(InputEvent ev) {
   return false;   // Back bubbles -> pop to app menu
 }
 
-bool MessagesApplet::isHexKey(const char* s) {
-  int n = 0;
-  for (const char* p = s; *p; ++p, ++n) {
-    char c = *p;
-    bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-    if (!hex) return false;
-  }
-  return n == 32;
-}
-
 bool MessagesApplet::applyResult(ChanResult res, const char* okToast) {
-  const char* t = "Failed"; bool pop = false;
-  switch (res) {
-    case ChanResult::Ok:        t = okToast; pop = true;
-                                _tabs.setSelected(0); _tab = 0; syncList(); break;
-    case ChanResult::Full:      t = "Channels full"; break;
-    case ChanResult::Invalid:   t = "Invalid key"; break;
-    case ChanResult::Duplicate: t = "Already joined"; pop = true; break;
-    case ChanResult::Error:     default: t = "Failed"; break;
+  if (res == ChanResult::Ok) {
+    _tabs.setSelected(0);
+    _tab = 0;
+    syncList();
   }
-  if (_host) _host->postToast(t);
-  return pop;
+  if (_host) _host->postToast(res == ChanResult::Ok ? okToast : chanResultText(res));
+  return res == ChanResult::Ok || res == ChanResult::Duplicate;
 }
 
 void MessagesApplet::openCreatePrivate() {
@@ -271,7 +240,7 @@ void MessagesApplet::openCreatePrivate() {
 void MessagesApplet::openJoinPrivate() {
   _chName[0] = 0; _chKey[0] = 0;
   joinPrivateApplet().configure(_chName, sizeof(_chName), _chKey, sizeof(_chKey),
-                                &MessagesApplet::isHexKey, &MessagesApplet::submitJoinPrivate, this);
+                                isChannelKeyHex, &MessagesApplet::submitJoinPrivate, this);
   if (_host) _host->push(&joinPrivateApplet());
 }
 

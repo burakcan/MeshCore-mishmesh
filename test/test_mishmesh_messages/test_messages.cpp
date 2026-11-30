@@ -878,7 +878,7 @@ TEST(MessagesApplet, JoinPrivateRejectsBadKey) {
   mishmesh::messagesApplet().setChannelKeyForTest("nothex");   // invalid
   host->dispatch(mishmesh::InputEvent::NavDown);
   host->dispatch(mishmesh::InputEvent::NavDown);     // focus Join button
-  host->dispatch(mishmesh::InputEvent::Select);      // blocked by isHexKey
+  host->dispatch(mishmesh::InputEvent::Select);      // blocked by isChannelKeyHex
   EXPECT_EQ(0, svc.chanCalls);
   EXPECT_EQ(2, host->depth());                        // stays open
 }

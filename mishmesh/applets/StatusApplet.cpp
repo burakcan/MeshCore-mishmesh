@@ -3,18 +3,12 @@
 #include <mishmesh/applets/AppletChrome.h>
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/Canvas.h>
+#include <mishmesh/core/Duration.h>
 #include <mishmesh/text/Fonts.h>
 #include <stdio.h>
 #include <string.h>
 
 namespace mishmesh {
-
-// Compact airtime: "12s" / "5m" / "1h2m" from seconds (RepeaterStats airtime is secs).
-static void fmtDurS(char* o, int n, uint32_t s) {
-  if (s < 60u)        snprintf(o, n, "%us", (unsigned)s);
-  else if (s < 3600u) snprintf(o, n, "%um", (unsigned)(s / 60u));
-  else                snprintf(o, n, "%uh%um", (unsigned)(s / 3600u), (unsigned)((s / 60u) % 60u));
-}
 
 int formatRepeaterStatus(const RepeaterStatusView& s, uint32_t loginClockEpoch,
                          char out[][STATUS_LINE_LEN], int maxLines) {
@@ -24,7 +18,7 @@ int formatRepeaterStatus(const RepeaterStatusView& s, uint32_t loginClockEpoch,
   if (!s.valid) { RS_EMIT("No data"); return n; }
   RS_EMIT("Uptime: %uh %02um", (unsigned)(s.upTimeSecs / 3600u), (unsigned)((s.upTimeSecs / 60u) % 60u));
   RS_EMIT("Battery: %u.%02uV", (unsigned)(s.battMilliVolts / 1000u), (unsigned)((s.battMilliVolts % 1000u) / 10u));
-  fmtDurS(a, sizeof(a), s.airTxSecs); fmtDurS(b, sizeof(b), s.airRxSecs);
+  formatDuration(a, sizeof(a), s.airTxSecs); formatDuration(b, sizeof(b), s.airRxSecs);
   RS_EMIT("Air TX %s RX %s", a, b);
   RS_EMIT("RSSI %d  SNR %.1f dB", (int)s.lastRssi, (double)s.lastSnrX4 / 4.0);
   RS_EMIT("Noise %d dBm", (int)s.noiseFloor);

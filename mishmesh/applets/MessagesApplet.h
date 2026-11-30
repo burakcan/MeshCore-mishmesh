@@ -1,6 +1,7 @@
 #pragma once
 #include <mishmesh/core/Applet.h>
 #include <mishmesh/core/MessagesService.h>
+#include <mishmesh/core/NewChat.h>
 #include <mishmesh/widgets/TabBar.h>
 #include <mishmesh/widgets/ListMenu.h>
 #include <mishmesh/widgets/ChatMenu.h>
@@ -16,7 +17,6 @@ public:
   bool onInput(InputEvent ev) override;
   int  visibleRowCountForTest() const;   // test hook
   bool menuOpenForTest() const { return _menuOpen; }
-  enum class NewAction : uint8_t { Message, CreatePrivate, JoinPrivate, JoinPublic, JoinHashtag };
   // test seams
   void setChannelNameForTest(const char* s);
   void setChannelKeyForTest(const char* s);
@@ -31,7 +31,6 @@ private:
   void refreshRegion();                             // pull current region into the menu
   static void onRegionDone(void* ctx, const char* text);
   bool applyResult(ChanResult res, const char* okToast);   // true => pop form
-  static bool isHexKey(const char* s);
   static void onCreatePrivateDone(void* ctx, const char* text);
   static bool submitJoinPrivate(void* ctx);
   static void onJoinHashtagDone(void* ctx, const char* text);
@@ -63,10 +62,9 @@ private:
 
   struct NewModel : ListModel {
     MessagesService* svc = nullptr;
-    int count() const override { return (svc && !svc->publicChannelJoined()) ? 5 : 4; }
+    int count() const override { return newChatActionCount(svc); }
     const char* label(int i) const override;
     uint16_t    icon(int i)  const override;
-    NewAction   actionAt(int i) const;
   } _new;
 
 };

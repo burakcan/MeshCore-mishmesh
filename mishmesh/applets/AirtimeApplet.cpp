@@ -2,6 +2,7 @@
 #include <mishmesh/core/AirtimeHistory.h>
 #include <mishmesh/core/AppletRegistry.h>
 #include <mishmesh/core/Canvas.h>
+#include <mishmesh/core/Duration.h>
 #include <mishmesh/core/Metrics.h>
 #include <mishmesh/text/Fonts.h>
 #include <stdio.h>
@@ -9,16 +10,6 @@
 namespace mishmesh {
 
 static const int BAR_H = 13;
-
-// Compact airtime duration: "12s" under a minute, "5m" under an hour, else
-// "1h2m". Airtime totals span seconds (fresh boot) to hours (long-running RX).
-static void fmtDur(char* out, size_t cap, uint32_t ms) {
-  uint32_t s = ms / 1000u;
-  if (s < 60u)        snprintf(out, cap, "%us", (unsigned)s);
-  else if (s < 3600u) snprintf(out, cap, "%um", (unsigned)(s / 60u));
-  else                snprintf(out, cap, "%uh%um",
-                               (unsigned)(s / 3600u), (unsigned)((s / 60u) % 60u));
-}
 
 AirtimeApplet::AirtimeApplet() : Applet("Airtime") {}
 
@@ -80,15 +71,15 @@ int AirtimeApplet::renderBudget(Canvas& c, int y, int h) {
   int x0 = stacked ? 3 : LW + 2;
   int ly = stacked ? barY + 6 + 6 : y + 1;
   char v[14];
-  fmtDur(v, sizeof(v), _st.txTotalMs);
+  formatDuration(v, sizeof(v), _st.txTotalMs / 1000u);
   c.drawText(fontBody(), x0, ly, "TX", DisplayDriver::LIGHT);
   c.drawText(fontBody(), w - 3, ly, v, DisplayDriver::LIGHT, TextAlign::Right);
   ly += rowH;
-  fmtDur(v, sizeof(v), _st.rxTotalMs);
+  formatDuration(v, sizeof(v), _st.rxTotalMs / 1000u);
   c.drawText(fontBody(), x0, ly, "RX", DisplayDriver::LIGHT);
   c.drawText(fontBody(), w - 3, ly, v, DisplayDriver::LIGHT, TextAlign::Right);
   ly += rowH;
-  fmtDur(v, sizeof(v), _st.history ? _st.history->txWindowMs() : 0);
+  formatDuration(v, sizeof(v), _st.history ? _st.history->txWindowMs() / 1000u : 0);
   c.drawText(fontBody(), x0, ly, "1h", DisplayDriver::LIGHT);
   c.drawText(fontBody(), w - 3, ly, v, DisplayDriver::LIGHT, TextAlign::Right);
   ly += rowH;
@@ -149,8 +140,8 @@ int AirtimeApplet::renderHistory(Canvas& c, int y, int h) {
 
   // Bottom caption: window span + TX/RX airtime over the hour.
   char tx[12], rx[12], line[28];
-  fmtDur(tx, sizeof(tx), hist->txWindowMs());
-  fmtDur(rx, sizeof(rx), hist->rxWindowMs());
+  formatDuration(tx, sizeof(tx), hist->txWindowMs() / 1000u);
+  formatDuration(rx, sizeof(rx), hist->rxWindowMs() / 1000u);
   snprintf(line, sizeof(line), "TX %s  RX %s", tx, rx);
   c.drawText(fontCaption(), gx, y + h - capH, "1h", DisplayDriver::LIGHT);
   c.drawText(fontCaption(), w, y + h - capH, line, DisplayDriver::LIGHT, TextAlign::Right);

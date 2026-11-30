@@ -25,7 +25,7 @@ public:
   bool     loginAdmin = false;
   uint8_t  loginPerms = 0;
   uint32_t loginSeqVal = 0;
-  std::string lastLogin;
+  std::string lastLogin, lastLoginPw;
 
   // cli simulation
   uint32_t cliSeqVal = 0;
@@ -232,7 +232,7 @@ public:
   uint32_t pingSeq() const override { return pingSeqVal; }
   bool latestPing(const uint8_t*, mishmesh::PingView& out) const override { out = pingResult; return true; }
   bool login(const uint8_t* pk, const char* pw) override {
-    calls.push_back("login"); lastLogin = keyStr(pk); (void)pw; return true;
+    calls.push_back("login"); lastLogin = keyStr(pk); lastLoginPw = pw; return true;
   }
   uint32_t loginSeq() const override { return loginSeqVal; }
   bool loginResult(const uint8_t* pk, bool& ok, bool& isAdmin, uint8_t& perms) const override {
