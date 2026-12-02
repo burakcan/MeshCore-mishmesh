@@ -10,67 +10,17 @@
 #include <mishmesh/applets/RepeaterAclApplet.h>
 #include <mishmesh/applets/RepeaterIdentityApplet.h>
 #include <mishmesh/core/AppletHost.h>
+#include <mishmesh/core/RemoteCatalog.h>
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/text/Fonts.h>
 #include <string.h>
 
 namespace mishmesh {
 
-using SF = SettingFieldDef;
-
-// P2a field tables
-static const SF PUBLIC_INFO[] = {
-  {"Name",       "get name",       "set name", SF::Text, 0, 0},
-  {"Public key", "get public.key", nullptr,    SF::ReadOnly, 0, 0, nullptr, true},
-  {"Role",       "get role",       nullptr,    SF::ReadOnly, 0, 0},
-};
-static const SF OWNER[] = {
-  {"Owner info", "get owner.info", "set owner.info", SF::Text, 0, 0},
-};
-static const SF POSITION[] = {
-  {"Latitude",  "get lat", "set lat", SF::Float, 0, 0},
-  {"Longitude", "get lon", "set lon", SF::Float, 0, 0},
-};
-static const SF ADVERT[] = {
-  {"Zero-hop min", "get advert.interval",       "set advert.interval",       SF::Number, 60, 240},
-  {"Flood hr",     "get flood.advert.interval", "set flood.advert.interval", SF::Number, 3, 168},
-};
-static const SF REPEAT[] = {
-  {"Repeat mode", "get repeat", "set repeat", SF::Toggle, 0, 0},
-};
-static const SF PASSWORDS[] = {
-  {"Admin pass", nullptr, "password",           SF::Text, 0, 0, "password now:"},
-  {"Guest pass", nullptr, "set guest.password", SF::Text, 0, 0},
-};
-static const SF VERSION[] = {
-  {"Version", "ver", nullptr, SF::ReadOnly, 0, 0},
-};
-
-// Catalog: a panel (defs+n+title), the actions applet, or a coming-soon placeholder.
-struct Entry { const char* label; const SF* defs; int n; const char* title; uint8_t kind; };
-enum { K_PANEL = 0, K_ACTIONS = 1, K_SOON = 2, K_RADIO = 3, K_TELEM = 4, K_NEIGH = 5, K_REGIONS = 6, K_ACL = 7, K_IDENTITY = 8 };
-static const Entry CATALOG[] = {
-  {"Public info",   PUBLIC_INFO, 3, "Public info", K_PANEL},
-  {"Radio",         nullptr,     0, nullptr,        K_RADIO},
-  {"Owner info",    OWNER,       1, "Owner",       K_PANEL},
-  {"Position",      POSITION,    2, "Position",    K_PANEL},
-  {"Advert",        ADVERT,      2, "Advert",      K_PANEL},
-  {"Repeat mode",   REPEAT,      1, "Repeat",      K_PANEL},
-  {"Passwords",     PASSWORDS,   2, "Passwords",   K_PANEL},
-  {"Access control",nullptr,     0, nullptr,        K_ACL},
-  {"Change identity",nullptr,    0, nullptr,        K_IDENTITY},
-  {"Regions",       nullptr,     0, nullptr,        K_REGIONS},
-  {"Telemetry",     nullptr,     0, nullptr,        K_TELEM},
-  {"Neighbors",     nullptr,     0, nullptr,        K_NEIGH},
-  {"Version",       VERSION,     1, "Version",     K_PANEL},
-  {"Actions",       nullptr,     0, nullptr,        K_ACTIONS},
-};
-static const int CATALOG_N = (int)(sizeof(CATALOG) / sizeof(CATALOG[0]));
-
 namespace {
 struct SettingsHubModel : ListModel {
-  int count() const override { return CATALOG_N; }
-  const char* label(int i) const override { return CATALOG[i].label; }
+  int count() const override { return remoteSectionCount(); }
+  const char* label(int i) const override { return remoteSection(i).label; }
 };
 static SettingsHubModel s_hubModel;
 }  // namespace
@@ -101,37 +51,27 @@ int RepeaterSettingsApplet::renderBody(Canvas& c, int x, int y, int w, int h) {
   return _menu.needsAnimation() ? ListMenu::TICK_MS : 1000;
 }
 
+template <class Panel> void RepeaterSettingsApplet::open(Panel& p) {
+  p.setTarget(_pub, _name);
+  if (_host) _host->push(&p);
+}
+
 bool RepeaterSettingsApplet::onInput(InputEvent ev) {
   if (_menu.onInput(ev)) return true;
   if (ev == InputEvent::Select) {
-    const Entry& e = CATALOG[_menu.selected()];
-    if (e.kind == K_PANEL) {
-      repeaterSettingsPanel().setTarget(_pub, _name);
-      repeaterSettingsPanel().setModel(e.defs, e.n, e.title);
-      if (_host) _host->push(&repeaterSettingsPanel());
-    } else if (e.kind == K_ACTIONS) {
-      repeaterActionsPanel().setTarget(_pub, _name);
-      if (_host) _host->push(&repeaterActionsPanel());
-    } else if (e.kind == K_RADIO) {
-      repeaterRadioPanel().setTarget(_pub, _name);
-      if (_host) _host->push(&repeaterRadioPanel());
-    } else if (e.kind == K_TELEM) {
-      repeaterTelemetryApplet().setTarget(_pub, _name);
-      if (_host) _host->push(&repeaterTelemetryApplet());
-    } else if (e.kind == K_NEIGH) {
-      repeaterNeighborsApplet().setTarget(_pub, _name);
-      if (_host) _host->push(&repeaterNeighborsApplet());
-    } else if (e.kind == K_REGIONS) {
-      repeaterRegionsApplet().setTarget(_pub, _name);
-      if (_host) _host->push(&repeaterRegionsApplet());
-    } else if (e.kind == K_ACL) {
-      repeaterAclApplet().setTarget(_pub, _name);
-      if (_host) _host->push(&repeaterAclApplet());
-    } else if (e.kind == K_IDENTITY) {
-      repeaterIdentityApplet().setTarget(_pub, _name);
-      if (_host) _host->push(&repeaterIdentityApplet());
-    } else {
-      if (_host) _host->postToast("Coming soon");
+    const RemoteSection& e = remoteSection(_menu.selected());
+    switch (e.kind) {
+      case RemoteSection::Fields:
+        repeaterSettingsPanel().setModel(e.fields, e.fieldCount, e.label);
+        open(repeaterSettingsPanel());
+        break;
+      case RemoteSection::Radio:         open(repeaterRadioPanel()); break;
+      case RemoteSection::AccessControl: open(repeaterAclApplet()); break;
+      case RemoteSection::Identity:      open(repeaterIdentityApplet()); break;
+      case RemoteSection::Regions:       open(repeaterRegionsApplet()); break;
+      case RemoteSection::Telemetry:     open(repeaterTelemetryApplet()); break;
+      case RemoteSection::Neighbors:     open(repeaterNeighborsApplet()); break;
+      case RemoteSection::Actions:       open(repeaterActionsPanel()); break;
     }
     return true;
   }

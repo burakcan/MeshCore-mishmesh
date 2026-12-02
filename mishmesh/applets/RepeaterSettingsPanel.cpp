@@ -10,7 +10,6 @@
 #include <mishmesh/widgets/Modal.h>
 #include <string.h>
 #include <stdio.h>
-#include <stdlib.h>
 
 namespace mishmesh {
 
@@ -114,13 +113,7 @@ void RepeaterSettingsPanel::onEditDone(void* ctx, const char* text) {
   if (i < 0 || i >= self->_n) return;
   char* buf = self->_engine.value(i);
   if (text && text != buf) { strncpy(buf, text, RepeaterSettingsPanel::FIELD_CAP - 1); buf[RepeaterSettingsPanel::FIELD_CAP - 1] = 0; }
-  // Integer clamp for Number (not Float; atol would truncate "37.7").
-  const SettingFieldDef& f = self->_defs[i];
-  if (f.kind == SettingFieldDef::Number && f.minVal != f.maxVal) {
-    long v = atol(buf);
-    if (v < f.minVal) v = f.minVal; else if (v > f.maxVal) v = f.maxVal;
-    snprintf(buf, RepeaterSettingsPanel::FIELD_CAP, "%ld", v);
-  }
+  clampRemoteValue(self->_defs[i], buf, FIELD_CAP);
   s_dirty[i] = true;
 }
 

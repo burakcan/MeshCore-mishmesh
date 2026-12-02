@@ -118,7 +118,7 @@ TEST(RepeaterAcl, AddUserPickReachesLevelPhase) {
   host.setRoot(&mishmesh::repeaterAclApplet());
   host.loop(1);
   // While fetching, phase is Loading (loading screen visible, not the list).
-  EXPECT_EQ(mishmesh::RepeaterAclApplet::Phase::Loading, mishmesh::repeaterAclApplet().phaseForTest());
+  EXPECT_TRUE(mishmesh::repeaterAclApplet().loadingForTest());
   fillAcl(svc, pk);
   host.loop(300);
   EXPECT_EQ(mishmesh::RepeaterAclApplet::Phase::List, mishmesh::repeaterAclApplet().phaseForTest());

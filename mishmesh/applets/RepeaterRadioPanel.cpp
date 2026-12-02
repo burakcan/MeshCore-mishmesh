@@ -1,6 +1,5 @@
 // mishmesh/applets/RepeaterRadioPanel.cpp
 #include <mishmesh/applets/RepeaterRadioPanel.h>
-#include <mishmesh/core/StrUtil.h>
 #include <mishmesh/applets/AppletChrome.h>
 #include <mishmesh/applets/RadioValuePickerApplet.h>
 #include <mishmesh/applets/RadioPresetPickerApplet.h>
@@ -10,7 +9,6 @@
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/Canvas.h>
 #include <mishmesh/core/ContactsService.h>
-#include <mishmesh/core/CliRequest.h>
 #include <mishmesh/text/Fonts.h>
 #include <string.h>
 #include <stdio.h>
@@ -24,56 +22,30 @@ void RepeaterRadioPanel::setTarget(const uint8_t* pubKey, const char* name) {
   setTargetFields(_pub, _name, sizeof(_name), pubKey, name);
 }
 
-void RepeaterRadioPanel::stageFrequency(float mhz) {
-  if (mhz < 150.0f) mhz = 150.0f; else if (mhz > 2500.0f) mhz = 2500.0f;
-  _cfg.freqMhz = mhz; _radioDirty = true;
-}
-void RepeaterRadioPanel::stageBandwidth(float khz) { _cfg.bwKhz = khz; _radioDirty = true; }
-void RepeaterRadioPanel::stageSf(uint8_t sf) { _cfg.sf = sf; _radioDirty = true; }
-void RepeaterRadioPanel::stageCr(uint8_t cr) { _cfg.cr = cr; _radioDirty = true; }
-void RepeaterRadioPanel::stageTxPower(int dbm) {
-  if (dbm < -9) dbm = -9; else if (dbm > 30) dbm = 30;
-  _cfg.txPowerDbm = (int8_t)dbm; _txDirty = true;
-}
+void RepeaterRadioPanel::stageFrequency(float mhz) { _radio.setFrequency(mhz); }
+void RepeaterRadioPanel::stageBandwidth(float khz) { _radio.setBandwidth(khz); }
+void RepeaterRadioPanel::stageSf(uint8_t sf) { _radio.setSf(sf); }
+void RepeaterRadioPanel::stageCr(uint8_t cr) { _radio.setCr(cr); }
+void RepeaterRadioPanel::stageTxPower(int dbm) { _radio.setTxPower(dbm); }
 void RepeaterRadioPanel::stagePreset(int i) {
   if (i < 0 || i >= PRESET_COUNT) return;
-  _cfg.freqMhz = PRESETS[i].freq; _cfg.bwKhz = PRESETS[i].bw;
-  _cfg.sf = PRESETS[i].sf; _cfg.cr = PRESETS[i].cr; _radioDirty = true;
+  _radio.setModem(PRESETS[i].freq, PRESETS[i].bw, PRESETS[i].sf, PRESETS[i].cr);
 }
+
+uint32_t RepeaterRadioPanel::now() const { return _host ? _host->nowMs() : 0; }
 
 void RepeaterRadioPanel::onStart(AppletContext& ctx) {
   _host = ctx.host; _svc = ctx.contacts; _app = ctx.app;
   _view.setRowHeight(14);
   _view.setModel(this);
   _view.resetSelection();
-  _radioDirty = _txDirty = _rebootNote = _saveFailed = false;
-  _phase = Phase::Loading; _step = Step::Radio;
-  fireGet("get radio", _host ? _host->nowMs() : 0);
+  _phase = Phase::List;
+  _radio.begin(_svc, _pub, now());
   if (_host) _host->requestRender();
 }
 
 void RepeaterRadioPanel::onForeground() {
   if (_phase == Phase::Editing) _phase = Phase::List;   // returned from picker/keypad
-}
-
-void RepeaterRadioPanel::fireGet(const char* cmd, uint32_t nowMs) {
-  _startSeq = cliFire(_svc, _req, _pub, cmd, nowMs, 20000);
-}
-void RepeaterRadioPanel::fireSet(const char* cmd, uint32_t nowMs) { fireGet(cmd, nowMs); }
-
-void RepeaterRadioPanel::beginSave() {
-  _saveFailed = false; _rebootNote = false;
-  if (_radioDirty) {
-    char cmd[48];
-    snprintf(cmd, sizeof(cmd), "set radio %g %g %u %u", _cfg.freqMhz, _cfg.bwKhz,
-             (unsigned)_cfg.sf, (unsigned)_cfg.cr);
-    _step = Step::Radio; _phase = Phase::Saving; fireSet(cmd, _host ? _host->nowMs() : 0);
-  } else if (_txDirty) {
-    char cmd[24];
-    snprintf(cmd, sizeof(cmd), "set tx %d", (int)_cfg.txPowerDbm);
-    _step = Step::Tx; _phase = Phase::Saving; fireSet(cmd, _host ? _host->nowMs() : 0);
-  }
-  if (_host) _host->requestRender();
 }
 
 void RepeaterRadioPanel::onEditDone(void* ctx, const char* text) {
@@ -89,54 +61,14 @@ int RepeaterRadioPanel::onRender(Canvas& c) {
   const Font* body = fontBody();
   int caph = c.lineHeight(cap);
 
-  // drive fetch/save
-  if ((_phase == Phase::Loading || _phase == Phase::Saving) && _svc) {
-    bool ok = false; const char* resp = nullptr;
-    CliPoll st = cliPoll(_svc, _req, _pub, _startSeq, c.now(), ok, resp);
-    if (st == CliPoll::Ready) {
-      {
-        const char* v = resp ? resp : "";
-        if (_phase == Phase::Loading) {
-          if (v[0] == '>' && v[1] == ' ') v += 2;
-          if (_step == Step::Radio) {
-            // parse "f,bw,sf,cr"
-            char buf[40]; copyStr(buf, sizeof(buf), v);
-            char* s = buf; char* f = strsep(&s, ","); char* b = strsep(&s, ",");
-            char* sf = strsep(&s, ","); char* cr = strsep(&s, ",");
-            if (f) _cfg.freqMhz = (float)atof(f);
-            if (b) _cfg.bwKhz = (float)atof(b);
-            if (sf) _cfg.sf = (uint8_t)atoi(sf);
-            if (cr) _cfg.cr = (uint8_t)atoi(cr);
-            _step = Step::Tx; fireGet("get tx", c.now());
-          } else {   // Tx
-            _cfg.txPowerDbm = (int8_t)atoi(v);
-            _phase = Phase::List;
-          }
-        } else {   // Saving
-          bool okReply = (v[0] == 'O' && v[1] == 'K');
-          if (!okReply) { _saveFailed = true; _phase = Phase::List; }
-          else if (_step == Step::Radio) {
-            _radioDirty = false; _rebootNote = true;
-            if (_txDirty) {
-              char cmd[24]; snprintf(cmd, sizeof(cmd), "set tx %d", (int)_cfg.txPowerDbm);
-              _step = Step::Tx; fireSet(cmd, c.now());
-            } else _phase = Phase::List;
-          } else { _txDirty = false; _phase = Phase::List; }
-        }
-      }
-    } else if (st == CliPoll::TimedOut) {
-      if (_phase == Phase::Loading) {
-        if (_step == Step::Radio) { _step = Step::Tx; fireGet("get tx", c.now()); }
-        else _phase = Phase::List;
-      } else { _saveFailed = true; _phase = Phase::List; }
-    }
-  }
+  _radio.poll(c.now());
+  const RemoteRadio::Phase rp = _radio.phase();
 
   int bh = drawTopBar(c, _bar, "Radio", _app, w);
   int top = bh + 1, bottom = h - caph - 1;
 
   // Loading screen: while fetching, show a centered "Loading..." and skip the form.
-  if (_phase == Phase::Loading) {
+  if (rp == RemoteRadio::Phase::Loading) {
     c.drawTextCentered(body, 0, top, w, bottom - top, "Loading...", DisplayDriver::LIGHT);
   } else {
     // Field rows + a Save button row (model-driven; see label()/value()/isButton()).
@@ -144,15 +76,15 @@ int RepeaterRadioPanel::onRender(Canvas& c) {
   }
 
   const char* status = "";
-  if (_phase == Phase::Saving) status = "Saving...";
-  else if (_saveFailed) status = "Save failed";
-  else if (_rebootNote) status = "Saved - reboot to apply";
-  else if (anyDirty()) status = "Select Save to apply";
+  if (rp == RemoteRadio::Phase::Saving) status = "Saving...";
+  else if (_radio.saveFailed()) status = "Save failed";
+  else if (_radio.needsReboot()) status = "Saved - reboot to apply";
+  else if (_radio.dirty()) status = "Select Save to apply";
   c.drawText(cap, 2, bottom, status, DisplayDriver::LIGHT, TextAlign::Left);
 
   if (_phase == Phase::Confirm) _confirm.draw(c, 0, 0, w, h);
 
-  if (_phase == Phase::Loading || _phase == Phase::Saving) return 150;
+  if (rp != RemoteRadio::Phase::Ready) return 150;
   // Re-render fast while the ListMenu highlight bar / marquee animates, else
   // navigation between rows crawls one step per idle tick.
   return _view.needsAnimation() ? ListMenu::TICK_MS : 500;
@@ -173,7 +105,11 @@ bool RepeaterRadioPanel::onInput(InputEvent ev) {
 
   if (ev == InputEvent::Select) {
     int f = _view.selected();
-    if (f == N) { beginSave(); return true; }   // Save button
+    if (f == N) {
+      _radio.save(now());
+      if (_host) _host->requestRender();
+      return true;
+    }   // Save button
     switch (f) {
       case 0: radioPresetPickerApplet().configure(this); _phase = Phase::Editing;
               if (_host) _host->push(&radioPresetPickerApplet()); return true;
@@ -193,7 +129,7 @@ bool RepeaterRadioPanel::onInput(InputEvent ev) {
     return true;
   }
 
-  if (ev == InputEvent::Back && anyDirty()) {
+  if (ev == InputEvent::Back && _radio.dirty()) {
     _confirm.configure("Discard changes?"); _phase = Phase::Confirm; return true;
   }
   return false;   // clean Back bubbles

@@ -6,8 +6,7 @@
 namespace mishmesh {
 
 // Settings hub for a logged-in repeater: a menu of config panels. Reached from the
-// management hub's Settings tab. P2a rows push a field panel or the actions panel;
-// later-phase rows toast "Coming soon". Host-safe.
+// management hub's Settings tab; the rows come from core/RemoteCatalog. Host-safe.
 class RepeaterSettingsApplet : public Applet {
 public:
   RepeaterSettingsApplet() : Applet("Settings") {}
@@ -29,6 +28,8 @@ private:
   ListMenu    _menu;
   uint8_t _pub[6] = {0};
   char    _name[32] = {0};
+
+  template <class Panel> void open(Panel& p);
 };
 
 RepeaterSettingsApplet& repeaterSettingsApplet();

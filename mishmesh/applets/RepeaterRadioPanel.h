@@ -1,7 +1,7 @@
 // mishmesh/applets/RepeaterRadioPanel.h
 #pragma once
 #include <mishmesh/core/Applet.h>
-#include <mishmesh/core/PendingRequest.h>
+#include <mishmesh/core/RemoteRadio.h>
 #include <mishmesh/applets/settings/RadioStaging.h>
 #include <mishmesh/applets/settings/RadioPresets.h>
 #include <mishmesh/applets/settings/RadioFormat.h>
@@ -25,7 +25,7 @@ public:
   bool onInput(InputEvent ev) override;
 
   // RadioStagingTarget
-  const RadioConfig& stagedConfig() const override { return _cfg; }
+  const RadioConfig& stagedConfig() const override { return _radio.config(); }
   void stageFrequency(float mhz) override;
   void stageBandwidth(float khz) override;
   void stageSf(uint8_t sf) override;
@@ -34,10 +34,10 @@ public:
   void stagePreset(int presetIndex) override;
   void stageRepeater(bool) override {}   // repeater's off-grid repeat is a separate panel
 
-  float freqForTest() const { return _cfg.freqMhz; }
-  int   txForTest() const { return _cfg.txPowerDbm; }
-  bool  radioDirtyForTest() const { return _radioDirty; }
-  bool  txDirtyForTest() const { return _txDirty; }
+  float freqForTest() const { return _radio.config().freqMhz; }
+  int   txForTest() const { return _radio.config().txPowerDbm; }
+  bool  radioDirtyForTest() const { return _radio.radioDirty(); }
+  bool  txDirtyForTest() const { return _radio.txDirty(); }
   int   focusForTest() const { return _view.selected(); }   // list focus (Save at 6)
 
   // ListModel (6 radio field rows + Save button at 6)
@@ -48,41 +48,33 @@ public:
     return (i >= 0 && i < 7) ? L[i] : "";
   }
   const char* value(int i) const override {
-    if (i == 0) { int m = matchPreset(_cfg.freqMhz, _cfg.bwKhz, _cfg.sf, _cfg.cr);
+    const RadioConfig& c = _radio.config();
+    if (i == 0) { int m = matchPreset(c.freqMhz, c.bwKhz, c.sf, c.cr);
                   return m >= 0 ? PRESETS[m].name : "Custom"; }
-    if (i >= 1 && i <= 5) return formatRadioField(_vbuf, sizeof(_vbuf), i, _cfg);
+    if (i >= 1 && i <= 5) return formatRadioField(_vbuf, sizeof(_vbuf), i, c);
     return nullptr;   // Save row
   }
   bool isButton(int i) const override { return i == 6; }
 
 private:
-  enum class Phase : uint8_t { Loading, List, Saving, Editing, Confirm };
-  enum class Step  : uint8_t { Radio, Tx, Done };
+  enum class Phase : uint8_t { List, Editing, Confirm };
 
   AppletHost*      _host = nullptr;
   ContactsService* _svc = nullptr;
   AppServices*     _app = nullptr;
   uint8_t  _pub[6] = {0};
   char     _name[32] = {0};
-  RadioConfig _cfg{915.0f, 250.0f, 10, 5, 20, false};
+  RemoteRadio _radio;
   StatusBar _bar;
-  bool     _radioDirty = false, _txDirty = false;
-  bool     _rebootNote = false, _saveFailed = false;
-  Phase    _phase = Phase::Loading;
-  Step     _step = Step::Radio;
-  uint32_t _startSeq = 0;
+  Phase    _phase = Phase::List;
   int      _editField = -1;             // 1 = freq, 5 = tx (keypad edits)
   char     _scratch[16] = {0};
-  PendingRequest _req;
   ListMenu _view;
   mutable char _vbuf[24];   // scratch for value() (radio-field formatting)
   ConfirmDialog _confirm;
 
-  void fireGet(const char* cmd, uint32_t nowMs);
-  void fireSet(const char* cmd, uint32_t nowMs);
-  bool anyDirty() const { return _radioDirty || _txDirty; }
-  void beginSave();
   static void onEditDone(void* ctx, const char* text);
+  uint32_t now() const;
 };
 
 RepeaterRadioPanel& repeaterRadioPanel();

@@ -1,7 +1,7 @@
 // mishmesh/applets/RepeaterSettingsPanel.h
 #pragma once
 #include <mishmesh/core/Applet.h>
-#include <mishmesh/core/RemoteSettings.h>
+#include <mishmesh/core/RemoteCatalog.h>
 #include <mishmesh/widgets/ListMenu.h>
 #include <mishmesh/widgets/ConfirmDialog.h>
 #include <mishmesh/widgets/StatusBar.h>
@@ -17,8 +17,8 @@ namespace mishmesh {
 // is open at a time). Host-safe.
 class RepeaterSettingsPanel : public Applet, public ListModel {
 public:
-  static const int MAX_FIELDS = 4;
-  static const int FIELD_CAP  = 132;   // owner.info (120) / public key (64 hex) both fit
+  static const int MAX_FIELDS = REMOTE_FIELDS_MAX;
+  static const int FIELD_CAP  = REMOTE_VALUE_CAP;
 
   RepeaterSettingsPanel() : Applet("Settings") {}
   void setTarget(const uint8_t* pubKey, const char* name);
