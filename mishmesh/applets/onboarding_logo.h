@@ -5,7 +5,7 @@
 namespace mishmesh {
 
 // MeshCore wordmark, 128x13 XBM (row-major). Vendored from the ui-new/ui-orig/ui-tiny
-// boot splashes (examples/companion_radio/ui-new/icons.h) so the onboarding Welcome
+// boot splashes (src/helpers/ui/companion-new/icons.h) so the onboarding Welcome
 // screen matches the other GUIs' branding without depending on ui-new. Draw with
 // Canvas::drawXbm(x, y, MESHCORE_LOGO, MESHCORE_LOGO_W, MESHCORE_LOGO_H).
 static const int MESHCORE_LOGO_W = 128;

@@ -10,13 +10,22 @@ WRAPPER_CLASS radio_driver(radio, board);
 
 ESP32RTCClock fallback_clock;
 AutoDiscoverRTCClock rtc_clock(fallback_clock);
-GpsTapStream gps_tap(Serial1);   // GSV sats-in-view / SNR watcher
-MicroNMEALocationProvider gps(gps_tap, &rtc_clock);
+GpsTapStream gps_tap(1);   // UART1; GSV sats-in-view / SNR watcher
+NmeaGpsDriver gps_driver(gps_tap);
+MicroNMEALocationProvider gps(gps_driver, &rtc_clock);
 EnvironmentSensorManager sensors(gps);
 
 #ifdef DISPLAY_CLASS
   DISPLAY_CLASS display;
   MomentaryButton user_btn(PIN_USER_BTN, 1000, true, true);
+  // [mishmesh]
+  #ifdef MISHMESH_GLOBALS_IN_PSRAM
+    #include <mishmesh/esp32/InPsram.h>
+    UITask& ui_task = mishmesh::inPsram<UITask>(&board, &display);
+  #else
+    UITask ui_task(&board, &display);
+  #endif
+  // [/mishmesh]
 #endif
 
 bool radio_init() {

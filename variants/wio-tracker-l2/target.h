@@ -13,6 +13,7 @@
 #ifdef DISPLAY_CLASS
   #include "WioTrackerL2Display.h"
   #include <helpers/ui/MomentaryButton.h>
+  #include <UITask.h>
 #endif
 
 extern WioTrackerL2Board board;
@@ -24,6 +25,13 @@ extern GpsTapStream gps_tap;
 #ifdef DISPLAY_CLASS
   extern DISPLAY_CLASS display;
   extern MomentaryButton user_btn;
+  // [mishmesh]
+  #ifdef MISHMESH_GLOBALS_IN_PSRAM
+    extern UITask& ui_task;
+  #else
+    extern UITask ui_task;
+  #endif
+  // [/mishmesh]
 #endif
 
 bool radio_init();

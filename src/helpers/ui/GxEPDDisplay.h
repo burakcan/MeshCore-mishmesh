@@ -16,12 +16,6 @@
 
 #include "DisplayDriver.h"
 
-#ifndef EINK_MAX_PARTIAL_REFRESH
-  // 60 to prevent ghosting when refreshing every minute ...
-  // set to -1 to disable the counter
-  #define EINK_MAX_PARTIAL_REFRESH -1
-#endif
-
 // [mishmesh] Per-variant panel geometry. The logical canvas the UI draws into is
 // configurable so a board can pick an integer scale onto its panel - non-integer
 // scales smear the pixel fonts. Defaults reproduce the old hardcoded 128x128.
@@ -80,8 +74,26 @@ private:
   uint16_t _curr_color;
   CRC32 display_crc;
   int last_display_crc_value = 0;
-  int _cycles_before_full_refresh;
-  int max_partial_refresh = EINK_MAX_PARTIAL_REFRESH; // so this can be changed by an option after
+  bool _force_full_refresh = false;
+  int _partial_refresh_count = 0;
+  int _max_partial_refresh = 0;
+  void (*_busy_hook)() = NULL;
+
+  static void busyCallback(const void* self) {
+    const GxEPDDisplay* d = (const GxEPDDisplay*)self;
+    if (d->_busy_hook) d->_busy_hook();
+    if (d->_busy_poll) d->_busy_poll(d->_busy_poll_ctx);   // [mishmesh]
+    delay(1);  // same as GxEPD2 does without a callback
+  }
+  // [mishmesh] The UI poll outlives a single refresh, so dropping the hook after
+  // one falls back to it instead of to no callback at all.
+  void (*_busy_poll)(const void*) = NULL;
+  const void* _busy_poll_ctx = NULL;
+  void releaseBusyCallback() {
+    if (_busy_poll) display.epd2.setBusyCallback(busyCallback, this);
+    else display.epd2.setBusyCallback(NULL);
+  }
+  // [/mishmesh]
 
   // [mishmesh] Scale both edges, then subtract. Scaling w/h independently of x/y
   // truncates twice, so abutting rects leave 1px seams on the panel.
@@ -102,22 +114,25 @@ public:
 
   bool isOn() override { return _isOn; }
   bool isEink() override { return true; }
-  void forceFullRefresh() override { _cycles_before_full_refresh = 0; };
-  void resetPartialRefreshCounter() { _cycles_before_full_refresh = max_partial_refresh; };
+  void forceFullRefresh() override { _force_full_refresh = true; }
+  void turnOn(int max_partial) override;
+  void setBusyHook(void (*hook)()) override { _busy_hook = hook; }
   // [mishmesh] window_bkg is GxEPD_WHITE here; see DisplayDriver::hasLightBackground
   bool hasLightBackground() const override { return true; }
   bool supportsUiScale() const override;
   void setUiScale(int mult) override;
   bool supportsOrientation() const override { return true; }
   void setDisplayRotation(int quarters) override;
-  // [/mishmesh]
-  // [mishmesh] a panel refresh blocks for hundreds of ms; hand GxEPD2's busy
-  // callback through so the UI can keep sampling buttons meanwhile.
+  // a panel refresh blocks for hundreds of ms; hand GxEPD2's busy callback
+  // through so the UI can keep sampling buttons meanwhile.
   void setBusyPoll(void (*cb)(const void*), const void* ctx) override;
   void setRetainImageWhenOff(bool retain) override { _retain_when_off = retain; }
   // [/mishmesh]
   void turnOn() override;
-  void turnOff() override;
+  void turnOff(bool blank) override;
+  void turnOff() override { turnOff(false); }
+  virtual void blankScreen();
+  virtual void setMaxPartialRefresh(int count) {_max_partial_refresh = count; }
   void clear() override;
   void startFrame(ColorVal bkg = UIColor::window_bkg) override;
   void setTextSize(int sz) override;
@@ -127,6 +142,7 @@ public:
   void fillRect(int x, int y, int w, int h) override;
   void drawRect(int x, int y, int w, int h) override;
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override;
+  void drawSleepIcon();
   uint16_t getTextWidth(const char* str) override;
   void endFrame() override;
   void refreshFull() override;   // [mishmesh]

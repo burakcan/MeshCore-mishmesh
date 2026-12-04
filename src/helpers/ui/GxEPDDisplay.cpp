@@ -1,11 +1,6 @@
 
 #include "GxEPDDisplay.h"
 
-#ifdef EXP_PIN_BACKLIGHT
-  #include <PCA9557.h>
-  extern PCA9557 expander;
-#endif
-
 #ifndef DISPLAY_ROTATION
   #define DISPLAY_ROTATION 3
 #endif
@@ -55,7 +50,7 @@ bool GxEPDDisplay::begin() {
   }
 
   display.setPartialWindow(0, 0, display.width(), display.height());
-  resetPartialRefreshCounter();
+  _partial_refresh_count = 0;
 
   #if DISP_BACKLIGHT
   digitalWrite(DISP_BACKLIGHT, LOW);
@@ -68,34 +63,66 @@ bool GxEPDDisplay::begin() {
 
 void GxEPDDisplay::turnOn() {
   if (!_init) begin();
-#if defined(DISP_BACKLIGHT) && !defined(BACKLIGHT_BTN)
-  digitalWrite(DISP_BACKLIGHT, HIGH);
-#elif defined(EXP_PIN_BACKLIGHT) && !defined(BACKLIGHT_BTN)
-  expander.digitalWrite(EXP_PIN_BACKLIGHT, HIGH);
-#endif
   if (!_isOn) {
     _isOn = true;
   }
 }
 
-void GxEPDDisplay::turnOff() {
-#if defined(DISP_BACKLIGHT) && !defined(BACKLIGHT_BTN)
-  digitalWrite(DISP_BACKLIGHT, LOW);
-#elif defined(EXP_PIN_BACKLIGHT) && !defined(BACKLIGHT_BTN)
-  expander.digitalWrite(EXP_PIN_BACKLIGHT, LOW);
-#endif
-  _isOn = false;
+void GxEPDDisplay::turnOn(int max_partial) {
+  setMaxPartialRefresh(max_partial);
+  turnOn();
+}
+
+// 24x24 sleep icon, MSB-first (matches GxEPDDisplay::drawXbm)
+static const uint8_t sleep_icon_24x24[] = {
+  0x00, 0x00, 0xff, 0x00, 0x00, 0xff, 0x00, 0xe0, 0x0e, 0x03, 0xc0, 0x18,
+  0x0f, 0x80, 0x70, 0x1f, 0x80, 0xff, 0x3f, 0x80, 0xff, 0x3f, 0x00, 0x00,
+  0x7f, 0x3f, 0x00, 0x7f, 0x3f, 0x00, 0xff, 0x0e, 0x00, 0xff, 0x1c, 0x7c,
+  0xff, 0xbf, 0x7c, 0xff, 0xbf, 0x38, 0xff, 0xc0, 0x7c, 0xff, 0xe0, 0x7c,
+  0xff, 0xf0, 0x00, 0x7f, 0xfc, 0x00, 0x7f, 0xff, 0xf8, 0x3f, 0xff, 0xf0,
+  0x1f, 0xff, 0xf0, 0x0f, 0xff, 0xe0, 0x07, 0xff, 0x80, 0x01, 0xff, 0x00
+};
+
+void GxEPDDisplay::drawSleepIcon() {
+  const int W = 24, H = 24;
+  int x = (int)(display.width() / scale_x) - W;   // top-right, logical coordinates
+  int y = 0;
+
+  display.fillRect((x - 5) * scale_x - 1, y * scale_y, (W+5) * scale_x + 2, (H-2) * scale_y + 1, GxEPD_WHITE);
+  _curr_color = GxEPD_BLACK;
+  drawXbm(x, y, sleep_icon_24x24, W, H);
+  if (_busy_hook) display.epd2.setBusyCallback(busyCallback, this);
+  display.display(true);
+  releaseBusyCallback();   // [mishmesh]
+}
+
+void GxEPDDisplay::turnOff(bool blank) {
   // [mishmesh] the UI paints its own sleep face onto the glass after this, so
-  // neither wipe it nor hibernate the controller under those later flushes.
-  if (_retain_when_off) return;
+  // neither draw over it nor hibernate the controller under those later flushes.
+  if (_retain_when_off) {
+    _isOn = false;
+    return;
+  }
   // [/mishmesh]
-  // do full refresh before powering off to clear screen
-  // no full refresh needed at wakeup
-  display.clearScreen(0xFF); // Clears microcontroller side RAM
-  display.writeScreenBuffer(0xFF); // Forces 0xFF (White) into the display controller's history registers
-  resetPartialRefreshCounter();
+  if (blank) {
+    blankScreen();
+  } else {
+    drawSleepIcon();
+  }
+  _isOn = false;
   last_display_crc_value=0;
   display.hibernate();
+}
+
+void GxEPDDisplay::blankScreen() {
+  // do full refresh before powering off to clear screen
+  // no full refresh needed at wakeup
+  if (_busy_hook) display.epd2.setBusyCallback(busyCallback, this);
+  display.clearScreen(0xFF); // Clears microcontroller side RAM
+  display.writeScreenBuffer(0xFF); // Forces 0xFF (White) into the display controller's history registers
+  releaseBusyCallback();   // [mishmesh]
+  _partial_refresh_count = 0;
+  last_display_crc_value = 0;
 }
 
 void GxEPDDisplay::clear() {
@@ -108,15 +135,20 @@ void GxEPDDisplay::startFrame(ColorVal bkg) {
   display.fillScreen(bkg);
   display.setTextColor(_curr_color = UIColor::primary_txt);
   display_crc.reset();
-  if (_cycles_before_full_refresh != 0) {
-    display.setPartialWindow(0, 0, display.width(), display.height());
-  } else {
+  if (_force_full_refresh 
+      || (_max_partial_refresh > 0 
+          && _partial_refresh_count >= _max_partial_refresh)) {
     // forces a full wipe of the screen ...
+    if (_busy_hook) display.epd2.setBusyCallback(busyCallback, this);
     display.clearScreen(0xFF); // Clears microcontroller side RAM
     display.writeScreenBuffer(0xFF); // Forces 0xFF (White) into the display controller's history registers
+    releaseBusyCallback();   // [mishmesh]
     // we'll need a partial refresh after that (whatever crc value is)
     last_display_crc_value = 0;
-    resetPartialRefreshCounter();
+    _partial_refresh_count = 0;
+    _force_full_refresh = false;
+  } else {
+    display.setPartialWindow(0, 0, display.width(), display.height());
   }
 }
 
@@ -154,24 +186,11 @@ void GxEPDDisplay::print(const char* str) {
   display.print(str);
 }
 
-// [mishmesh] Installing a busy callback makes GxEPD2 skip the delay(1) it would
-// otherwise run between BUSY polls (GxEPD2_EPD::_waitWhileBusy), and the yield()
-// next to it is #ifdef'd to ESP8266/ESP32 - so on nRF52 a refresh becomes a hard
-// spin for its whole duration: no scheduler yield, no CPU idle, for hundreds of ms
-// several times a second. Pace it ourselves. 1ms still samples buttons far finer
-// than the normal loop does.
-static void (*s_busy_poll)(const void*) = nullptr;
-static const void* s_busy_ctx = nullptr;
-
-static void pacedBusyPoll(const void*) {
-  if (s_busy_poll) s_busy_poll(s_busy_ctx);
-  delay(1);
-}
-
+// [mishmesh]
 void GxEPDDisplay::setBusyPoll(void (*cb)(const void*), const void* ctx) {
-  s_busy_poll = cb;
-  s_busy_ctx = ctx;
-  display.epd2.setBusyCallback(cb ? pacedBusyPoll : nullptr, nullptr);
+  _busy_poll = cb;
+  _busy_poll_ctx = ctx;
+  releaseBusyCallback();
 }
 // [/mishmesh]
 
@@ -315,16 +334,17 @@ void GxEPDDisplay::endFrame() {
   if (_force_full) {
     display.display(false);
     _force_full = false;
-    resetPartialRefreshCounter();   // this one stands in for the counted wipe
+    _partial_refresh_count = 0;   // this one stands in for the counted wipe
     last_display_crc_value = crc;
     return;
   }
   // [/mishmesh]
   if (crc != last_display_crc_value) {
+    // keep the rest of the firmware running while the panel refreshes (~0.5s partial)
+    if (_busy_hook) display.epd2.setBusyCallback(busyCallback, this);
     display.display(true);
-    if (_cycles_before_full_refresh > 0) {
-      _cycles_before_full_refresh--;
-    }
+    releaseBusyCallback();   // [mishmesh]
+    _partial_refresh_count++;
   }
   last_display_crc_value = crc;
 }
@@ -332,8 +352,9 @@ void GxEPDDisplay::endFrame() {
 // [mishmesh]
 void GxEPDDisplay::refreshFull() {
   _force_full = true;
-  // An expired partial-refresh counter would make startFrame() wipe the panel
-  // and then endFrame() refresh it in full again: two flashes for one frame.
-  if (_cycles_before_full_refresh == 0) resetPartialRefreshCounter();
+  // A pending wipe would make startFrame() clear the panel and then endFrame()
+  // refresh it in full again: two flashes for one frame.
+  _force_full_refresh = false;
+  _partial_refresh_count = 0;
 }
 // [/mishmesh]

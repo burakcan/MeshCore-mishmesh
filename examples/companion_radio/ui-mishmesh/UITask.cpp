@@ -1,4 +1,5 @@
 #include "UITask.h"
+#include "../MyMesh.h"   // the_mesh, MyMesh::ui* hooks
 #include "target.h"   // rtc_clock
 #include <helpers/sensors/LocationProvider.h>
 #include <mishmesh/Version.h>
@@ -220,7 +221,209 @@ void UITask::drawBootSplash(DisplayDriver* disp) {
                 MISHMESH_LOGO, MISHMESH_LOGO_W, MISHMESH_LOGO_H);
 }
 
-void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs) {
+void UITask::factoryReset(bool keepIdentity) { the_mesh.uiFactoryReset(keepIdentity); }
+
+void UITask::selfPublicKeyHex(char* out, size_t cap, int bytes) const {
+  if (!out || !cap) return;
+  if (bytes < 1) bytes = 1;
+  if ((size_t)(2 * bytes + 1) > cap) bytes = (int)((cap - 1) / 2);
+  mesh::Utils::toHex(out, the_mesh.self_id.pub_key, bytes);
+}
+
+void UITask::markOnboardingComplete() {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (p) { p->onboarding_state = 2; the_mesh.savePrefs(); }
+}
+
+void UITask::resetOnboarding() {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (p) { p->onboarding_state = 1; the_mesh.savePrefs(); }   // IN_PROGRESS: gate re-shows the wizard
+  _board->reboot();   // does not return
+}
+
+#ifdef MISHMESH_TOUCH_UI
+uint8_t UITask::wallpaperIndex() const {
+  const NodePrefs* p = the_mesh.getNodePrefs();
+  return p ? p->wallpaper : 0;
+}
+
+void UITask::setWallpaperIndex(uint8_t i) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p || p->wallpaper == i) return;
+  p->wallpaper = i;
+  the_mesh.savePrefs();
+}
+#endif
+
+uint32_t UITask::blePin() const { return the_mesh.getBLEPin(); }
+
+void UITask::setBleEnabled(bool on) {
+  if (on) enableBluetooth(); else disableBluetooth();
+  // Persist so the choice survives reboot; startInterface() re-enables the
+  // link on every boot, so UITask::begin() re-applies this on startup.
+  if (_node_prefs) { _node_prefs->ble_enabled = on ? 1 : 0; the_mesh.savePrefs(); }
+}
+
+bool UITask::sendAdvert(bool flood) { return the_mesh.sendSelfAdvert(flood); }
+
+bool UITask::shareLocationInAdvert() const {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  return p && p->advert_loc_policy == ADVERT_LOC_SHARE;
+}
+
+void UITask::setShareLocationInAdvert(bool on) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->advert_loc_policy = on ? ADVERT_LOC_SHARE : ADVERT_LOC_NONE;
+  the_mesh.savePrefs();
+}
+
+uint8_t UITask::pathHashMode() const {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  return p ? p->path_hash_mode : 0;
+}
+
+void UITask::setPathHashMode(uint8_t mode) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p || mode > 2) return;               // mode 3 reserved
+  p->path_hash_mode = mode;
+  the_mesh.savePrefs();
+}
+
+void UITask::setSoundVolume(uint8_t level) {
+  _sound.setVolume((mishmesh::sound::VolumeLevel)level);
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->sound_volume = level;
+  the_mesh.savePrefs();
+}
+
+void UITask::setNotifyTone(bool channel, uint8_t encoded) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  if (channel) p->notify_tone_ch = encoded; else p->notify_tone_dm = encoded;
+  the_mesh.savePrefs();
+}
+
+int8_t UITask::txPowerMax() const { return the_mesh.uiTxPowerMax(); }
+
+void UITask::setRadioConfig(const mishmesh::RadioConfig& c) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->freq = c.freqMhz; p->bw = c.bwKhz; p->sf = c.sf; p->cr = c.cr;
+  p->tx_power_dbm = c.txPowerDbm;
+  // Off-grid repeat only where the frequency is a permitted repeat band.
+  bool allowRepeat = c.repeater &&
+      the_mesh.uiIsValidRepeatFreq((uint32_t)(c.freqMhz * 1000.0f + 0.5f));
+  p->setRepeatEn(allowRepeat);
+  the_mesh.savePrefs();
+  the_mesh.uiApplyRadioParams();   // live, no reboot
+}
+
+void UITask::setSavedRepeatFreq(float f) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->repeat_saved_freq = f;
+  the_mesh.savePrefs();
+}
+
+int UITask::repeatFreqCount() const { return the_mesh.uiRepeatFreqCount(); }
+
+float UITask::repeatFreqMhz(int i) const {
+  return (float)the_mesh.uiRepeatFreqKhz(i) / 1000.0f;
+}
+
+void UITask::setTzOffsetMinutes(int16_t m) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  if (m < -720) m = -720; else if (m > 840) m = 840;
+  p->tz_quarter_hours = (int8_t)(m / 15);
+  p->tz_city_index = -1;         // raw offset = custom
+  _tzCacheMin = 0xFFFFFFFFu;     // invalidate memo
+  the_mesh.savePrefs();
+}
+
+void UITask::setTzCity(int cityIndex) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  if (cityIndex < 0 || cityIndex >= mishmesh::worldCityCount()) return;   // reject garbage
+  p->tz_city_index = (int8_t)cityIndex;
+  int16_t off = mishmesh::worldCityOffsetNow(cityIndex, epochSeconds());
+  if (off < -720) off = -720; else if (off > 840) off = 840;
+  p->tz_quarter_hours = (int8_t)(off / 15);   // keep the fixed-offset fallback in sync
+  _tzCacheMin = 0xFFFFFFFFu;
+  the_mesh.savePrefs();
+}
+
+void UITask::setTimeFormat12h(bool on) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->time_fmt_12h = on ? 1 : 0;
+  the_mesh.savePrefs();
+}
+
+void UITask::setDateFormat(uint8_t f) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->date_format = (f <= 2) ? f : 0;
+  the_mesh.savePrefs();
+}
+
+void UITask::setScreenSleepIndex(uint8_t idx) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->screen_sleep = mishmesh::screenSleepIndexToStored(idx);
+  the_mesh.savePrefs();
+  if (_shell) _shell->setAutoOffMillis(mishmesh::screenSleepMillis(idx));   // live
+}
+
+void UITask::setSleepScreenIndex(uint8_t idx) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->sleep_screen = idx < mishmesh::SLEEP_SCREEN_COUNT ? idx : 0;
+  the_mesh.savePrefs();
+  if (_shell) _shell->setSleepScreen(p->sleep_screen);   // live
+}
+
+void UITask::setSleepOrientation(uint8_t idx) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->sleep_rotation = idx < mishmesh::SLEEP_ORIENT_COUNT ? idx : 0;
+  the_mesh.savePrefs();
+  if (_shell) _shell->setSleepOrientation(p->sleep_rotation);   // live
+}
+
+void UITask::setWakeHomeIndex(uint8_t idx) {
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return;
+  p->wake_home = mishmesh::wakeHomeIndexToStored(idx);
+  the_mesh.savePrefs();
+  if (_shell) _shell->setWakeHomeMillis(mishmesh::wakeHomeMillis(idx));   // live
+}
+
+bool UITask::setNodeName(const char* name) {
+  if (!mishmesh::isValidNodeName(name)) return false;
+  NodePrefs* p = the_mesh.getNodePrefs();
+  if (!p) return false;
+  size_t n = strlen(name);
+  if (n > sizeof(p->node_name) - 1) n = sizeof(p->node_name) - 1;
+  memcpy(p->node_name, name, n);
+  p->node_name[n] = 0;
+  the_mesh.savePrefs();
+  return true;
+}
+
+void UITask::setGpsEnabled(bool on) {
+  if (!_sensors) return;
+  _sensors->setSettingValue("gps", on ? "1" : "0");
+  NodePrefs* p = the_mesh.getNodePrefs();     // persist like ui-tiny does
+  if (p) { p->gps_enabled = on ? 1 : 0; the_mesh.savePrefs(); }
+}
+
+void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs,
+                   MultiSerialInterface* interfaceManager, BaseChatMesh*, uint32_t,
+                   const char*, const char*) {
+  _interfaceManager = interfaceManager;
   _display = display;
   _sensors = sensors;
   _node_prefs = node_prefs;
