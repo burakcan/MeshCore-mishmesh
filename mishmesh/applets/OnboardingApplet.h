@@ -1,15 +1,13 @@
 #pragma once
 
 #include <mishmesh/core/Applet.h>
+#include <mishmesh/applets/settings/SetupDraft.h>
 #include <mishmesh/widgets/ListMenu.h>
 #include <mishmesh/widgets/Button.h>
 
 namespace mishmesh {
 
 class Canvas;
-
-// Pure boot-gate decision. state: 0=NOT_STARTED, 1=IN_PROGRESS, 2=DONE.
-bool shouldShowOnboarding(uint8_t state, bool freshIdentity);
 
 // Called once at Finish so the adapter can persist + hand off to the home screen.
 typedef void (*OnboardDoneFn)(void* ctx);
@@ -44,7 +42,7 @@ public:
   // test seams
   int stepForTest() const { return _idx; }
   int stepCountForTest() const { return _stepCount; }
-  int regionForTest() const { return _region; }
+  int regionForTest() const { return _draft.preset; }
   int focusForTest() const { return _list.selected(); }
   int buttonRowForTest() const { return hasNextButton(cur()) ? count() - 1 : -1; }
 
@@ -76,12 +74,7 @@ private:
   int  _stepCount = 0;
   int  _idx = 0;
 
-  // staged state (applied at Finish)
-  char _name[32] = {0};
-  int  _region = 0;
-  bool _gps = false;
-  int  _tzCity = -1;
-  bool _autoSync = true;
+  SetupDraft _draft;
 
   ListMenu     _list;    // middle-step rows
   Button       _btn;     // Welcome/Done button
