@@ -77,7 +77,7 @@ public:
   int8_t  tz_quarter_hours = 0;  // UTC offset in 15-min units (-48..+56 = -12:00..+14:00)
   uint8_t time_fmt_12h = 0;      // 0 = 24-hour, 1 = 12-hour
   uint8_t manual_time_set = 0;   // 0 = automatic (GPS/phone allowed), 1 = manual (suppress)
-  uint8_t date_format = 0;       // mishmesh::DateFormat: 0=DMY, 1=MDY, 2=YMD
+  uint8_t date_format = 0;       // mishmesh::DateFormat: 0=DMY, 1=MDY, 2=DMonY, 3=YMD (ISO)
   uint8_t screen_sleep = 0;      // mishmesh screen auto-off; 0=unset(=30s), else option index+1 (see ScreenSleep.h)
   float   repeat_saved_freq = 0; // pre-repeat frequency (MHz) to restore when off-grid repeat is disabled; 0 = none
   uint8_t ble_enabled = 1;       // serial/BLE link enabled across reboots; 0 = off, else on (default on)
