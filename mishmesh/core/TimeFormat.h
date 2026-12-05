@@ -16,8 +16,9 @@ struct LocalTime {
 };
 
 // Date presentation, persisted in NodePrefs (0 = DMY default).
-//   DMY   -> "01/07/2026"   MDY -> "07/01/2026"   DMonY -> "1 Jul 2026"
-enum class DateFormat : uint8_t { DMY = 0, MDY = 1, DMonY = 2, COUNT = 3 };
+//   DMY -> "01/07/2026"  MDY -> "07/01/2026"
+//   DMonY -> "1 Jul 2026"  YMD -> "2026-07-01" (ISO-8601)
+enum class DateFormat : uint8_t { DMY = 0, MDY = 1, DMonY = 2, YMD = 3, COUNT = 4 };
 
 // Break a UTC epoch into local calendar fields for the given offset (minutes,
 // e.g. +5:30 = 330). Clamps at the epoch (never returns pre-1970).
@@ -34,6 +35,7 @@ void formatClock(char* out, uint16_t cap, const LocalTime& lt, bool fmt12h);
 
 // The full date in the chosen format, no weekday:
 //   DMY -> "01/07/2026"   MDY -> "07/01/2026"   DMonY -> "1 Jul 2026"
+//   YMD -> "2026-07-01" (ISO-8601)
 // Used by the settings chooser (a live example), the panel row, and the editor.
 void formatDate(char* out, uint16_t cap, const LocalTime& lt, DateFormat fmt);
 
