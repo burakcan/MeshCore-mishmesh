@@ -80,6 +80,9 @@ void formatDate(char* out, uint16_t cap, const LocalTime& lt, DateFormat fmt) {
     case DateFormat::MDY:
       snprintf(out, cap, "%02u/%02u/%u", lt.month, lt.day, lt.year);
       break;
+    case DateFormat::YMD:
+      snprintf(out, cap, "%04u-%02u-%02u", (unsigned)lt.year, lt.month, lt.day);
+      break;
     case DateFormat::DMonY: {
       const char* mo = (lt.month >= 1 && lt.month <= 12) ? MONTHS[lt.month - 1] : "";
       snprintf(out, cap, "%u %s %u", lt.day, mo, lt.year);
