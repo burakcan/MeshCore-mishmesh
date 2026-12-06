@@ -900,6 +900,45 @@ void TouchShell::bannerClicked(lv_event_t* e) {
   ((TouchShell*)lv_event_get_user_data(e))->closeBanner();
 }
 
+static int32_t toastTop() { return lv_display_get_vertical_resolution(nullptr) - theme::ROW_H - theme::space(5); }
+
+static void setOpacity(void* obj, int32_t v) { lv_obj_set_style_opa((lv_obj_t*)obj, (lv_opa_t)v, 0); }
+
+void TouchShell::toast(const char* text) {
+  static const uint32_t SHOWN_MS = 2200, FADE_MS = 160;
+  if (_toast != nullptr) lv_obj_delete(_toast);
+  _toast = card(lv_layer_top());
+  lv_obj_set_size(_toast, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_style_max_width(_toast, bannerWidth(), 0);
+  lv_obj_set_style_pad_hor(_toast, theme::space(5), 0);
+  lv_obj_set_style_pad_ver(_toast, theme::space(3), 0);
+  // It answers a tap; it never takes one.
+  lv_obj_remove_flag(_toast, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t* l = label(_toast, Type::Small, Token::Text, text);
+  lv_obj_set_style_max_width(l, bannerWidth() - 2 * theme::space(5), 0);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_align(_toast, LV_ALIGN_TOP_MID, 0, toastTop());
+  lv_obj_add_event_cb(_toast, toastDeleted, LV_EVENT_DELETE, this);
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, _toast);
+  lv_anim_set_exec_cb(&a, setOpacity);
+  lv_anim_set_values(&a, LV_OPA_TRANSP, LV_OPA_COVER);
+  lv_anim_set_duration(&a, FADE_MS);
+  lv_anim_start(&a);
+  // As with the banner: applied early, this one would replace the fade-in.
+  lv_anim_set_early_apply(&a, false);
+  lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_TRANSP);
+  lv_anim_set_delay(&a, SHOWN_MS);
+  lv_anim_set_completed_cb(&a, lv_obj_delete_anim_completed_cb);
+  lv_anim_start(&a);
+}
+
+void TouchShell::toastDeleted(lv_event_t* e) {
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  if (self->_toast == lv_event_get_target(e)) self->_toast = nullptr;
+}
+
 void TouchShell::bannerDeleted(lv_event_t* e) {
   TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
   if (self->_banner != lv_event_get_target(e)) return;

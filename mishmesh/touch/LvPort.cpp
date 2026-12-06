@@ -7,7 +7,7 @@
 #include <freertos/task.h>
 #include <lvgl.h>
 #ifdef MISHMESH_LV_PROFILE
-  #include <src/misc/lv_profiler_builtin_private.h>
+  #include <src/debugging/profiler/lv_profiler_builtin_private.h>
 #endif
 
 namespace mishmesh {

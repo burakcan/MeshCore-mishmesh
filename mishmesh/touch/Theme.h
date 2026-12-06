@@ -33,6 +33,8 @@ enum class Icon : uint8_t {
   Gamepad, Settings, Info, ChevronDown, Zap, Send, Globe, Backspace, Shift, Check, Sun, Moon, Volume, Star, Search, Cpu, UserPlus, Radar, Enter,
   Wifi, WifiHigh, WifiLow, WifiZero, WifiOff, Lock, Refresh,
   Play, Pause, Flag, Reset, Bell, Sliders,
+  Terminal, IdCard, Shield, Key, Fingerprint, Waypoints, Map, Tag, Power, Repeat, Megaphone, Thermometer,
+  CircleCheck,
 };
 
 // Surfaces. Pressed* are for LV_STATE_PRESSED: one for things on the screen
@@ -41,7 +43,7 @@ enum class Icon : uint8_t {
 // layout containers.
 enum class Style : uint8_t {
   Plain, Screen, Card, Button, AccentButton, Pill, Avatar, ListRow, PressedOnBg, PressedOnSurface,
-  Scrollbar, Scrim, BubbleIn, BubbleOut, Field, Keyboard, Key, KeyControl, Cursor, SwitchTrack, SwitchOn, SwitchKnob, Chip, ChipOn, BarTop, BarBottom, Inset, ScrollbarScrolled, DangerButton, SliderKnob,
+  Scrollbar, Scrim, BubbleIn, BubbleOut, Field, Keyboard, Key, KeyControl, Cursor, SwitchTrack, SwitchOn, SwitchKnob, SwitchKnobOn, Chip, ChipOn, BarTop, BarBottom, Inset, ScrollbarScrolled, DangerButton, SliderKnob,
   Ring, RingOn, RingCalm, Wheel, WheelSelected, CalmFill,
   // A panel in the phase color, and ink (OnAccent) for what sits on it.
   PanelFocus, PanelRest, PanelInk,

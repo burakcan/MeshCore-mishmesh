@@ -302,6 +302,18 @@ lv_obj_t* avatar(lv_obj_t* parent, int size) {
   return a;
 }
 
+void setAvatarText(lv_obj_t* a, const char* text) {
+  lv_obj_t* l = lv_obj_get_child(a, 0);
+  lv_obj_set_style_text_font(l, theme::font(Type::BodyStrong), 0);
+  setText(l, text);
+}
+
+void setAvatarIcon(lv_obj_t* a, theme::Icon icon) {
+  lv_obj_t* l = lv_obj_get_child(a, 0);
+  lv_obj_set_style_text_font(l, theme::iconFont(16), 0);
+  setText(l, theme::icon(icon));
+}
+
 lv_obj_t* badge(lv_obj_t* parent, int height) {
   lv_obj_t* b = box(parent);
   lv_obj_add_style(b, theme::style(Style::Pill), 0);
@@ -342,6 +354,15 @@ lv_obj_t* headerAction(lv_obj_t* h, theme::Icon icon, lv_event_cb_t onClick, voi
   lv_obj_t* b = bareButton(h, onClick, ctx);
   lv_obj_set_size(b, theme::HEADER_H, theme::HEADER_H);
   lv_obj_center(iconLabel(b, icon, 18, Token::Text));
+  return b;
+}
+
+lv_obj_t* headerButton(lv_obj_t* h, theme::Icon icon, lv_event_cb_t onClick, void* ctx) {
+  lv_obj_t* b = newButton(h, onClick, ctx);
+  lv_obj_add_style(b, theme::style(Style::AccentButton), 0);
+  lv_obj_set_size(b, theme::HEADER_H + theme::space(4), theme::HEADER_H - theme::space(2));
+  lv_obj_set_style_margin_right(b, theme::space(2), 0);
+  lv_obj_center(iconLabel(b, icon, 18, Token::OnAccent));
   return b;
 }
 
@@ -423,6 +444,54 @@ lv_obj_t* sliderRow(lv_obj_t* list, const char* text, int min, int max, int valu
   return s;
 }
 
+static const int INFO_LABEL_W = 84;
+
+lv_obj_t* infoRow(lv_obj_t* list, const char* text, const char* value) {
+  lv_obj_t* r = box(list);
+  lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_style_pad_ver(r, theme::space(1), 0);
+  lv_obj_set_style_pad_hor(r, theme::space(2), 0);
+  lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(r, theme::space(3), 0);
+  lv_obj_set_width(label(r, Type::Small, Token::TextDim, text), INFO_LABEL_W);
+  lv_obj_t* v = label(r, Type::Small, Token::Text, value);
+  lv_obj_set_flex_grow(v, 1);
+  lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_WRAP);
+  return v;
+}
+
+lv_obj_t* spinner(lv_obj_t* parent) {
+  static const int SIZE = 44, ARC = 4;
+  lv_obj_t* s = lv_spinner_create(parent);
+  lv_obj_set_size(s, SIZE, SIZE);
+  lv_obj_set_style_arc_width(s, ARC, 0);
+  lv_obj_set_style_arc_width(s, ARC, LV_PART_INDICATOR);
+  return s;
+}
+
+lv_obj_t* emptyState(lv_obj_t* scr, theme::Icon icon, const char* text) {
+  lv_obj_t* e = box(scr);
+  lv_obj_add_flag(e, LV_OBJ_FLAG_IGNORE_LAYOUT);
+  lv_obj_set_size(e, LV_PCT(80), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(e, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(e, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(e, theme::space(3), 0);
+  iconLabel(e, icon, 24, Token::TextDim);
+  lv_obj_t* l = label(e, Type::Body, Token::TextDim, "");
+  lv_obj_set_width(l, LV_PCT(100));
+  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(e, LV_ALIGN_CENTER, 0, theme::HEADER_H / 2);
+  setEmptyText(e, text);
+  return e;
+}
+
+void setEmptyText(lv_obj_t* e, const char* text) {
+  setText(lv_obj_get_child(e, 1), text);
+  if (text[0] != '\0') lv_obj_remove_flag(e, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(e, LV_OBJ_FLAG_HIDDEN);
+}
+
 lv_obj_t* chipRow(lv_obj_t* parent) {
   lv_obj_t* row = box(parent);
   lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
@@ -442,7 +511,7 @@ lv_obj_t* chip(lv_obj_t* row, const char* text, lv_event_cb_t onClick, void* ctx
   lv_obj_add_style(c, theme::style(Style::Chip), 0);
   lv_obj_add_style(c, theme::style(Style::ChipOn), LV_STATE_CHECKED);
   lv_obj_set_size(c, LV_SIZE_CONTENT, 26);
-  lv_obj_add_event_cb(c, onClick, LV_EVENT_CLICKED, ctx);
+  if (onClick != nullptr) lv_obj_add_event_cb(c, onClick, LV_EVENT_CLICKED, ctx);
   lv_obj_center(label(c, Type::Small, Token::Text, text));
   return c;
 }
@@ -613,6 +682,50 @@ void setRing(lv_obj_t* a, int permille, bool calm) {
     lv_obj_remove_style(a, theme::style(Style::RingCalm), LV_PART_INDICATOR);
     lv_obj_remove_flag(a, LV_OBJ_FLAG_USER_1);
   }
+}
+
+static void fillArea(lv_layer_t* layer, int32_t x1, int32_t y1, int32_t x2, int32_t y2, Token t) {
+  if (y2 < y1) return;
+  lv_draw_rect_dsc_t d;
+  lv_draw_rect_dsc_init(&d);
+  d.bg_color = theme::color(t);
+  lv_area_t a = {x1, y1, x2, y2};
+  lv_draw_rect(layer, &d, &a);
+}
+
+static void drawBars(lv_event_t* e) {
+  const BarSeries* s = (const BarSeries*)lv_event_get_user_data(e);
+  lv_layer_t* layer = lv_event_get_layer(e);
+  lv_area_t a;
+  lv_obj_get_coords((lv_obj_t*)lv_event_get_target(e), &a);
+  int32_t w = lv_area_get_width(&a), h = lv_area_get_height(&a) - 1;
+  uint32_t scale = s->scale > 0 ? s->scale : 1;
+  for (int i = 0; i < s->count; i++) {
+    int32_t x1 = a.x1 + w * i / s->count, x2 = a.x1 + w * (i + 1) / s->count - 2;
+    int32_t lower = (int32_t)((uint64_t)s->lower[i] * h / scale);
+    int32_t upper = (int32_t)((uint64_t)s->upper[i] * h / scale);
+    if (lower > h) lower = h;
+    if (lower + upper > h) upper = h - lower;
+    fillArea(layer, x1, a.y2 - lower, x2, a.y2 - 1, Token::Accent);
+    fillArea(layer, x1, a.y2 - lower - upper, x2, a.y2 - lower - 1, Token::Calm);
+  }
+  fillArea(layer, a.x1, a.y2, a.x2, a.y2, Token::Line);
+  if (s->limit == 0 || s->limit > scale) return;
+  lv_draw_line_dsc_t d;
+  lv_draw_line_dsc_init(&d);
+  d.color = theme::color(Token::TextDim);
+  d.width = 1;
+  d.dash_width = d.dash_gap = 3;
+  d.p1.x = a.x1;
+  d.p2.x = a.x2;
+  d.p1.y = d.p2.y = a.y2 - (int32_t)((uint64_t)s->limit * h / scale);
+  lv_draw_line(layer, &d);
+}
+
+lv_obj_t* barChart(lv_obj_t* parent, const BarSeries* data) {
+  lv_obj_t* c = box(parent);
+  lv_obj_add_event_cb(c, drawBars, LV_EVENT_DRAW_MAIN, (void*)data);
+  return c;
 }
 
 lv_obj_t* wheel(lv_obj_t* parent, const char* options, int visibleRows) {

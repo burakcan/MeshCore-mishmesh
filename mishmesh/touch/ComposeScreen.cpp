@@ -38,11 +38,7 @@ lv_obj_t* ComposeScreen::build(MessagesService* messages, AppServices* app, Appl
   lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
   lv_obj_t* h = header(scr, "Message", backClicked, this);
   _counter = label(h, Type::Caption, Token::TextDim, "");
-  lv_obj_t* sendBtn = button(h, sendClicked, this);
-  lv_obj_add_style(sendBtn, theme::style(theme::Style::AccentButton), 0);
-  lv_obj_set_size(sendBtn, theme::HEADER_H + theme::space(4), theme::HEADER_H - theme::space(2));
-  lv_obj_set_style_margin_right(sendBtn, theme::space(2), 0);
-  lv_obj_center(iconLabel(sendBtn, theme::Icon::Send, 18, Token::OnAccent));
+  headerButton(h, theme::Icon::Send, sendClicked, this);
 
   _ta = lv_textarea_create(scr);
   lv_obj_set_width(_ta, lv_pct(100));

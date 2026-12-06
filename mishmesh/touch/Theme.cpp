@@ -108,6 +108,19 @@ static const char* const ICONS[] = {
   "\xEE\x85\x8C",   // rotate-ccw
   "\xEE\x81\x9D",   // bell
   "\xEE\x8A\x9A",   // sliders-horizontal
+  "\xEE\x88\x8A",   // Terminal
+  "\xEE\x98\x9C",   // IdCard
+  "\xEE\x85\x9C",   // Shield
+  "\xEE\x92\xA8",   // Key
+  "\xEE\x8B\x8B",   // Fingerprint
+  "\xEE\x95\x87",   // Waypoints
+  "\xEE\x84\x94",   // Map
+  "\xEE\x86\x83",   // Tag
+  "\xEE\x85\x84",   // Power
+  "\xEE\x85\x8A",   // Repeat
+  "\xEE\x88\xB5",   // Megaphone
+  "\xEE\x86\x86",   // Thermometer
+  "\xEE\x88\xA6",   // CircleCheck
 };
 
 static const uint8_t SPACE[] = {2, 4, 6, 8, 10, 12, 16};
@@ -211,6 +224,7 @@ static void build() {
   surface(&st[(int)Style::SwitchOn], Token::Accent, radius(Radius::Pill), false);
   surface(&st[(int)Style::SwitchKnob], Token::Text, radius(Radius::Pill), false);
   lv_style_set_pad_all(&st[(int)Style::SwitchKnob], -3);   // knob inset in the track
+  surface(&st[(int)Style::SwitchKnobOn], Token::OnAccent, radius(Radius::Pill), false);
   // A slider's knob stands proud of its thin track.
   surface(&st[(int)Style::SliderKnob], Token::Text, radius(Radius::Pill), false);
   lv_style_set_pad_all(&st[(int)Style::SliderKnob], 6);
@@ -342,7 +356,8 @@ static void applyTheme(lv_theme_t*, lv_obj_t* obj) {
     lv_obj_add_style(obj, &s_styles[(int)Style::SwitchTrack], 0);
     lv_obj_add_style(obj, &s_styles[(int)Style::SwitchOn], LV_PART_INDICATOR | LV_STATE_CHECKED);
     lv_obj_add_style(obj, &s_styles[(int)Style::SwitchKnob], LV_PART_KNOB);
-  } else if (lv_obj_check_type(obj, &lv_arc_class)) {
+    lv_obj_add_style(obj, &s_styles[(int)Style::SwitchKnobOn], LV_PART_KNOB | LV_STATE_CHECKED);
+  } else if (lv_obj_check_type(obj, &lv_arc_class) || lv_obj_check_type(obj, &lv_spinner_class)) {
     lv_obj_add_style(obj, &s_styles[(int)Style::Ring], 0);
     lv_obj_add_style(obj, &s_styles[(int)Style::RingOn], LV_PART_INDICATOR);
     lv_obj_add_style(obj, &s_styles[(int)Style::Plain], LV_PART_KNOB);

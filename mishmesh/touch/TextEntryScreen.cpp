@@ -6,8 +6,6 @@
 namespace mishmesh {
 namespace touch {
 
-using theme::Token;
-
 lv_obj_t* TextEntryScreen::build(AppletStorage* storage, Nav* nav, const char* title, const char* initial,
                                  int maxBytes, Nav::TextFn done, void* ctx) {
   _nav = nav;
@@ -16,11 +14,7 @@ lv_obj_t* TextEntryScreen::build(AppletStorage* storage, Nav* nav, const char* t
   lv_obj_t* scr = newScreen();
   lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
   lv_obj_t* h = header(scr, title, backClicked, this);
-  lv_obj_t* ok = button(h, doneClicked, this);
-  lv_obj_add_style(ok, theme::style(theme::Style::AccentButton), 0);
-  lv_obj_set_size(ok, theme::HEADER_H + theme::space(4), theme::HEADER_H - theme::space(2));
-  lv_obj_set_style_margin_right(ok, theme::space(2), 0);
-  lv_obj_center(iconLabel(ok, theme::Icon::Check, 18, Token::OnAccent));
+  headerButton(h, theme::Icon::Check, doneClicked, this);
 
   _ta = lv_textarea_create(scr);
   lv_obj_set_width(_ta, LV_PCT(100));

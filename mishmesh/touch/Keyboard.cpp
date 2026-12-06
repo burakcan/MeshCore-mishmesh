@@ -18,7 +18,7 @@ static const char* const BKSP = theme::icon(theme::Icon::Backspace);
 static const char* const GLOBE = theme::icon(theme::Icon::Globe);
 static const char* const ENTER = theme::icon(theme::Icon::Enter);
 static const char EMOJI[] = "\xF0\x9F\x99\x82";
-static const char SYMBOLS[] = "?123";
+static const char SYMBOLS[] = "123";
 static const char LETTERS[] = "abc";
 static const char SPACE[] = " ";
 
@@ -156,7 +156,7 @@ lv_obj_t* Keyboard::create(lv_obj_t* parent, lv_obj_t* textarea, AppletStorage* 
 // space takes its room. Sending or finishing is the screen's header button.
 int Keyboard::bottomRow(const char* first, const char** map, lv_buttonmatrix_ctrl_t* ctrl, int m, int c) {
   const char* keys[] = {first, GLOBE, EMOJI, ",", SPACE, ".", ENTER};
-  // At 240 px a one-unit key cannot hold "?123" or "ABC": portrait gives the
+  // At 240 px a one-unit key cannot hold "123" or "ABC": portrait gives the
   // mode key a unit of space's.
   int wide = _portrait ? 1 : 0;
   const lv_buttonmatrix_ctrl_t widths[] = {(lv_buttonmatrix_ctrl_t)(C + wide), C, C, K,

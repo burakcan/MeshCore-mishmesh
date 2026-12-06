@@ -48,6 +48,8 @@ struct Nav {
   virtual void confirm(const char* title, const char* body, const char* action, ConfirmFn fn,
                        void* ctx) = 0;
   virtual void alert(const char* title, const char* body) = 0;
+  // A line that shows for a moment and needs no answer.
+  virtual void toast(const char* text) = 0;
   // App data changed outside the usual tick (a chat deleted): refresh now.
   virtual void changed() = 0;
   virtual void openChatSettings(const ConvoKey& k) = 0;

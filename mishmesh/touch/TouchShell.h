@@ -191,6 +191,7 @@ private:
 
   lv_obj_t* _screen = nullptr;
   lv_obj_t* _banner = nullptr;
+  lv_obj_t* _toast = nullptr;
   lv_obj_t* _modal = nullptr;
   ClockEvent _modalClock = ClockEvent::None;
   ClockRinger _ringer;
@@ -257,6 +258,7 @@ private:
   void themeChanged() override;
   void changed() override { refreshState(); }
   void alert(const char* title, const char* body) override;
+  void toast(const char* text) override;
   void openCompose(const ConvoKey& k, const char* seed) override;
   void openPath(const ConvoKey& k, int msgIndex) override;
   void openSheet(const char* const* rows, int n, PickFn pick, void* ctx, int checked = -1) override;
@@ -309,6 +311,7 @@ private:
   static void backClicked(lv_event_t* e);
   static void bannerClicked(lv_event_t* e);
   static void bannerDeleted(lv_event_t* e);
+  static void toastDeleted(lv_event_t* e);
   static void topResized(lv_event_t* e);
   static void modalDismiss(lv_event_t* e);
   static void confirmClicked(lv_event_t* e);
