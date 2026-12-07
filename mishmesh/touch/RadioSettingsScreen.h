@@ -3,6 +3,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "Nav.h"
+#include "RadioChoices.h"
 #include <mishmesh/applets/settings/RadioDraft.h>
 #include <mishmesh/core/Applet.h>
 #include <lvgl.h>
@@ -22,9 +23,6 @@ public:
 
 private:
   static const int MAX_REPEAT_ROWS = 8;
-  static const int MAX_BW_ROWS = 12;
-  // Largest sheet: the presets plus Custom.
-  static const int MAX_SHEET_ROWS = 20;
   enum Field : uint8_t { Preset, Freq, Bw, Sf, Cr, Tx, Repeat, FieldCount };
 
   Nav* _nav = nullptr;
@@ -33,9 +31,9 @@ private:
   bool _loaded = false;
   lv_obj_t* _values[FieldCount] = {};
   Field _sheetField = Preset;
-  char _bwNames[MAX_BW_ROWS][10] = {};
+  RadioChoices _choices;
   char _repeatNames[MAX_REPEAT_ROWS + 1][14] = {};
-  const char* _rows[MAX_SHEET_ROWS] = {};
+  const char* _rows[MAX_REPEAT_ROWS + 1] = {};
   char _freqText[16] = {};
 
   void refresh();

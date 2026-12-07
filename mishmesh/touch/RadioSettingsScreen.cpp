@@ -2,24 +2,12 @@
 
 #include "RadioSettingsScreen.h"
 #include "Ui.h"
-#include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <mishmesh/applets/settings/RadioFormat.h>
 #include <mishmesh/applets/settings/RadioPresets.h>
 
 namespace mishmesh {
 namespace touch {
-
-namespace {
-
-const char* const SF_NAMES[] = {"SF5", "SF6", "SF7", "SF8", "SF9", "SF10", "SF11", "SF12"};
-const char* const CR_NAMES[] = {"CR5", "CR6", "CR7", "CR8"};
-const char* const FIELD_LABELS[] = {"Preset", "Frequency", "Bandwidth", "Spreading factor", "Coding rate",
-                                    "TX power", "Repeater"};
-
-}  // namespace
 
 void RadioSettingsScreen::begin(AppServices* app) {
   _app = app;
@@ -47,7 +35,7 @@ lv_obj_t* RadioSettingsScreen::build(AppServices* app, Nav* nav) {
     _values[f] = nullptr;
     if (f == Repeat && !hasRepeater) continue;
     if (f == Freq || f == Tx || f == Repeat) groupGap(list);
-    lv_obj_t* row = settingsRow(list, FIELD_LABELS[f], rowClicked, this, true);
+    lv_obj_t* row = settingsRow(list, f == Repeat ? "Repeater" : radioFieldLabel((RadioField)f), rowClicked, this, true);
     lv_obj_set_user_data(row, (void*)(uintptr_t)f);
     _values[f] = rowValue(row);
     setValue((Field)f);
@@ -99,54 +87,28 @@ void RadioSettingsScreen::rowClicked(lv_event_t* e) {
 }
 
 void RadioSettingsScreen::openSheetFor(Field f) {
-  const RadioConfig& c = _draft.cfg;
   _sheetField = f;
-  int n = 0, checked = -1;
-  switch (f) {
-    case Preset:
-      for (int i = 0; i < PRESET_COUNT && i < MAX_SHEET_ROWS - 1; i++) _rows[n++] = PRESETS[i].name;
-      _rows[n++] = "Custom";
-      checked = matchPreset(c.freqMhz, c.bwKhz, c.sf, c.cr);
-      if (checked < 0 || checked >= n - 1) checked = n - 1;
-      break;
-    case Bw:
-      for (int i = 0; i < RADIO_BW_COUNT && i < MAX_BW_ROWS; i++) {
-        snprintf(_bwNames[i], sizeof(_bwNames[i]), "%g kHz", (double)RADIO_BW_OPTS[i]);
-        _rows[n++] = _bwNames[i];
-        if (fabsf(RADIO_BW_OPTS[i] - c.bwKhz) < 0.05f) checked = i;
-      }
-      break;
-    case Sf:
-      for (int i = 0; i <= RADIO_SF_MAX - RADIO_SF_MIN; i++) _rows[n++] = SF_NAMES[i];
-      checked = (int)c.sf - RADIO_SF_MIN;
-      break;
-    case Cr:
-      for (int i = 0; i <= RADIO_CR_MAX - RADIO_CR_MIN; i++) _rows[n++] = CR_NAMES[i];
-      checked = (int)c.cr - RADIO_CR_MIN;
-      break;
-    case Repeat: {
-      int count = _app->repeatFreqCount();
-      if (count > MAX_REPEAT_ROWS) count = MAX_REPEAT_ROWS;
-      snprintf(_repeatNames[0], sizeof(_repeatNames[0]), "Off");
-      _rows[n++] = _repeatNames[0];
-      for (int i = 0; i < count; i++) {
-        snprintf(_repeatNames[i + 1], sizeof(_repeatNames[i + 1]), "%.3f MHz", (double)_app->repeatFreqMhz(i));
-        _rows[n++] = _repeatNames[i + 1];
-      }
-      checked = repeatRowOf(c, *_app);
-      break;
-    }
-    default:
-      return;
+  if (f != Repeat) {
+    _choices.list((RadioField)f, _draft.cfg);
+    _nav->openSheet(_choices.rows(), _choices.count(), picked, this, _choices.checked());
+    return;
   }
-  _nav->openSheet(_rows, n, picked, this, checked);
+  int count = _app->repeatFreqCount();
+  if (count > MAX_REPEAT_ROWS) count = MAX_REPEAT_ROWS;
+  snprintf(_repeatNames[0], sizeof(_repeatNames[0]), "Off");
+  _rows[0] = _repeatNames[0];
+  for (int i = 0; i < count; i++) {
+    snprintf(_repeatNames[i + 1], sizeof(_repeatNames[i + 1]), "%.3f MHz", (double)_app->repeatFreqMhz(i));
+    _rows[i + 1] = _repeatNames[i + 1];
+  }
+  _nav->openSheet(_rows, count + 1, picked, this, repeatRowOf(_draft.cfg, *_app));
 }
 
 void RadioSettingsScreen::picked(void* ctx, int row) {
   RadioSettingsScreen* self = (RadioSettingsScreen*)ctx;
   switch (self->_sheetField) {
     case Preset:
-      if (row < PRESET_COUNT && row < MAX_SHEET_ROWS - 1) self->_draft.applyPreset(row);
+      if (row < self->_choices.count() - 1) self->_draft.applyPreset(row);
       break;
     case Bw:
       if (row < RADIO_BW_COUNT) self->_draft.setBandwidth(RADIO_BW_OPTS[row]);
@@ -161,22 +123,16 @@ void RadioSettingsScreen::picked(void* ctx, int row) {
 
 // Text entry replaces this screen's widgets, so done stores and the rebuild shows it.
 bool RadioSettingsScreen::freqDone(void* ctx, const char* text) {
-  char* end = nullptr;
-  double v = strtod(text, &end);
-  if (end == text) return false;
-  while (*end == ' ') end++;
-  if (*end != '\0' || !(v > 0) || !isfinite(v)) return false;
-  ((RadioSettingsScreen*)ctx)->_draft.setFrequency((float)v);
+  float mhz;
+  if (!parseMhz(text, mhz)) return false;
+  ((RadioSettingsScreen*)ctx)->_draft.setFrequency(mhz);
   return true;
 }
 
 bool RadioSettingsScreen::txDone(void* ctx, const char* text) {
-  char* end = nullptr;
-  long v = strtol(text, &end, 10);
-  if (end == text) return false;
-  while (*end == ' ') end++;
-  if (*end != '\0') return false;
-  ((RadioSettingsScreen*)ctx)->_draft.setTxPower((int)v);
+  int dbm;
+  if (!parseDbm(text, dbm)) return false;
+  ((RadioSettingsScreen*)ctx)->_draft.setTxPower(dbm);
   return true;
 }
 

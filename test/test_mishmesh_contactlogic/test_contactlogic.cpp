@@ -152,6 +152,44 @@ TEST(ContactLogic, SettingsRows) {
   EXPECT_STREQ("2 hops", buf);
 }
 
+TEST(ContactLogic, Summary) {
+  char b[48];
+  ContactView v = {};
+  v.type = (uint8_t)ContactKind::Repeater;
+  contactSummary(v, 1000, b, sizeof(b));
+  EXPECT_STREQ("Repeater - flood", b);
+  v.hasPath = true;
+  v.hops = 2;
+  v.lastAdvert = 700;
+  contactSummary(v, 1000, b, sizeof(b));
+  EXPECT_STREQ("Repeater - 2 hops - 5m ago", b);
+  v.hops = 0;
+  v.heardAt = 990;
+  contactSummary(v, 1000, b, sizeof(b));
+  EXPECT_STREQ("Repeater - direct - 10s ago", b);
+}
+
+TEST(ContactLogic, HeardAgoNeedsAClockAndATime) {
+  ContactView v = {};
+  EXPECT_EQ(-1, contactHeardAgo(v, 1000));
+  v.lastAdvert = 900;
+  EXPECT_EQ(100, contactHeardAgo(v, 1000));
+  EXPECT_EQ(-1, contactHeardAgo(v, 0));
+  EXPECT_EQ(-1, contactHeardAgo(v, 800));   // heard in the future: a clock is off
+}
+
+TEST(ContactLogic, Initials) {
+  char b[12];
+  nameInitials("nina t1000e", b, sizeof(b));
+  EXPECT_STREQ("NT", b);
+  nameInitials("Bob", b, sizeof(b));
+  EXPECT_STREQ("B", b);
+  nameInitials("\xC3\x96zge  k m", b, sizeof(b));
+  EXPECT_STREQ("\xC3\x96K", b);
+  nameInitials("", b, sizeof(b));
+  EXPECT_STREQ("", b);
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

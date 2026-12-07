@@ -11,6 +11,16 @@ namespace mishmesh {
 const char* contactTypeName(uint8_t type);                // "User", "Repeater", ...
 void contactFormatAge(uint32_t secs, char* buf, int n);   // "45s", "5m", "2h", "3d"
 
+// By key prefix: keyLen is as many bytes as the caller has (6 in a chat key,
+// 4 in a neighbor list).
+bool findContact(const ContactsService* svc, const uint8_t* key, int keyLen, ContactView& out);
+// Seconds since the contact was last heard, -1 when unknown.
+int32_t contactHeardAgo(const ContactView& v, uint32_t now);
+// "Repeater - 2 hops - 5m ago"; the age is left out when unknown.
+void contactSummary(const ContactView& v, uint32_t now, char* out, int cap);
+// The first letters of the first two words, capitals where ASCII.
+void nameInitials(const char* name, char* out, int cap);
+
 // A contact's actions in the order both UIs list them. Repeaters lead with
 // Manage, people and rooms with Send message.
 class ContactActions {

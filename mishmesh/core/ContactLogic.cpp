@@ -1,5 +1,6 @@
 #include "ContactLogic.h"
 #include <stdio.h>
+#include <string.h>
 
 namespace mishmesh {
 
@@ -18,6 +19,54 @@ void contactFormatAge(uint32_t secs, char* buf, int n) {
   else if (secs < 3600) snprintf(buf, n, "%um", (unsigned)(secs / 60));
   else if (secs < 86400) snprintf(buf, n, "%uh", (unsigned)(secs / 3600));
   else snprintf(buf, n, "%ud", (unsigned)(secs / 86400));
+}
+
+bool findContact(const ContactsService* svc, const uint8_t* key, int keyLen, ContactView& out) {
+  if (svc == nullptr) return false;
+  for (int i = 0, n = svc->contactCount(); i < n; i++)
+    if (svc->contactAt(i, out) && out.pubKey != nullptr && memcmp(out.pubKey, key, keyLen) == 0) return true;
+  return false;
+}
+
+int32_t contactHeardAgo(const ContactView& v, uint32_t now) {
+  uint32_t at = v.heardAt ? v.heardAt : v.lastAdvert;
+  return now != 0 && at != 0 && at <= now ? (int32_t)(now - at) : -1;
+}
+
+void contactSummary(const ContactView& v, uint32_t now, char* out, int cap) {
+  char hops[16], age[12];
+  if (!v.hasPath) snprintf(hops, sizeof(hops), "flood");
+  else if (v.hops == 0) snprintf(hops, sizeof(hops), "direct");
+  else snprintf(hops, sizeof(hops), "%u hop%s", (unsigned)v.hops, v.hops == 1 ? "" : "s");
+  int32_t ago = contactHeardAgo(v, now);
+  if (ago < 0) {
+    snprintf(out, cap, "%s - %s", contactTypeName(v.type), hops);
+    return;
+  }
+  contactFormatAge((uint32_t)ago, age, sizeof(age));
+  snprintf(out, cap, "%s - %s - %s ago", contactTypeName(v.type), hops, age);
+}
+
+void nameInitials(const char* name, char* out, int cap) {
+  int o = 0, words = 0;
+  bool start = true;
+  for (const char* p = name; *p && words < 2 && o + 5 < cap; p++) {
+    if (*p == ' ') {
+      start = true;
+      continue;
+    }
+    if (!start) continue;
+    start = false;
+    words++;
+    // A whole UTF-8 sequence, so a non-Latin initial is not cut in half.
+    int len = ((uint8_t)*p >= 0xF0) ? 4 : ((uint8_t)*p >= 0xE0) ? 3 : ((uint8_t)*p >= 0xC0) ? 2 : 1;
+    int k = 0;
+    for (; k < len && p[k]; k++) out[o++] = p[k];
+    p += k - 1;
+  }
+  out[o] = '\0';
+  for (int k = 0; k < o; k++)
+    if (out[k] >= 'a' && out[k] <= 'z') out[k] -= 32;
 }
 
 ContactActions::ContactActions(uint8_t type) : _count(0) {

@@ -8,6 +8,7 @@
 #include <Arduino.h>
 #include <mishmesh/core/ChatList.h>
 #include <mishmesh/core/ClockText.h>
+#include <mishmesh/core/ContactLogic.h>
 #include <mishmesh/core/MessagesService.h>
 #include <mishmesh/core/StatusIndicators.h>
 #include <mishmesh/core/UiPrefs.h>
@@ -548,13 +549,8 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
     case ScreenId::ContactDetail: scr = _contactDetail.build(_contacts, _app, this, _contactKey); break;
     case ScreenId::Telemetry: {
       ContactView v;
-      const char* name = "Telemetry";
-      for (int i = 0, n = _contacts ? _contacts->contactCount() : 0; i < n; i++)
-        if (_contacts->contactAt(i, v) && memcmp(v.pubKey, _contactKey, 6) == 0) {
-          name = v.name;
-          break;
-        }
-      scr = _telemetry.build(_contacts, this, _contactKey, name);
+      bool known = findContact(_contacts, _contactKey, 6, v);
+      scr = _telemetry.build(_contacts, this, _contactKey, known ? v.name : "Telemetry");
       break;
     }
     case ScreenId::Discover: scr = _discover.build(_contacts, _app, this); break;

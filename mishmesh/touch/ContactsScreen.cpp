@@ -1,62 +1,21 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "ContactsScreen.h"
+#include "ContactRow.h"
 #include "State.h"
 #include "Ui.h"
 #include <stdio.h>
-#include <string.h>
 #include <mishmesh/core/Geo.h>
 
 namespace mishmesh {
 namespace touch {
 
 using theme::Icon;
-using theme::Token;
-using theme::Type;
-
-static const int AVATAR = 30;
 
 // Mono's tab names; All is touch-only.
 static const char* const FILTER_LABELS[] = {"All", "Favorites", "Contacts", "Repeaters", "Rooms", "Sensors"};
 // The chosen filter survives leaving and coming back.
 static uint8_t s_filter = 0;
-
-// Children of a row, in the order makeRow() creates them.
-enum { ROW_AVATAR, ROW_TEXT, ROW_META };
-enum { TEXT_NAME, TEXT_DETAIL };
-enum { META_STAR, META_DISTANCE };
-enum { AVATAR_TEXT };
-
-static Icon kindIcon(uint8_t type) {
-  switch (type) {
-    case (uint8_t)ContactKind::Repeater: return Icon::Repeater;
-    case (uint8_t)ContactKind::Room: return Icon::Chat;
-    case (uint8_t)ContactKind::Sensor: return Icon::Cpu;
-    default: return Icon::User;
-  }
-}
-
-// First letters of the first two words, a whole UTF-8 letter each.
-static void initials(const char* name, char* out, size_t cap) {
-  size_t o = 0;
-  bool start = true;
-  int words = 0;
-  for (const char* p = name; *p && words < 2 && o + 5 < cap; p++) {
-    if (*p == ' ') {
-      start = true;
-      continue;
-    }
-    if (!start) continue;
-    start = false;
-    words++;
-    int len = ((uint8_t)*p >= 0xF0) ? 4 : ((uint8_t)*p >= 0xE0) ? 3 : ((uint8_t)*p >= 0xC0) ? 2 : 1;
-    for (int k = 0; k < len && p[k]; k++) out[o++] = p[k];
-    p += len - 1;
-  }
-  out[o] = '\0';
-  for (size_t k = 0; k < o; k++)
-    if (out[k] >= 'a' && out[k] <= 'z') out[k] -= 32;
-}
 
 lv_obj_t* ContactsScreen::build(ContactsService* svc, AppServices* app, Nav* nav) {
   _svc = svc;
@@ -82,9 +41,7 @@ lv_obj_t* ContactsScreen::build(ContactsService* svc, AppServices* app, Nav* nav
   lv_obj_set_flex_grow(list, 1);
   lv_obj_set_style_pad_hor(list, theme::space(3), 0);
 
-  _empty = label(scr, Type::Body, Token::TextDim, "");
-  lv_obj_add_flag(_empty, LV_OBJ_FLAG_IGNORE_LAYOUT);
-  lv_obj_align(_empty, LV_ALIGN_CENTER, 0, theme::space(5));
+  _empty = emptyState(scr, Icon::Users, "");
 
   _screen = scr;
   lv_obj_add_event_cb(scr, deleted, LV_EVENT_DELETE, this);
@@ -113,79 +70,24 @@ void ContactsScreen::refresh() {
   _shownSeq = _svc ? _svc->contactsSeq() : 0;
   int n = _cache.count();
   _list.setCount(n);
-  static const char* const EMPTY[] = {"No contacts", "No favourites", "No contacts", "No repeaters", "No rooms",
+  static const char* const EMPTY[] = {"No contacts", "No favorites", "No contacts", "No repeaters", "No rooms",
                                       "No sensors"};
-  setText(_empty, n == 0 ? EMPTY[s_filter] : "");
+  setEmptyText(_empty, n == 0 ? EMPTY[s_filter] : "");
 }
 
-lv_obj_t* ContactsScreen::makeRow(lv_obj_t* parent) {
-  lv_obj_t* row = listRow(parent);
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  avatar(row, AVATAR);
-
-  lv_obj_t* text = box(row);
-  lv_obj_set_height(text, LV_SIZE_CONTENT);
-  lv_obj_set_flex_grow(text, 1);
-  lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
-  oneLine(label(text, Type::Body, Token::Text, ""));
-  oneLine(label(text, Type::Caption, Token::TextDim, ""));
-
-  lv_obj_t* meta = box(row);
-  lv_obj_set_size(meta, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(meta, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(meta, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  label(meta, Type::Body, Token::Text, STAR_ON);
-  label(meta, Type::Caption, Token::TextDim, "");
-  return row;
-}
+lv_obj_t* ContactsScreen::makeRow(lv_obj_t* parent) { return contactRow(parent); }
 
 bool ContactsScreen::fillRow(lv_obj_t* row, int index) {
   ContactView v;
   if (!_cache.at(index, v)) return false;
-  char buf[48];
-
-  // Users show initials; the rest show what kind they are.
-  lv_obj_t* av = lv_obj_get_child(row, ROW_AVATAR);
-  lv_obj_t* avText = lv_obj_get_child(av, AVATAR_TEXT);
-  bool person = v.type == (uint8_t)ContactKind::Chat;
-  if (person) {
-    initials(v.name, buf, sizeof(buf));
-    lv_obj_set_style_text_font(avText, theme::font(Type::BodyStrong), 0);
-    setText(avText, buf);
-  } else {
-    lv_obj_set_style_text_font(avText, theme::iconFont(16), 0);
-    setText(avText, theme::icon(kindIcon(v.type)));
-  }
-
-  lv_obj_t* text = lv_obj_get_child(row, ROW_TEXT);
-  setText(lv_obj_get_child(text, TEXT_NAME), v.name);
-
-  char hops[16], age[12];
-  if (!v.hasPath) snprintf(hops, sizeof(hops), "flood");
-  else if (v.hops == 0) snprintf(hops, sizeof(hops), "direct");
-  else snprintf(hops, sizeof(hops), "%u hop%s", (unsigned)v.hops, v.hops == 1 ? "" : "s");
-  uint32_t now = _app ? _app->epochSeconds() : 0;
-  uint32_t heard = v.heardAt ? v.heardAt : v.lastAdvert;
-  if (now != 0 && heard != 0 && heard <= now) {
-    contactFormatAge(now - heard, age, sizeof(age));
-    snprintf(buf, sizeof(buf), "%s - %s - %s ago", contactTypeName(v.type), hops, age);
-  } else {
-    snprintf(buf, sizeof(buf), "%s - %s", contactTypeName(v.type), hops);
-  }
-  setText(lv_obj_get_child(text, TEXT_DETAIL), buf);
-
-  lv_obj_t* meta = lv_obj_get_child(row, ROW_META);
-  lv_obj_t* star = lv_obj_get_child(meta, META_STAR);
-  if (v.isFavourite) lv_obj_remove_flag(star, LV_OBJ_FLAG_HIDDEN);
-  else lv_obj_add_flag(star, LV_OBJ_FLAG_HIDDEN);
-  buf[0] = '\0';
+  char detail[48], distance[16] = "";
+  contactSummary(v, _app ? _app->epochSeconds() : 0, detail, sizeof(detail));
   if (_hasSelf && v.hasLocation) {
     float km = geoDistanceKm(_selfLat, _selfLon, v.gpsLat, v.gpsLon);
-    if (km < 10) snprintf(buf, sizeof(buf), "%.1f km", (double)km);
-    else snprintf(buf, sizeof(buf), "%d km", (int)(km + 0.5f));
+    if (km < 10) snprintf(distance, sizeof(distance), "%.1f km", (double)km);
+    else snprintf(distance, sizeof(distance), "%d km", (int)(km + 0.5f));
   }
-  setText(lv_obj_get_child(meta, META_DISTANCE), buf);
+  fillContactRow(row, v, detail, distance, v.isFavourite);
   return true;
 }
 
