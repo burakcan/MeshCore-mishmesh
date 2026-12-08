@@ -40,6 +40,13 @@ public:
         if (!_useI2c) _nmea.syncTime();
     }
 
+    // [mishmesh] the serial path has its own gate; it is set before detection runs
+    void setTimeSyncEnabled(bool en) override {
+        LocationProvider::setTimeSyncEnabled(en);
+        _nmea.setTimeSyncEnabled(en);
+    }
+    // [/mishmesh]
+
     long getLatitude() override {
         return _useI2c ? _lastFix.latitude : _nmea.getLatitude();
     }
@@ -178,7 +185,7 @@ public:
                         fixStatsFix((uint32_t)(millis() - _acquisitionStarted));
                     }
                     saveRak12500Fix();
-                    if (_time_sync_needed && _clock != nullptr && _lastFix.timestamp > 0) {
+                    if (_time_sync_enabled && _time_sync_needed && _clock != nullptr && _lastFix.timestamp > 0) {
                         _clock->setCurrentTime(_lastFix.timestamp);
                         _time_sync_needed = false;
                     }
