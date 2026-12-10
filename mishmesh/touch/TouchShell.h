@@ -2,7 +2,10 @@
 
 #ifdef MISHMESH_TOUCH_UI
 
+#include "AboutScreen.h"
+#include "AdvertScreen.h"
 #include "AdvertSettingsScreen.h"
+#include "AirtimeScreen.h"
 #include "AppDrawer.h"
 #include "BatterySettingsScreen.h"
 #include "ChatSettingsScreen.h"
@@ -82,7 +85,8 @@ private:
     Home, Messages, Thread, Compose, Path, ChatSettings, MessagesSettings, Share, QuickReplies, TextEntry,
     Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, PomodoroSetup, Wheel,
     CityPicker, Settings, DisplaySettings, HomeSettings, BatterySettings, AdvertSettings, Radio,
-    Experimental, SystemInfo, Game2048, Wallpaper, WallpaperUpload
+    Experimental, SystemInfo, Game2048, Wallpaper, WallpaperUpload,
+    Advert, Airtime, About
   };
   static const int MAX_DEPTH = 8;
   // Messages are 160 bytes; a written-out path is longer.
@@ -163,6 +167,9 @@ private:
   SystemInfoScreen _systemInfo;
   WallpaperScreen _wallpaperScreen;
   WallpaperUploadScreen _wallpaperUpload;
+  AdvertScreen _advert;
+  AirtimeScreen _airtime;
+  AboutScreen _about;
   LockScreen _lock;
   // What the next Wheel and CityPicker screens show and report to.
   struct {

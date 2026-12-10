@@ -553,6 +553,9 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
       scr = _telemetry.build(_contacts, this, _contactKey, known ? v.name : "Telemetry");
       break;
     }
+    case ScreenId::Advert: scr = _advert.build(_contacts, _app, this); break;
+    case ScreenId::Airtime: scr = _airtime.build(_app, this); break;
+    case ScreenId::About: scr = _about.build(_app, this); break;
     case ScreenId::Discover: scr = _discover.build(_contacts, _app, this); break;
     case ScreenId::Wifi: scr = _wifi.build(_app, this); break;
     case ScreenId::ContactsSettings: scr = _contactsSettings.build(_contacts, this); break;
@@ -687,10 +690,10 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_set_size(row, LV_PCT(100), DOCK_ICON);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  // An empty or unavailable slot leaves no gap; the others share the row.
+  // An empty slot leaves no gap; the others share the row.
   for (int i = 0; i < UiPrefs::TOUCH_SHORTCUTS; i++) {
     int app = uiPrefs().touchShortcut(i);
-    if (app == UiPrefs::SHORTCUT_NONE || !apps::available((apps::App)app)) continue;
+    if (app == UiPrefs::SHORTCUT_NONE) continue;
     lv_obj_t* b = appTile(row, app, Style::DockIcon, DOCK_ICON, DOCK_GLYPH);
     lv_obj_set_user_data(b, (void*)(uintptr_t)app);
     pressTarget(b, shortcutClicked);
@@ -804,6 +807,9 @@ void TouchShell::openApp(apps::App app) {
   else if (app == apps::App::Contacts) push(ScreenId::Contacts);
   else if (app == apps::App::Settings) push(ScreenId::Settings);
   else if (app == apps::App::Game2048) push(ScreenId::Game2048);
+  else if (app == apps::App::Advert) push(ScreenId::Advert);
+  else if (app == apps::App::Airtime) push(ScreenId::Airtime);
+  else if (app == apps::App::About) push(ScreenId::About);
   else if (app == apps::App::Clock) {
     _clock.resetTab();
     push(ScreenId::Clock);

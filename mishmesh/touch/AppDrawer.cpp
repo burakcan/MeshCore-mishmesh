@@ -59,7 +59,6 @@ void AppDrawer::begin(Host* host) {
 
   for (int i = 0; i < UiPrefs::TOUCH_APP_COUNT; i++) {
     App app = (App)i;
-    if (!apps::available(app)) continue;
     // Press-locked like Home, so a drag that wanders off the icon stays one
     // pull of the sheet.
     lv_obj_t* cell = box(_grid);

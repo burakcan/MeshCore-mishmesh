@@ -38,7 +38,6 @@ void HomeSettingsScreen::rowClicked(lv_event_t* e) {
   self->_apps[0] = UiPrefs::SHORTCUT_NONE;
   int n = 1;
   for (int a = 0; a < UiPrefs::TOUCH_APP_COUNT; a++) {
-    if (!apps::available((apps::App)a)) continue;
     self->_rows[n] = apps::label((apps::App)a);
     self->_apps[n] = a;
     if (a == current) checked = n;

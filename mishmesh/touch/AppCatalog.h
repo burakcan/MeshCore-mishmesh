@@ -16,8 +16,6 @@ enum class App : uint8_t { Messages, Contacts, Advert, Clock, Airtime, Game2048,
 const char* label(App a);
 // Always one of the 32 px atlas glyphs, so it can be drawn at that size.
 theme::Icon icon(App a);
-// Apps the touch UI can open; the rest are left out.
-bool available(App a);
 
 }  // namespace apps
 }  // namespace touch
