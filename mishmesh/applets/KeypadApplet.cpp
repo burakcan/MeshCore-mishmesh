@@ -7,6 +7,9 @@
 #include <mishmesh/text/KeyboardLayouts.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef KEYBOARD
+#include "BLEKeyboard.h"
+#endif
 
 namespace mishmesh {
 
@@ -60,9 +63,9 @@ const char* KeypadApplet::groupCpAt(const char* g, int i, int* len) const {
 
 const char* KeypadApplet::cellLabel(int r, int c) const {
   if (_hexOnly) {
-    static const char* const HEX[16] = {"0","1","2","3","4","5","6","7",
+    static const char* const HEX_CHAR[16] = {"0","1","2","3","4","5","6","7",
                                         "8","9","A","B","C","D","E","F"};
-    if (c < 4) return HEX[r * 4 + c];
+    if (c < 4) return HEX_CHAR[r * 4 + c];
     return r == 3 ? "OK" : "";                  // DEL and the arrows are icons
   }
   if (_emojiPage) {
@@ -440,6 +443,30 @@ int KeypadApplet::onRender(Canvas& c) {
   } else if (_pending && (_now - _lastTapMs) >= tapTimeout()) {
     commitPending();
   }
+
+#ifdef KEYBOARD
+    // If there is a character in the keyboard buffer, append it to the buffer
+  if (ble_kb.available()) {
+    char c;
+    while (ble_kb.readChar(c)) {
+      // Handle backspaces the same as the keypad does
+      if (c == '\b') {
+        if (_cursor > 0) {
+          uint16_t p = prevCodepoint(_cursor);
+          while (_cursor > p) {
+            deleteCharAt(_cursor - 1);
+            _cursor--;
+          }
+        }
+      } else if (c == '\n') {   // This requires a Shift+Enter to send \n to avoid random presses
+        confirmAndExit();
+      }else {
+          if (insertCharAt(_cursor, c)) _cursor++;
+      }
+    }
+  }
+#endif
+  
 
   const int tagW = 20;
   const int topH = 13;
