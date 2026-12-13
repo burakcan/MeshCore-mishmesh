@@ -33,10 +33,14 @@ struct Nav {
   // marked: whether city i shows a check (the current zone, cities added).
   typedef bool (*CityMarkFn)(void* ctx, int city);
   typedef void (*CityFn)(void* ctx, int city);
+  // The view is only valid during the call.
+  typedef void (*ContactFn)(void* ctx, const ContactView& v);
 
   virtual ~Nav() {}
   // Pops levels screens (2 from a chat's settings lands on the Messages list).
   virtual void back(int levels = 1) = 0;
+  // The next screen opened takes this one's place, so Back skips it.
+  virtual void replace() = 0;
   // Compose for k, starting from the kept draft with seed in front of it.
   virtual void openCompose(const ConvoKey& k, const char* seed) = 0;
   virtual void openPath(const ConvoKey& k, int msgIndex) = 0;
@@ -61,6 +65,9 @@ struct Nav {
   virtual void openContact(const uint8_t* pubKey) = 0;
   virtual void openTelemetry(const uint8_t* pubKey) = 0;
   virtual void openDiscover() = 0;
+  // Contacts of one kind; pick decides what follows (back() or replace()).
+  virtual void openContactPicker(const char* title, ContactKind kind, ContactFn pick, void* ctx) = 0;
+  virtual void openJoinChannel() = 0;
   virtual void openContactsSettings() = 0;
   virtual void openWifi() = 0;
   // A text field over the keyboard; done gets the text when Done is tapped.

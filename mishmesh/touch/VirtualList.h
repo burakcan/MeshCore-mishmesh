@@ -28,6 +28,9 @@ public:
     // Shows item index in row; returning false hides the row.
     virtual bool fillRow(lv_obj_t* row, int index) = 0;
     virtual void rowClicked(int index) { (void)index; }
+    // A long press; true when it was used, and the tap at its end is not
+    // reported.
+    virtual bool rowHeld(int index) { (void)index; return false; }
     // Height of item index, or -1 for the list's row height. Called for every
     // item on setCount(), so it should be cached by the source.
     virtual int itemHeight(int index) { (void)index; return -1; }
@@ -62,6 +65,7 @@ private:
   int _rowHeight = 0;
   int _count = 0;
   bool _variable = false;
+  bool _held = false;
   int32_t _offset[MAX_ITEMS + 1];   // top of each item; [count] is the total
 
   int32_t offsetOf(int index) const;
@@ -71,6 +75,8 @@ private:
   void fill(int slot, int index);
 
   static void scrolled(lv_event_t* e);
+  static void pressed(lv_event_t* e);
+  static void held(lv_event_t* e);
   static void clicked(lv_event_t* e);
   static void deleted(lv_event_t* e);
 };

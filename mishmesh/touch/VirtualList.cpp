@@ -37,6 +37,8 @@ lv_obj_t* VirtualList::create(lv_obj_t* parent, int rowHeight, Source* source) {
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_user_data(row, (void*)(intptr_t)k);
+    lv_obj_add_event_cb(row, pressed, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(row, held, LV_EVENT_LONG_PRESSED, this);
     lv_obj_add_event_cb(row, clicked, LV_EVENT_CLICKED, this);
     _pool[k] = row;
     _slotIndex[k] = -1;
@@ -157,11 +159,19 @@ void VirtualList::scrolled(lv_event_t* e) {
   if (self->_list == lv_event_get_target(e)) self->place(false);
 }
 
+void VirtualList::pressed(lv_event_t* e) { ((VirtualList*)lv_event_get_user_data(e))->_held = false; }
+
+void VirtualList::held(lv_event_t* e) {
+  VirtualList* self = (VirtualList*)lv_event_get_user_data(e);
+  int index = self->indexOf((lv_obj_t*)lv_event_get_current_target(e));
+  if (index >= 0) self->_held = self->_source->rowHeld(index);
+}
+
 void VirtualList::clicked(lv_event_t* e) {
   VirtualList* self = (VirtualList*)lv_event_get_user_data(e);
   lv_obj_t* row = (lv_obj_t*)lv_event_get_target(e);
   // Rows of an older list still sliding out map through this list's slots.
-  if (lv_obj_get_parent(row) != self->_list) return;
+  if (self->_held || lv_obj_get_parent(row) != self->_list) return;
   int slot = (int)(intptr_t)lv_obj_get_user_data(row);
   if (slot >= 0 && slot < self->_poolSize && self->_slotIndex[slot] >= 0)
     self->_source->rowClicked(self->_slotIndex[slot]);

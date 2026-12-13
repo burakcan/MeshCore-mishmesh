@@ -337,6 +337,8 @@ void TouchShell::showBar(bool shown) {
 // keepBelow leaves the current screen alive underneath, so coming back finds
 // it as it was (scroll position, read state) instead of rebuilt.
 void TouchShell::push(ScreenId id, bool keepBelow) {
+  if (_replace && _depth > 1) leaving(_stack[--_depth]);
+  _replace = false;
   if (_depth >= MAX_DEPTH) return;
   if (keepBelow) _kept[_depth - 1] = _screen;
   // Nothing opens under the app drawer unless it is riding a launch.
@@ -463,8 +465,6 @@ void TouchShell::openSettingsSection(SettingsSection s) {
   }
 }
 
-void TouchShell::settingsFromMessages(void* self) { ((TouchShell*)self)->openMessagesSettings(); }
-
 void TouchShell::openChat(const ConvoKey& k, const char* name) {
   _threadKey = k;
   snprintf(_threadName, sizeof(_threadName), "%s", name ? name : "");
@@ -480,6 +480,19 @@ void TouchShell::openContact(const uint8_t* pubKey) {
 void TouchShell::openTelemetry(const uint8_t* pubKey) {
   memcpy(_contactKey, pubKey, PUBKEY_LEN);
   push(ScreenId::Telemetry);
+}
+
+void TouchShell::openContactPicker(const char* title, ContactKind kind, ContactFn pick, void* ctx) {
+  snprintf(_pickSpec.title, sizeof(_pickSpec.title), "%s", title);
+  _pickSpec.kind = kind;
+  _pickSpec.pick = pick;
+  _pickSpec.ctx = ctx;
+  push(ScreenId::ContactPicker);
+}
+
+void TouchShell::openJoinChannel() {
+  _joinChannel.begin();
+  push(ScreenId::JoinChannel);
 }
 
 // Compose and Path sit on top of the thread without closing it.
@@ -533,7 +546,7 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
   lv_obj_t* scr = nullptr;
   switch (id) {
     case ScreenId::Home: scr = buildHome(); break;
-    case ScreenId::Messages: scr = _messagesScreen.build(_messages, _app, chatOpened, backFromScreen, settingsFromMessages, this); break;
+    case ScreenId::Messages: scr = _messagesScreen.build(_messages, _app, this); break;
     case ScreenId::Thread:
       _chatSvc = _threadSvc ? _threadSvc : _messages;
       _threadSvc = nullptr;
@@ -553,6 +566,10 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
       scr = _telemetry.build(_contacts, this, _contactKey, known ? v.name : "Telemetry");
       break;
     }
+    case ScreenId::ContactPicker:
+      scr = _contactPicker.build(_contacts, _app, this, _pickSpec.title, _pickSpec.kind, _pickSpec.pick, _pickSpec.ctx);
+      break;
+    case ScreenId::JoinChannel: scr = _joinChannel.build(_messages, this); break;
     case ScreenId::Advert: scr = _advert.build(_contacts, _app, this); break;
     case ScreenId::Airtime: scr = _airtime.build(_app, this); break;
     case ScreenId::About: scr = _about.build(_app, this); break;
@@ -822,15 +839,6 @@ void TouchShell::shortcutClicked(lv_event_t* e) {
   int app = (int)(uintptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e));
   self->openApp((apps::App)app);
 }
-
-void TouchShell::chatOpened(void* self, const ConvoKey& key) {
-  TouchShell* shell = (TouchShell*)self;
-  shell->_threadKey = key;
-  shell->_threadName[0] = '\0';
-  shell->push(ScreenId::Thread);
-}
-
-void TouchShell::backFromScreen(void* self) { ((TouchShell*)self)->pop(); }
 
 void TouchShell::backClicked(lv_event_t* e) { ((TouchShell*)lv_event_get_user_data(e))->pop(); }
 
@@ -1469,7 +1477,7 @@ static void settle(uint32_t ms) {
 void TouchShell::openTestList() {
   if (_depth >= MAX_DEPTH) return;
   _stack[_depth++] = ScreenId::Messages;
-  load(_messagesScreen.build(&s_fakeChats, _app, chatOpened, backFromScreen, settingsFromMessages, this), LV_SCREEN_LOAD_ANIM_MOVE_LEFT);
+  load(_messagesScreen.build(&s_fakeChats, _app, this), LV_SCREEN_LOAD_ANIM_MOVE_LEFT);
 }
 
 void TouchShell::soak() {

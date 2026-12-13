@@ -15,12 +15,14 @@
 #include "ClockSettingsScreen.h"
 #include "ComposeScreen.h"
 #include "ContactDetailScreen.h"
+#include "ContactPickerScreen.h"
 #include "ContactsScreen.h"
 #include "ContactsSettingsScreen.h"
 #include "DiscoverScreen.h"
 #include "DisplaySettingsScreen.h"
 #include "ExperimentalSettingsScreen.h"
 #include "HomeSettingsScreen.h"
+#include "JoinChannelScreen.h"
 #include "LockScreen.h"
 #include "WifiScreen.h"
 #include "Drawer.h"
@@ -86,7 +88,7 @@ private:
     Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, PomodoroSetup, Wheel,
     CityPicker, Settings, DisplaySettings, HomeSettings, BatterySettings, AdvertSettings, Radio,
     Experimental, SystemInfo, Game2048, Wallpaper, WallpaperUpload,
-    Advert, Airtime, About
+    ContactPicker, JoinChannel, Advert, Airtime, About
   };
   static const int MAX_DEPTH = 8;
   // Messages are 160 bytes; a written-out path is longer.
@@ -167,6 +169,8 @@ private:
   SystemInfoScreen _systemInfo;
   WallpaperScreen _wallpaperScreen;
   WallpaperUploadScreen _wallpaperUpload;
+  ContactPickerScreen _contactPicker;
+  JoinChannelScreen _joinChannel;
   AdvertScreen _advert;
   AirtimeScreen _airtime;
   AboutScreen _about;
@@ -185,6 +189,12 @@ private:
     CityFn pick;
     void* ctx;
   } _citySpec = {};
+  struct {
+    char title[24];
+    ContactKind kind;
+    ContactFn pick;
+    void* ctx;
+  } _pickSpec = {};
   uint8_t _contactKey[PUBKEY_LEN] = {};
   char _threadName[33] = {0};
   // What the next TextEntry screen shows and reports to.
@@ -199,6 +209,7 @@ private:
   lv_obj_t* _screen = nullptr;
   lv_obj_t* _banner = nullptr;
   lv_obj_t* _toast = nullptr;
+  bool _replace = false;
   lv_obj_t* _modal = nullptr;
   ClockEvent _modalClock = ClockEvent::None;
   ClockRinger _ringer;
@@ -255,6 +266,7 @@ private:
   void lockBack() override { sleep(millis()); }
 
   void back(int levels = 1) override;
+  void replace() override { _replace = true; }
   void drawerOpened(lv_obj_t* scrim) override;
   void drawerClosed() override;
   void drawerMoved(int32_t offset) override;
@@ -274,10 +286,11 @@ private:
   void openShare(const ConvoKey& k) override;
   void openQuickReplies() override;
   void openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx) override;
-  static void settingsFromMessages(void* self);
   void openChat(const ConvoKey& k, const char* name) override;
   void openContact(const uint8_t* pubKey) override;
   void openTelemetry(const uint8_t* pubKey) override;
+  void openContactPicker(const char* title, ContactKind kind, ContactFn pick, void* ctx) override;
+  void openJoinChannel() override;
   void openDiscover() override { push(ScreenId::Discover); }
   // Also the drawer's: its panel closes under the new screen.
   void openWifi() override {
@@ -313,8 +326,6 @@ private:
   static void openApps(lv_event_t* e);
   static void shortcutClicked(lv_event_t* e);
   void openApp(apps::App app);
-  static void chatOpened(void* self, const ConvoKey& key);
-  static void backFromScreen(void* self);
   static void backClicked(lv_event_t* e);
   static void bannerClicked(lv_event_t* e);
   static void bannerDeleted(lv_event_t* e);
