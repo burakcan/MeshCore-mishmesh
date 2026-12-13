@@ -208,6 +208,7 @@ private:
 
   lv_obj_t* _screen = nullptr;
   lv_obj_t* _banner = nullptr;
+  ConvoKey _bannerKey = {};
   lv_obj_t* _toast = nullptr;
   bool _replace = false;
   lv_obj_t* _modal = nullptr;
@@ -255,6 +256,7 @@ private:
   void pressTarget(lv_obj_t* obj, lv_event_cb_t onClick);
   bool pulled() const;
   void closeBanner();
+  void jumpToChat(const ConvoKey& k);
   void showModal(const char* title, const char* body, ClockEvent clock, const char* action = nullptr);
   void closeModal();
   void closeSheet();
@@ -328,6 +330,7 @@ private:
   void openApp(apps::App app);
   static void backClicked(lv_event_t* e);
   static void bannerClicked(lv_event_t* e);
+  static void bannerBack(lv_event_t* e);
   static void bannerDeleted(lv_event_t* e);
   static void toastDeleted(lv_event_t* e);
   static void topResized(lv_event_t* e);

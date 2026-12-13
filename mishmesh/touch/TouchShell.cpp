@@ -855,13 +855,14 @@ void TouchShell::showMessageAlert(const ConvoKey& c, MsgAlert how) {
   formatMentions(found ? row.preview : "", preview, sizeof(preview));
 
   closeBanner();
+  _bannerKey = c;
   _banner = card(lv_layer_top());
   lv_obj_set_size(_banner, bannerWidth(), LV_SIZE_CONTENT);
   lv_obj_set_style_pad_all(_banner, theme::space(4), 0);
   lv_obj_set_flex_flow(_banner, LV_FLEX_FLOW_COLUMN);
   lv_obj_add_flag(_banner, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(_banner, bannerClicked, LV_EVENT_CLICKED, this);
-  lv_obj_add_event_cb(_banner, bannerClicked, LV_EVENT_CANCEL, this);
+  lv_obj_add_event_cb(_banner, bannerBack, LV_EVENT_CANCEL, this);
   lv_obj_add_event_cb(_banner, bannerDeleted, LV_EVENT_DELETE, this);
   label(_banner, Type::BodyStrong, Token::Text, found ? row.name : "New message");
   oneLine(label(_banner, Type::Small, Token::TextDim, preview));
@@ -906,9 +907,30 @@ void TouchShell::closeBanner() {
   if (_banner != nullptr) lv_obj_delete(_banner);
 }
 
+// Opens the chat it is about, unless the lock is up.
 void TouchShell::bannerClicked(lv_event_t* e) {
-  ((TouchShell*)lv_event_get_user_data(e))->closeBanner();
+  TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
+  self->closeBanner();
+  if (self->_lock.shown()) return;
+  self->_drawer.closeNow();
+  self->jumpToChat(self->_bannerKey);
 }
+
+// There is one thread screen, so whatever is open makes way, down to the
+// Messages list if that is where it started.
+void TouchShell::jumpToChat(const ConvoKey& k) {
+  int base = _depth > 1 && _stack[1] == ScreenId::Messages ? 2 : 1;
+  for (int i = _depth - 1; i >= base; i--) {
+    leaving(_stack[i]);
+    if (_kept[i - 1] != nullptr) lv_obj_delete(_kept[i - 1]);
+    _kept[i - 1] = nullptr;
+  }
+  _depth = base;
+  _backToDrawer = false;
+  openChat(k, "");
+}
+
+void TouchShell::bannerBack(lv_event_t* e) { ((TouchShell*)lv_event_get_user_data(e))->closeBanner(); }
 
 static int32_t toastTop() { return lv_display_get_vertical_resolution(nullptr) - theme::ROW_H - theme::space(5); }
 
