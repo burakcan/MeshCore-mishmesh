@@ -14,6 +14,10 @@ enum class SettingsSection : uint8_t {
   Home, Display, Battery, Contacts, Messages, Advert, Radio, Wifi, Time, Experimental, SystemInfo
 };
 
+// Pages of a logged-in repeater. Fields shows one of the shared catalog's
+// field sections (core/RemoteCatalog.h).
+enum class RemotePage : uint8_t { Status, Console, Fields, Radio, AccessControl, Regions, Identity, Neighbors };
+
 // What a screen may ask of the shell: navigation and the shared overlays.
 // Keeps screens from depending on the shell's stack and focus bookkeeping.
 struct Nav {
@@ -64,6 +68,12 @@ struct Nav {
   virtual void openChat(const ConvoKey& k, const char* name) = 0;
   virtual void openContact(const uint8_t* pubKey) = 0;
   virtual void openTelemetry(const uint8_t* pubKey) = 0;
+  // Logs in to a room or repeater if needed, then opens its chat or its
+  // management screen.
+  virtual void openServer(const uint8_t* pubKey) = 0;
+  virtual void openRepeater(const uint8_t* pubKey) = 0;
+  // About the repeater opened last. section is a remoteSection() index.
+  virtual void openRemote(RemotePage page, int section = 0) = 0;
   virtual void openDiscover() = 0;
   // Contacts of one kind; pick decides what follows (back() or replace()).
   virtual void openContactPicker(const char* title, ContactKind kind, ContactFn pick, void* ctx) = 0;

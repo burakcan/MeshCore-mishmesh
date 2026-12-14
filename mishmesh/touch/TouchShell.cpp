@@ -386,7 +386,8 @@ void TouchShell::leaving(ScreenId id) {
 bool TouchShell::keepOnWake(ScreenId id) const {
   if (id == ScreenId::Clock) return _clock.keepOnWake();
   return id == ScreenId::Thread || id == ScreenId::Compose || id == ScreenId::Path ||
-         id == ScreenId::ChatSettings || id == ScreenId::Share || id == ScreenId::TextEntry;
+         id == ScreenId::ChatSettings || id == ScreenId::Share || id == ScreenId::TextEntry ||
+         id == ScreenId::Login || id == ScreenId::RemoteConsole;
 }
 
 // Screens in between are dropped without being shown; only the last step
@@ -482,6 +483,35 @@ void TouchShell::openTelemetry(const uint8_t* pubKey) {
   push(ScreenId::Telemetry);
 }
 
+void TouchShell::openServer(const uint8_t* pubKey) {
+  ContactView v;
+  if (!findContact(_contacts, pubKey, 6, v)) return;
+  if (!_contacts->isLoggedIn(pubKey)) {
+    memcpy(_contactKey, v.pubKey, PUBKEY_LEN);
+    push(ScreenId::Login);
+  } else if (v.type == (uint8_t)ContactKind::Room) {
+    openChat(directKey(pubKey), v.name);
+  } else {
+    openRepeater(pubKey);
+  }
+}
+
+void TouchShell::openRepeater(const uint8_t* pubKey) {
+  memmove(_contactKey, pubKey, PUBKEY_LEN);
+  push(ScreenId::Repeater);
+}
+
+void TouchShell::openRemote(RemotePage page, int section) {
+  static const ScreenId IDS[] = {ScreenId::RemoteStatus,  ScreenId::RemoteConsole, ScreenId::RemoteFields,
+                                 ScreenId::RemoteRadio,   ScreenId::RemoteAcl,     ScreenId::RemoteRegions,
+                                 ScreenId::RemoteIdentity, ScreenId::RemoteNeighbors};
+  RemoteScreen* screens[] = {&_remoteStatus, &_remoteConsole, &_remoteFields,   &_remoteRadio,
+                             &_remoteAcl,    &_remoteRegions, &_remoteIdentity, &_remoteNeighbors};
+  if (page == RemotePage::Fields) _remoteFields.setSection(section);
+  screens[(int)page]->begin(_contacts, _contactKey);
+  push(IDS[(int)page]);
+}
+
 void TouchShell::openContactPicker(const char* title, ContactKind kind, ContactFn pick, void* ctx) {
   snprintf(_pickSpec.title, sizeof(_pickSpec.title), "%s", title);
   _pickSpec.kind = kind;
@@ -570,6 +600,23 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
       scr = _contactPicker.build(_contacts, _app, this, _pickSpec.title, _pickSpec.kind, _pickSpec.pick, _pickSpec.ctx);
       break;
     case ScreenId::JoinChannel: scr = _joinChannel.build(_messages, this); break;
+    case ScreenId::Login: {
+      ContactView v = {};
+      v.name = "";
+      findContact(_contacts, _contactKey, 6, v);
+      v.pubKey = _contactKey;
+      scr = _login.build(_contacts, _storage, this, v);
+      break;
+    }
+    case ScreenId::Repeater: scr = _repeater.build(_contacts, _app, this, _contactKey); break;
+    case ScreenId::RemoteStatus: scr = _remoteStatus.build(this); break;
+    case ScreenId::RemoteConsole: scr = _remoteConsole.build(this); break;
+    case ScreenId::RemoteFields: scr = _remoteFields.build(this); break;
+    case ScreenId::RemoteRadio: scr = _remoteRadio.build(this); break;
+    case ScreenId::RemoteAcl: scr = _remoteAcl.build(this); break;
+    case ScreenId::RemoteRegions: scr = _remoteRegions.build(this); break;
+    case ScreenId::RemoteIdentity: scr = _remoteIdentity.build(this); break;
+    case ScreenId::RemoteNeighbors: scr = _remoteNeighbors.build(this); break;
     case ScreenId::Advert: scr = _advert.build(_contacts, _app, this); break;
     case ScreenId::Airtime: scr = _airtime.build(_app, this); break;
     case ScreenId::About: scr = _about.build(_app, this); break;

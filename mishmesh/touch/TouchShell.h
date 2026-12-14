@@ -24,6 +24,9 @@
 #include "HomeSettingsScreen.h"
 #include "JoinChannelScreen.h"
 #include "LockScreen.h"
+#include "LoginScreen.h"
+#include "RemoteScreens.h"
+#include "RepeaterScreen.h"
 #include "WifiScreen.h"
 #include "Drawer.h"
 #include "MessagesScreen.h"
@@ -88,9 +91,10 @@ private:
     Contacts, ContactDetail, Telemetry, Discover, ContactsSettings, Wifi, Clock, ClockSettings, PomodoroSetup, Wheel,
     CityPicker, Settings, DisplaySettings, HomeSettings, BatterySettings, AdvertSettings, Radio,
     Experimental, SystemInfo, Game2048, Wallpaper, WallpaperUpload,
-    ContactPicker, JoinChannel, Advert, Airtime, About
+    ContactPicker, JoinChannel, Login, Repeater, RemoteStatus, RemoteConsole, RemoteFields, RemoteRadio, RemoteAcl,
+    RemoteRegions, RemoteIdentity, RemoteNeighbors, Advert, Airtime, About
   };
-  static const int MAX_DEPTH = 8;
+  static const int MAX_DEPTH = 10;
   // Messages are 160 bytes; a written-out path is longer.
   static const int TEXT_ENTRY_MAX = 63 * 3;
 
@@ -171,6 +175,16 @@ private:
   WallpaperUploadScreen _wallpaperUpload;
   ContactPickerScreen _contactPicker;
   JoinChannelScreen _joinChannel;
+  LoginScreen _login;
+  RepeaterScreen _repeater;
+  RemoteStatusScreen _remoteStatus;
+  RemoteConsoleScreen _remoteConsole;
+  RemoteFieldsScreen _remoteFields;
+  RemoteRadioScreen _remoteRadio;
+  RemoteAclScreen _remoteAcl;
+  RemoteRegionsScreen _remoteRegions;
+  RemoteIdentityScreen _remoteIdentity;
+  RemoteNeighborsScreen _remoteNeighbors;
   AdvertScreen _advert;
   AirtimeScreen _airtime;
   AboutScreen _about;
@@ -195,6 +209,7 @@ private:
     ContactFn pick;
     void* ctx;
   } _pickSpec = {};
+  // The contact whose detail, login or management screens are open.
   uint8_t _contactKey[PUBKEY_LEN] = {};
   char _threadName[33] = {0};
   // What the next TextEntry screen shows and reports to.
@@ -291,6 +306,9 @@ private:
   void openChat(const ConvoKey& k, const char* name) override;
   void openContact(const uint8_t* pubKey) override;
   void openTelemetry(const uint8_t* pubKey) override;
+  void openServer(const uint8_t* pubKey) override;
+  void openRepeater(const uint8_t* pubKey) override;
+  void openRemote(RemotePage page, int section = 0) override;
   void openContactPicker(const char* title, ContactKind kind, ContactFn pick, void* ctx) override;
   void openJoinChannel() override;
   void openDiscover() override { push(ScreenId::Discover); }

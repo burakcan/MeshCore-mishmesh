@@ -12,7 +12,6 @@ namespace touch {
 
 using theme::Icon;
 using theme::Token;
-using theme::Type;
 
 static const uint32_t PING_TIMEOUT_MS = 12000;   // as mono
 static const int RENAME_MAX = 31;   // ContactInfo.name is 32 bytes with its NUL
@@ -27,33 +26,13 @@ static uint8_t currentHashSize(ContactsService* svc, const uint8_t* key) {
 static const char* const HASH_SIZES[] = {"1-byte hashes (up to 63 hops)", "2-byte hashes (up to 32 hops)",
                                          "3-byte hashes (up to 21 hops)"};
 
-bool ContactDetailScreen::load() {
-  _found = false;
-  if (_svc == nullptr) return false;
-  int n = _svc->contactCount();
-  ContactView v;
-  for (int i = 0; i < n; i++) {
-    if (!_svc->contactAt(i, v) || v.pubKey == nullptr || memcmp(v.pubKey, _key, 6) != 0) continue;
-    snprintf(_name, sizeof(_name), "%s", v.name);
-    _type = v.type;
-    _favourite = v.isFavourite;
-    _found = true;
-    return true;
-  }
-  return false;
-}
-
-void ContactDetailScreen::infoRow(lv_obj_t* list, const char* text, const char* value) {
-  lv_obj_t* r = box(list);
-  lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
-  lv_obj_set_style_pad_ver(r, theme::space(1), 0);
-  lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(r, theme::space(3), 0);
-  lv_obj_t* l = label(r, Type::Small, Token::TextDim, text);
-  lv_obj_set_width(l, 70);
-  lv_obj_t* v = label(r, Type::Small, Token::Text, value);
-  lv_obj_set_flex_grow(v, 1);
-  lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_WRAP);
+bool ContactDetailScreen::load(ContactView& v) {
+  _found = findContact(_svc, _key, 6, v);
+  if (!_found) return false;
+  snprintf(_name, sizeof(_name), "%s", v.name);
+  _type = v.type;
+  _favourite = v.isFavourite;
+  return true;
 }
 
 void ContactDetailScreen::showPath() {
@@ -68,39 +47,28 @@ void ContactDetailScreen::showPath() {
 lv_obj_t* ContactDetailScreen::build(ContactsService* svc, AppServices* app, Nav* nav, const uint8_t* key) {
   _svc = svc;
   _app = app;
-  _nav = nav;
   memcpy(_key, key, PUBKEY_LEN);
-  _ping = nullptr;
-  // A screen still sliding out shares this instance; its timer goes first.
-  if (_poll != nullptr) lv_timer_delete(_poll);
-  _poll = nullptr;
-  load();
+  _ping = _path = nullptr;
+  ContactView v;
+  load(v);
 
-  lv_obj_t* scr = newScreen();
-  lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
-  lv_obj_t* h = header(scr, _found ? _name : "Contact", backClicked, this);
-  _star = headerAction(h, Icon::Star, starClicked, this);
-  setStar(lv_obj_get_child(_star, 0), _favourite);
-  lv_obj_t* list = settingsList(scr);
-  _screen = scr;
-  lv_obj_add_event_cb(scr, deleted, LV_EVENT_DELETE, this);
+  lv_obj_t* scr = open(nav, _found ? _name : "Contact");
   if (!_found) {
-    label(list, Type::Body, Token::TextDim, "This contact is gone.");
+    emptyState(scr, Icon::User, "This contact is gone");
     return scr;
   }
+  _star = action(Icon::Star, Star);
+  setStar(lv_obj_get_child(_star, 0), _favourite);
+  lv_obj_t* list = settingsList(scr);
 
-  ContactView v;
-  for (int i = 0, n = svc->contactCount(); i < n; i++)
-    if (svc->contactAt(i, v) && memcmp(v.pubKey, _key, 6) == 0) break;
   char buf[64];
   infoRow(list, "Kind", contactTypeName(_type));
   snprintf(buf, sizeof(buf), "%02X%02X%02X%02X%02X%02X", _key[0], _key[1], _key[2], _key[3], _key[4], _key[5]);
   infoRow(list, "Key", buf);
-  uint32_t now = app ? app->epochSeconds() : 0;
-  uint32_t heard = v.heardAt ? v.heardAt : v.lastAdvert;
-  if (now && heard && heard <= now) {
+  int32_t ago = contactHeardAgo(v, app ? app->epochSeconds() : 0);
+  if (ago >= 0) {
     char age[12];
-    contactFormatAge(now - heard, age, sizeof(age));
+    contactFormatAge((uint32_t)ago, age, sizeof(age));
     snprintf(buf, sizeof(buf), "%s ago", age);
   } else {
     snprintf(buf, sizeof(buf), "Unknown");
@@ -120,15 +88,9 @@ lv_obj_t* ContactDetailScreen::build(ContactsService* svc, AppServices* app, Nav
     // The card above is View details, the header star Favourite, and the
     // switches below Permissions.
     if (a == ContactActions::View || a == ContactActions::Favourite || a == ContactActions::Permissions) continue;
-    lv_obj_t* r = settingsRow(list, actions.label(i, _favourite), actionClicked, this,
-                              a == ContactActions::Telemetry || a == ContactActions::SetPath);
-    lv_obj_set_user_data(r, (void*)(intptr_t)a);
-    bool later = a == ContactActions::Manage || (a == ContactActions::Message && _type == (uint8_t)ContactKind::Room);
-    if (later) {
-      // Server login arrives with the next update.
-      lv_obj_add_state(r, LV_STATE_DISABLED);
-      setColor(lv_obj_get_child(r, 0), Token::TextDim);
-    }
+    bool drill = a == ContactActions::Message || a == ContactActions::Manage || a == ContactActions::Telemetry ||
+                 a == ContactActions::SetPath;
+    lv_obj_t* r = row(list, actions.label(i, _favourite), a, drill);
     if (a == ContactActions::Delete || a == ContactActions::ClearConvo) setColor(lv_obj_get_child(r, 0), Token::Danger);
     if (a == ContactActions::SetPath) _path = r;
     if (a == ContactActions::Ping) _ping = r;
@@ -146,13 +108,10 @@ lv_obj_t* ContactDetailScreen::build(ContactsService* svc, AppServices* app, Nav
   return scr;
 }
 
-void ContactDetailScreen::backClicked(lv_event_t* e) { ((ContactDetailScreen*)lv_event_get_user_data(e))->_nav->back(); }
-
-void ContactDetailScreen::starClicked(lv_event_t* e) {
-  ContactDetailScreen* self = (ContactDetailScreen*)lv_event_get_user_data(e);
-  if (!self->_found || !self->_svc->setFavourite(self->_key, !self->_favourite)) return;
-  self->_favourite = !self->_favourite;
-  setStar(lv_obj_get_child(self->_star, 0), self->_favourite);
+void ContactDetailScreen::toggleStar() {
+  if (!_svc->setFavourite(_key, !_favourite)) return;
+  _favourite = !_favourite;
+  setStar(lv_obj_get_child(_star, 0), _favourite);
 }
 
 void ContactDetailScreen::permToggled(lv_event_t* e) {
@@ -162,71 +121,62 @@ void ContactDetailScreen::permToggled(lv_event_t* e) {
                                lv_obj_has_state(sw, LV_STATE_CHECKED));
 }
 
-void ContactDetailScreen::actionClicked(lv_event_t* e) {
-  ContactDetailScreen* self = (ContactDetailScreen*)lv_event_get_user_data(e);
-  ContactsService* svc = self->_svc;
-  switch ((ContactActions::Action)(intptr_t)lv_obj_get_user_data((lv_obj_t*)lv_event_get_current_target(e))) {
-    case ContactActions::Message:
-      self->_nav->openChat(directKey(self->_key), self->_name);
-      break;
-    case ContactActions::Rename:
-      self->_nav->openTextEntry("Rename", self->_name, RENAME_MAX, renamed, self);
-      break;
-    case ContactActions::Telemetry:
-      self->_nav->openTelemetry(self->_key);
-      break;
-    case ContactActions::Ping:
-      if (!svc->ping(self->_key)) {
-        setText(rowValue(self->_ping), "Not sent");
-        break;
-      }
-      self->_pingSeq = svc->pingSeq();
-      self->_pingAt = lv_tick_get();
-      setText(rowValue(self->_ping), "Waiting...");
-      if (self->_poll == nullptr) self->_poll = lv_timer_create(pollTick, 200, self);
-      break;
-    case ContactActions::SetPath:
-      self->_nav->openSheet(HASH_SIZES, 3, hashPicked, self, currentHashSize(svc, self->_key) - 1);
-      break;
-    case ContactActions::ResetPath:
-      svc->resetPath(self->_key);
-      self->showPath();
-      break;
-    case ContactActions::ClearConvo:
-      self->_nav->confirm("Clear conversation?", "Its messages are removed from this device.", "Clear",
-                          clearConfirmed, self);
-      break;
-    case ContactActions::Delete:
-      self->_nav->confirm("Delete this contact?", "It is removed from this device's contacts.", "Delete",
-                          deleteConfirmed, self);
-      break;
-    default:
-      break;
+void ContactDetailScreen::ping() {
+  if (!_svc->ping(_key)) {
+    setText(rowValue(_ping), "Not sent");
+    return;
   }
+  _pingSeq = _svc->pingSeq();
+  _pingAt = lv_tick_get();
+  setText(rowValue(_ping), "Waiting...");
+  watch(200);
 }
 
-void ContactDetailScreen::pollTick(lv_timer_t* t) {
-  ContactDetailScreen* self = (ContactDetailScreen*)lv_timer_get_user_data(t);
+void ContactDetailScreen::tick() {
   PingView p;
   char buf[48];
-  if (self->_svc->pingSeq() != self->_pingSeq && self->_svc->latestPing(self->_key, p) && p.replied) {
+  if (_svc->pingSeq() != _pingSeq && _svc->latestPing(_key, p) && p.replied) {
     snprintf(buf, sizeof(buf), "%u ms, SNR %.1f / %.1f dB", (unsigned)p.rttMs, (double)p.snrUs, (double)p.snrThem);
-  } else if (lv_tick_elaps(self->_pingAt) > PING_TIMEOUT_MS) {
+  } else if (lv_tick_elaps(_pingAt) > PING_TIMEOUT_MS) {
     snprintf(buf, sizeof(buf), "No reply");
   } else {
     return;
   }
-  setText(rowValue(self->_ping), buf);
-  lv_timer_delete(t);
-  self->_poll = nullptr;
+  setText(rowValue(_ping), buf);
+  unwatch();
 }
 
-void ContactDetailScreen::deleted(lv_event_t* e) {
-  ContactDetailScreen* self = (ContactDetailScreen*)lv_event_get_user_data(e);
-  if (self->_screen != lv_event_get_target(e)) return;
-  if (self->_poll != nullptr) lv_timer_delete(self->_poll);
-  self->_poll = nullptr;
-  self->_screen = nullptr;
+void ContactDetailScreen::tapped(int id) {
+  if (id == Star) {
+    toggleStar();
+    return;
+  }
+  switch ((ContactActions::Action)id) {
+    case ContactActions::Message:
+      if (_type == (uint8_t)ContactKind::Room) _nav->openServer(_key);
+      else _nav->openChat(directKey(_key), _name);
+      break;
+    case ContactActions::Manage: _nav->openServer(_key); break;
+    case ContactActions::Rename: _nav->openTextEntry("Rename", _name, RENAME_MAX, renamed, this); break;
+    case ContactActions::Telemetry: _nav->openTelemetry(_key); break;
+    case ContactActions::Ping: ping(); break;
+    case ContactActions::SetPath:
+      _nav->openSheet(HASH_SIZES, 3, hashPicked, this, currentHashSize(_svc, _key) - 1);
+      break;
+    case ContactActions::ResetPath:
+      _svc->resetPath(_key);
+      showPath();
+      _nav->toast("Path reset");
+      break;
+    case ContactActions::ClearConvo:
+      _nav->confirm("Clear conversation?", "Its messages are removed from this device.", "Clear", clearConfirmed, this);
+      break;
+    case ContactActions::Delete:
+      _nav->confirm("Delete this contact?", "It is removed from this device's contacts.", "Delete", deleteConfirmed,
+                    this);
+      break;
+    default: break;
+  }
 }
 
 // The detail is rebuilt on return from the text entry, so it shows the new name.
@@ -274,6 +224,7 @@ void ContactDetailScreen::clearConfirmed(void* ctx) {
   ContactDetailScreen* self = (ContactDetailScreen*)ctx;
   self->_svc->clearConversation(self->_key);
   self->_nav->changed();
+  self->_nav->toast("Conversation cleared");
 }
 
 void ContactDetailScreen::deleteConfirmed(void* ctx) {
