@@ -90,6 +90,8 @@ struct Nav {
   virtual void openClockSettings() = 0;
   virtual void openPomodoroSetup() = 0;
   virtual void openSettingsSection(SettingsSection s) = 0;
+  // First-boot setup is over: home, from now on.
+  virtual void setupDone() = 0;
   // The dark-mode pref changed: restyle what is on screen.
   virtual void applyTheme() = 0;
   virtual void openWallpaper() = 0;

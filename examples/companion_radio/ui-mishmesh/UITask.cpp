@@ -2,9 +2,7 @@
 #include "target.h"   // rtc_clock
 #include <helpers/sensors/LocationProvider.h>
 #include <mishmesh/Version.h>
-#ifndef MISHMESH_TOUCH_UI
-  #include <mishmesh/applets/OnboardingApplet.h>   // shouldShowOnboarding
-#endif
+#include <mishmesh/applets/settings/SetupDraft.h>   // shouldShowOnboarding
 #include <mishmesh/applets/onboarding_logo.h>   // MeshCore + mishmesh wordmarks
 #include <mishmesh/core/ClockService.h>
 #include <mishmesh/core/QuickReplyStore.h>
@@ -332,22 +330,21 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 #ifdef MISHMESH_SD_MMC
   _sd.begin(MISHMESH_SD_CLK, MISHMESH_SD_CMD, MISHMESH_SD_D0, [] { return board.sdCardInserted(); });
 #endif
-#ifdef MISHMESH_TOUCH_UI
-  // No onboarding wizard on touch yet: a fresh node starts on home.
-  // Without a shell the radio keeps running; the panel just stays on the splash.
-  if (_touchShell.begin(::display.lgfxDevice(), _display, ctx,
-                        mishmesh::screenSleepMillis(screenSleepIndex()),
-                        mishmesh::wakeHomeMillis(wakeHomeIndex()), MISHMESH_BACK_BTN_PIN))
-    _shell = &_touchShell;
-  else
-    Serial.println("touch UI: out of memory for LVGL buffers");
-#else
   // first-boot onboarding gate
   uint8_t obState = _node_prefs ? _node_prefs->onboarding_state : 2;
   bool onboarding = mishmesh::shouldShowOnboarding(obState, the_mesh.identityFresh());
   if (onboarding && obState == 0 && _node_prefs) {   // first show: mark in-progress (resumable)
     _node_prefs->onboarding_state = 1; the_mesh.savePrefs();
   }
+#ifdef MISHMESH_TOUCH_UI
+  // Without a shell the radio keeps running; the panel just stays on the splash.
+  if (_touchShell.begin(::display.lgfxDevice(), _display, ctx,
+                        mishmesh::screenSleepMillis(screenSleepIndex()),
+                        mishmesh::wakeHomeMillis(wakeHomeIndex()), MISHMESH_BACK_BTN_PIN, onboarding))
+    _shell = &_touchShell;
+  else
+    Serial.println("touch UI: out of memory for LVGL buffers");
+#else
   MonoShell::Settings ss;
   ss.autoOffMs = mishmesh::screenSleepMillis(screenSleepIndex());   // honor saved sleep pref
   ss.wakeHomeMs = mishmesh::wakeHomeMillis(wakeHomeIndex());

@@ -52,7 +52,7 @@ static bool turnPanel(int choice) { return lvPortSetRotation(orientChoice(choice
 #endif
 
 bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const AppletContext& ctx,
-                       uint32_t autoOffMs, uint32_t wakeHomeMs, int backPin) {
+                       uint32_t autoOffMs, uint32_t wakeHomeMs, int backPin, bool setup) {
   if (!lvPortBegin(dev, dev->width(), dev->height())) return false;
 #ifdef MISHMESH_TOUCH_ROTATION
   // Landscape is what the port came up in; a saved turn that cannot be made
@@ -98,7 +98,7 @@ bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const Apple
   lv_timer_create(stateTick, 1000, this);
   refreshState();
   _lastInputMs = _wokeAt = millis();
-  showSplash();
+  showSplash(setup);
   return true;
 }
 
@@ -161,7 +161,7 @@ void TouchShell::sleep(uint32_t nowMs) {
 void TouchShell::wake(uint32_t nowMs, bool user) {
   if (_on) return;
   if (user && _wakeHomeMs > 0 && nowMs - _sleptAt >= _wakeHomeMs && _depth > 1 &&
-      !keepOnWake(_stack[_depth - 1]))
+      !inSetup() && !keepOnWake(_stack[_depth - 1]))
     goHome();
   // LVGL timers stood still while asleep: catch up before the first frame.
   refreshState();
@@ -205,7 +205,7 @@ void TouchShell::focusTop() {
 }
 
 // Full-bleed: the status bar fades in with Home.
-void TouchShell::showSplash() {
+void TouchShell::showSplash(bool setup) {
   lv_obj_t* scr = newScreen();
   lv_obj_set_style_pad_top(scr, 0, 0);
   lv_obj_t* b = box(scr);
@@ -226,7 +226,11 @@ void TouchShell::showSplash() {
   uint32_t wait = spent < SPLASH_MS ? SPLASH_MS - spent : 0;
   _depth = 1;
   _stack[0] = ScreenId::Home;
-  show(ScreenId::Home, LV_SCREEN_LOAD_ANIM_FADE_IN, wait);
+  if (setup) {
+    _setup.begin(_app);
+    _stack[_depth++] = ScreenId::Setup;
+  }
+  show(_stack[_depth - 1], LV_SCREEN_LOAD_ANIM_FADE_IN, wait);
   lv_obj_fade_in(_bar, SLIDE_MS, wait);
 }
 
@@ -351,6 +355,10 @@ void TouchShell::push(ScreenId id, bool keepBelow) {
 
 void TouchShell::pop() {
   if (_depth <= 1) return;
+  if (_stack[_depth - 1] == ScreenId::Setup) {
+    _setup.previous();
+    return;
+  }
   leaving(_stack[_depth - 1]);
   _depth--;
   lv_obj_t* kept = _kept[_depth - 1];
@@ -525,6 +533,11 @@ void TouchShell::openJoinChannel() {
   push(ScreenId::JoinChannel);
 }
 
+void TouchShell::setupDone() {
+  _depth = 1;
+  show(ScreenId::Home, LV_SCREEN_LOAD_ANIM_FADE_IN);
+}
+
 // Compose and Path sit on top of the thread without closing it.
 void TouchShell::openCompose(const ConvoKey& k, const char* seed) {
   _targetKey = k;
@@ -620,6 +633,7 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
     case ScreenId::Advert: scr = _advert.build(_contacts, _app, this); break;
     case ScreenId::Airtime: scr = _airtime.build(_app, this); break;
     case ScreenId::About: scr = _about.build(_app, this); break;
+    case ScreenId::Setup: scr = _setup.build(this); break;
     case ScreenId::Discover: scr = _discover.build(_contacts, _app, this); break;
     case ScreenId::Wifi: scr = _wifi.build(_app, this); break;
     case ScreenId::ContactsSettings: scr = _contactsSettings.build(_contacts, this); break;
@@ -954,11 +968,11 @@ void TouchShell::closeBanner() {
   if (_banner != nullptr) lv_obj_delete(_banner);
 }
 
-// Opens the chat it is about, unless the lock is up.
+// Opens the chat it is about, unless the lock or the first-boot setup is up.
 void TouchShell::bannerClicked(lv_event_t* e) {
   TouchShell* self = (TouchShell*)lv_event_get_user_data(e);
   self->closeBanner();
-  if (self->_lock.shown()) return;
+  if (self->_lock.shown() || self->inSetup()) return;
   self->_drawer.closeNow();
   self->jumpToChat(self->_bannerKey);
 }

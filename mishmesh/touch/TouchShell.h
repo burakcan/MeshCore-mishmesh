@@ -27,6 +27,7 @@
 #include "LoginScreen.h"
 #include "RemoteScreens.h"
 #include "RepeaterScreen.h"
+#include "SetupScreen.h"
 #include "WifiScreen.h"
 #include "Drawer.h"
 #include "MessagesScreen.h"
@@ -64,9 +65,9 @@ class TouchShell : public UiShell, private Nav, private Drawer::Host, private Ap
                    private LockScreen::Host {
 public:
   // panel is the variant's driver for the same LGFX device: it owns panel
-  // sleep and the backlight.
+  // sleep and the backlight. setup starts in the first-boot steps.
   bool begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const AppletContext& ctx,
-             uint32_t autoOffMs, uint32_t wakeHomeMs, int backPin);
+             uint32_t autoOffMs, uint32_t wakeHomeMs, int backPin, bool setup);
 
   void loop(uint32_t nowMs) override;
   bool isDisplayOn() const override { return _on; }
@@ -92,7 +93,7 @@ private:
     CityPicker, Settings, DisplaySettings, HomeSettings, BatterySettings, AdvertSettings, Radio,
     Experimental, SystemInfo, Game2048, Wallpaper, WallpaperUpload,
     ContactPicker, JoinChannel, Login, Repeater, RemoteStatus, RemoteConsole, RemoteFields, RemoteRadio, RemoteAcl,
-    RemoteRegions, RemoteIdentity, RemoteNeighbors, Advert, Airtime, About
+    RemoteRegions, RemoteIdentity, RemoteNeighbors, Advert, Airtime, About, Setup
   };
   static const int MAX_DEPTH = 10;
   // Messages are 160 bytes; a written-out path is longer.
@@ -188,6 +189,7 @@ private:
   AdvertScreen _advert;
   AirtimeScreen _airtime;
   AboutScreen _about;
+  SetupScreen _setup;
   LockScreen _lock;
   // What the next Wheel and CityPicker screens show and report to.
   struct {
@@ -251,7 +253,8 @@ private:
   void wake(uint32_t nowMs, bool user);
   void refreshState();
   void focusTop();
-  void showSplash();
+  void showSplash(bool setup);
+  bool inSetup() const { return _depth > 1 && _stack[1] == ScreenId::Setup; }
   void buildBar();
   void showBar(bool shown);
   // refit: judge the bar against the picture again even if nothing else changed.
@@ -311,6 +314,7 @@ private:
   void openRemote(RemotePage page, int section = 0) override;
   void openContactPicker(const char* title, ContactKind kind, ContactFn pick, void* ctx) override;
   void openJoinChannel() override;
+  void setupDone() override;
   void openDiscover() override { push(ScreenId::Discover); }
   // Also the drawer's: its panel closes under the new screen.
   void openWifi() override {
