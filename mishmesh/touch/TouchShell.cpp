@@ -14,6 +14,7 @@
 #include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/sound/SoundEngine.h>
 #ifdef MISHMESH_FRAME_PROFILE
+#include "DevFakes.h"
 #include <esp_heap_caps.h>
 #include <mishmesh/core/SdCard.h>
 #include <mishmesh/core/Wifi.h>
@@ -1238,6 +1239,8 @@ void TouchShell::sheetDeleted(lv_event_t* e) {
 //   FLING   scroll the open Messages list to the end and back
 //   SHOT    dump the last frame; LAYOUT  coordinates of the screen's children
 //   BANNER, MODAL, SHEET, CONFIRM  show one, to look at; TAP / HOLD x y  a short / long touch
+//   HOME  back to it from anywhere; APP n  open an app; KIND n  the first contact of a kind; REPEATER  a synthetic one that
+//   answers, from its login; REMOTE page section  one of its pages; SETUP  first-boot setup; TOAST  show one
 //   THREAD100  a synthetic full thread; KBD xx  keyboard layout code
 //   WAKE  wake the panel; SCROLLEND  scroll the screen's list to its end
 //   DRAG y1 y2  a vertical swipe at x 160
@@ -1248,67 +1251,13 @@ void TouchShell::sheetDeleted(lv_event_t* e) {
 //   WALLUP  open the upload screen; HEAP  free internal and PSRAM heap
 static void settle(uint32_t ms);
 
-// 64 synthetic chats, so list scrolling can be measured on any node.
-struct FakeChats : MessagesService {
-  mutable char name[24], preview[40];
-  int convoCount() const override { return MAX_CONVOS; }
-  bool getConvo(int i, ConvoView& out) const override {
-    if (i < 0 || i >= MAX_CONVOS) return false;
-    snprintf(name, sizeof(name), i % 3 ? "Contact %d" : "#channel%d", i);
-    snprintf(preview, sizeof(preview), "Message preview text for row %d", i);
-    out.key = channelKey((uint8_t)i);
-    out.isChannel = i % 3 == 0;
-    out.name = name;
-    out.preview = preview;
-    out.lastTime = 1795000000u - i * 600u;
-    out.unread = i % 4 == 0 ? (uint16_t)i : 0;
-    out.notifyUnread = out.unread;
-    return true;
-  }
-  uint16_t totalUnread() const override { return 0; }
-  // Chat 0 holds a full 100-message thread of mixed lengths and senders.
-  int messageCount(const ConvoKey& k) const override { return k.type == 1 && k.id[0] == 0 ? PER_CHAT_CAP : 0; }
-  bool getMessage(const ConvoKey& k, int i, MessageView& m) const override {
-    static const char* const TEXTS[] = {
-      "ok",
-      "Pong! SPC2 | Path: 7566",
-      "Heading out to the ridge repeater now, will check the antenna and report back in an hour or so.",
-      "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82, \xD0\xBA\xD0\xB0\xD0\xBA \xD0\xB4\xD0\xB5\xD0\xBB\xD0\xB0?",
-      "@[Rob] thanks, got it",
-      "G\xC3\xBCnayd\xC4\xB1n! Mesaj\xC4\xB1n\xC4\xB1 ald\xC4\xB1m."};
-    static const char* const SENDERS[] = {"Rob", "Alice", "CF01", "Bln_Bot_ZH"};
-    if (i < 0 || i >= messageCount(k)) return false;
-    m = MessageView();
-    m.outbound = i % 3 == 1;
-    m.isChannel = true;
-    m.kind = m.outbound ? KIND_OUT_CHAN : KIND_INBOUND;
-    m.localTime = 1795000000u - (PER_CHAT_CAP - i) * 300u;
-    m.senderName = m.outbound ? "" : SENDERS[i % 4];
-    m.text = TEXTS[(i * 7) % 6];
-    m.heardCount = (uint8_t)(i % 4);
-    static const uint8_t PATH[] = {0xAA, 0x12, 0x34};
-    m.hops = (uint8_t)(i % 3);
-    m.path = PATH;
-    m.pathLen = m.hops;   // one-byte hashes
-    return true;
-  }
-  void setActiveConvo(const ConvoKey&) override {}
-  void clearActiveConvo() override {}
-  int repeatCount(const ConvoKey&, int) const override { return 0; }
-  bool getRepeat(const ConvoKey&, int, int, RepeatView&) const override { return false; }
-  bool resolveHop(const uint8_t*, uint8_t, const char*&, uint8_t&) const override { return false; }
-  void deleteMessage(const ConvoKey&, int) override {}
-  void clearConvo(const ConvoKey&) override {}
-  void deleteConvo(const ConvoKey&) override {}
-  void markUnread(const ConvoKey&) override {}
-  bool sendText(const ConvoKey&, const char*) override { return false; }
-  uint32_t seq() const override { return 1; }
-};
 static FakeChats s_fakeChats;
+static FakeServer s_fakeServer;
 
 void TouchShell::pollDevSerial() {
   static char line[32];
   static uint8_t len = 0;
+  static ContactsService* real = nullptr;   // while the synthetic repeater stands in
   while (Serial.available()) {
     char ch = (char)Serial.read();
     if (ch != '\n' && ch != '\r') {
@@ -1339,6 +1288,26 @@ void TouchShell::pollDevSerial() {
 #endif
     else if (strcmp(line, "MESSAGES") == 0) push(ScreenId::Messages);
     else if (strcmp(line, "APPS") == 0) _appDrawer.open();
+    else if (strncmp(line, "APP ", 4) == 0) openApp((apps::App)atoi(line + 4));
+    else if (strncmp(line, "KIND ", 5) == 0) {
+      // The first contact of a kind: 1 user, 2 repeater, 3 room, 4 sensor.
+      ContactView v;
+      if (_contacts != nullptr && _contacts->getByKind((ContactKind)atoi(line + 5), 0, v)) openContact(v.pubKey);
+    }
+    else if (strcmp(line, "REPEATER") == 0) {
+      real = _contacts;
+      _contacts = &s_fakeServer;
+      openServer(s_fakeServer.key);
+    }
+    else if (strncmp(line, "REMOTE ", 7) == 0) {
+      int page = 0, section = 0;
+      if (sscanf(line + 7, "%d %d", &page, &section) >= 1) openRemote((RemotePage)page, section);
+    }
+    else if (strcmp(line, "SETUP") == 0) {
+      _setup.begin(_app);
+      push(ScreenId::Setup);
+    }
+    else if (strcmp(line, "TOAST") == 0) toast("Contact added");
     else if (strcmp(line, "GAME") == 0) {
       if (_stack[_depth - 1] != ScreenId::Game2048) push(ScreenId::Game2048);
       Serial.println("GAME ok");
@@ -1357,6 +1326,14 @@ void TouchShell::pollDevSerial() {
       push(ScreenId::Thread);
     }
     else if (strcmp(line, "BACK") == 0) pop();
+    else if (strcmp(line, "HOME") == 0) {
+      s_fakeServer.loggedIn = false;
+      if (real != nullptr) _contacts = real;
+      real = nullptr;
+      _appDrawer.closeNow();
+      if (_stack[_depth - 1] == ScreenId::Setup) setupDone();
+      else if (_depth > 1) back(_depth - 1);
+    }
     else if (strcmp(line, "BACKS") == 0) {
       // BACK, timed through the slide.
       lvPortStatsReset();
@@ -1631,8 +1608,18 @@ void TouchShell::soak() {
     settle(SLIDE_MS + 60);
     pop();
     settle(SLIDE_MS + 60);
+    static const ScreenId REST[] = {ScreenId::Advert, ScreenId::Airtime, ScreenId::About, ScreenId::Settings,
+                                    ScreenId::SystemInfo, ScreenId::JoinChannel, ScreenId::Clock,
+                                    ScreenId::Repeater};
+    for (ScreenId id : REST) {
+      push(id);
+      toast("Soak");
+      settle(SLIDE_MS + 60);
+      pop();
+      settle(SLIDE_MS + 60);
+    }
   }
-  settle(300);
+  settle(3000);   // past the last toast
   lv_mem_monitor(&after);
   Serial.printf("SOAK free_before=%u free_after=%u frag=%u%%\n",
                 (unsigned)before.free_size, (unsigned)after.free_size, (unsigned)after.frag_pct);
