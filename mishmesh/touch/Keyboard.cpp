@@ -43,6 +43,19 @@ static const lv_buttonmatrix_ctrl_t SYMBOL_CTRL[] = {
   K, K, K, K, K, K, K, K, B,
   C, C, C, K, S, K};
 
+static const lv_buttonmatrix_ctrl_t N = (lv_buttonmatrix_ctrl_t)(2 | LV_BUTTONMATRIX_CTRL_NO_REPEAT);
+static const lv_buttonmatrix_ctrl_t N_BKSP = (lv_buttonmatrix_ctrl_t)(2 | LV_BUTTONMATRIX_CTRL_CHECKED);
+static const char* const NUMBER_MAP[] = {
+  "1", "2", "3", "\n",
+  "4", "5", "6", "\n",
+  "7", "8", "9", "\n",
+  "-", ".", "0", BKSP, ""};
+static const lv_buttonmatrix_ctrl_t NUMBER_CTRL[] = {
+  N, N, N,
+  N, N, N,
+  N, N, N,
+  K, K, N, N_BKSP};
+
 static const int POPUP_KEY = 34;
 static const int POPUP_H = 40;
 static const int LANDSCAPE_H = 140;
@@ -150,6 +163,11 @@ lv_obj_t* Keyboard::create(lv_obj_t* parent, lv_obj_t* textarea, AppletStorage* 
   setLayout(index, false);
   lv_obj_add_event_cb(lv_obj_get_screen(parent), screenResized, LV_EVENT_SIZE_CHANGED, this);
   return _kb;
+}
+
+void Keyboard::showNumbers() {
+  lv_keyboard_set_map(_kb, LV_KEYBOARD_MODE_NUMBER, NUMBER_MAP, NUMBER_CTRL);
+  lv_keyboard_set_mode(_kb, LV_KEYBOARD_MODE_NUMBER);
 }
 
 // The bottom row ends in a newline key where text can span lines; elsewhere

@@ -221,6 +221,7 @@ private:
     int maxBytes;
     TextFn done;
     void* ctx;
+    bool number;
   } _text = {};
 
   lv_obj_t* _screen = nullptr;
@@ -305,7 +306,8 @@ private:
   void openMessagesSettings() override;
   void openShare(const ConvoKey& k) override;
   void openQuickReplies() override;
-  void openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx) override;
+  void openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx,
+                     bool number = false) override;
   void openChat(const ConvoKey& k, const char* name) override;
   void openContact(const uint8_t* pubKey) override;
   void openTelemetry(const uint8_t* pubKey) override;

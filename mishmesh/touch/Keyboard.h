@@ -28,6 +28,7 @@ class Keyboard {
 public:
   // multiline adds a newline key; one-line fields give its room to space.
   lv_obj_t* create(lv_obj_t* parent, lv_obj_t* textarea, AppletStorage* storage, Nav* nav, bool multiline);
+  void showNumbers();   // a number pad in place of the letters
 
 private:
   static const int MAP_CAP = 64;

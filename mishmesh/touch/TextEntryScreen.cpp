@@ -7,7 +7,7 @@ namespace mishmesh {
 namespace touch {
 
 lv_obj_t* TextEntryScreen::build(AppletStorage* storage, Nav* nav, const char* title, const char* initial,
-                                 int maxBytes, Nav::TextFn done, void* ctx) {
+                                 int maxBytes, Nav::TextFn done, void* ctx, bool number) {
   _nav = nav;
   _done = done;
   _ctx = ctx;
@@ -25,6 +25,7 @@ lv_obj_t* TextEntryScreen::build(AppletStorage* storage, Nav* nav, const char* t
   lv_textarea_set_text(_ta, initial ? initial : "");
 
   lv_obj_t* kb = _keyboard.create(scr, _ta, storage, nav, false);
+  if (number) _keyboard.showNumbers();
   lv_obj_set_width(kb, LV_PCT(100));
   return scr;
 }

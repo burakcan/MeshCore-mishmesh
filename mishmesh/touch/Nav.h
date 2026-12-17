@@ -80,8 +80,10 @@ struct Nav {
   virtual void openJoinChannel() = 0;
   virtual void openContactsSettings() = 0;
   virtual void openWifi() = 0;
-  // A text field over the keyboard; done gets the text when Done is tapped.
-  virtual void openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx) = 0;
+  // A text field over the keyboard, or a number pad; done gets the text when
+  // Done is tapped.
+  virtual void openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx,
+                             bool number = false) = 0;
   // Up to WheelScreen::MAX_COLUMNS columns; done gets the picked values and
   // the wheel closes after it.
   virtual void openWheel(const char* title, const WheelColumn* cols, int n, WheelFn done, void* ctx) = 0;

@@ -14,7 +14,7 @@ namespace touch {
 class TextEntryScreen {
 public:
   lv_obj_t* build(AppletStorage* storage, Nav* nav, const char* title, const char* initial, int maxBytes,
-                  Nav::TextFn done, void* ctx);
+                  Nav::TextFn done, void* ctx, bool number);
 
 private:
   Nav* _nav = nullptr;

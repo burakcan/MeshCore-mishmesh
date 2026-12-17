@@ -76,11 +76,11 @@ void RadioSettingsScreen::rowClicked(lv_event_t* e) {
   if (self->_app == nullptr) return;
   if (f == Freq) {
     snprintf(self->_freqText, sizeof(self->_freqText), "%g", (double)self->_draft.cfg.freqMhz);
-    self->_nav->openTextEntry("Frequency (MHz)", self->_freqText, 10, freqDone, self);
+    self->_nav->openTextEntry("Frequency (MHz)", self->_freqText, 10, freqDone, self, true);
   } else if (f == Tx) {
     snprintf(self->_freqText, sizeof(self->_freqText), "%d", (int)self->_draft.cfg.txPowerDbm);
     const char* title = self->_app->txPaTable() != nullptr ? "Chip power (dBm)" : "TX power (dBm)";
-    self->_nav->openTextEntry(title, self->_freqText, 4, txDone, self);
+    self->_nav->openTextEntry(title, self->_freqText, 4, txDone, self, true);
   } else {
     self->openSheetFor(f);
   }

@@ -213,6 +213,8 @@ static void build() {
   lv_style_set_text_color(&st[(int)Style::Key], color(Token::Text));
   surface(&st[(int)Style::KeyControl], Token::Line, radius(Radius::Button), false);
   lv_style_t* cur = &st[(int)Style::Cursor];
+  // LVGL puts the border before the insertion point, over the last letter.
+  lv_style_set_pad_left(cur, -2);
   lv_style_set_border_side(cur, LV_BORDER_SIDE_LEFT);
   lv_style_set_border_width(cur, 2);
   lv_style_set_border_color(cur, color(Token::Accent));

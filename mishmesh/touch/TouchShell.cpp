@@ -428,12 +428,14 @@ void TouchShell::openShare(const ConvoKey& k) {
 void TouchShell::openQuickReplies() { push(ScreenId::QuickReplies); }
 
 // The screen below is rebuilt on return, so it shows whatever done stored.
-void TouchShell::openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx) {
+void TouchShell::openTextEntry(const char* title, const char* initial, int maxBytes, TextFn done, void* ctx,
+                               bool number) {
   snprintf(_text.title, sizeof(_text.title), "%s", title);
   snprintf(_text.initial, sizeof(_text.initial), "%s", initial ? initial : "");
   _text.maxBytes = maxBytes < TEXT_ENTRY_MAX ? maxBytes : TEXT_ENTRY_MAX;
   _text.done = done;
   _text.ctx = ctx;
+  _text.number = number;
   push(ScreenId::TextEntry);
 }
 
@@ -659,7 +661,8 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
       scr = _cityPicker.build(this, _citySpec.title, _citySpec.marked, _citySpec.pick, _citySpec.ctx);
       break;
     case ScreenId::TextEntry:
-      scr = _textEntry.build(_storage, this, _text.title, _text.initial, _text.maxBytes, _text.done, _text.ctx);
+      scr = _textEntry.build(_storage, this, _text.title, _text.initial, _text.maxBytes, _text.done, _text.ctx,
+                             _text.number);
       break;
   }
   // Like the mono app menu: an app opened from the drawer goes back to it,
