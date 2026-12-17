@@ -1145,7 +1145,7 @@ void TouchShell::openSheet(const char* const* rows, int n, PickFn pick, void* ct
 
   lv_obj_t* c = card(_sheet);
   lv_obj_set_size(c, LV_PCT(100), LV_SIZE_CONTENT);
-  lv_obj_set_style_max_height(c, LV_PCT(75), 0);
+  lv_obj_set_style_max_height(c, LV_PCT(85), 0);
   lv_obj_set_style_pad_all(c, theme::space(2), 0);
   lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
   // Long lists (ten quick replies) scroll inside the sheet.
@@ -1161,6 +1161,7 @@ void TouchShell::openSheet(const char* const* rows, int n, PickFn pick, void* ct
     lv_obj_set_user_data(r, (void*)(intptr_t)i);
     lv_obj_add_event_cb(r, sheetRowClicked, LV_EVENT_CLICKED, this);
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    if (i == n - 1) lv_obj_set_style_border_width(r, 0, 0);
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_t* l = label(r, Type::Body, Token::Text, rows[i]);
     lv_obj_set_flex_grow(l, 1);
