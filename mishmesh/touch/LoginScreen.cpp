@@ -53,6 +53,7 @@ void LoginScreen::showForm(const char* error) {
   lv_textarea_set_placeholder_text(_field, "Password");
   lv_obj_set_flex_grow(_field, 1);
   limitTextBytes(_field, ServerLogin::PASSWORD_MAX);
+  lv_textarea_set_text(_field, _login.password());
   _chip = chip(line, "Remember", nullptr, nullptr);
   onTap(_chip, Save);
   setChipChecked(_chip, _save);
@@ -113,7 +114,8 @@ void LoginScreen::tick() {
   switch (_login.poll(lv_tick_get())) {
     case ServerLogin::State::LoggedIn: finish(); break;
     case ServerLogin::State::Rejected: showForm("Wrong password"); break;
-    case ServerLogin::State::NoReply: showForm("No reply"); break;
+    // Servers ignore a wrong password rather than refuse it.
+    case ServerLogin::State::NoReply: showForm("No reply, check password"); break;
     case ServerLogin::State::NeedPassword: showForm(""); break;
     default: break;
   }

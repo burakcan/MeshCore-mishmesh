@@ -519,7 +519,7 @@ void TouchShell::openRemote(RemotePage page, int section) {
   RemoteScreen* screens[] = {&_remoteStatus, &_remoteConsole, &_remoteFields,   &_remoteRadio,
                              &_remoteAcl,    &_remoteRegions, &_remoteIdentity, &_remoteNeighbors};
   if (page == RemotePage::Fields) _remoteFields.setSection(section);
-  screens[(int)page]->begin(_contacts, _contactKey);
+  screens[(int)page]->begin(_contacts, _app, _contactKey);
   push(IDS[(int)page]);
 }
 

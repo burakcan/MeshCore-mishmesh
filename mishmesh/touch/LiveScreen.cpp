@@ -58,7 +58,11 @@ void LiveScreen::loading(bool on) {
     _spinner = nullptr;
     return;
   }
-  _spinner = spinner(_screen);
+  // On a card of its own: a refresh keeps the old content in view under it.
+  _spinner = card(_screen);
+  lv_obj_set_size(_spinner, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_style_pad_all(_spinner, theme::space(3), 0);
+  spinner(_spinner);
   lv_obj_add_flag(_spinner, LV_OBJ_FLAG_IGNORE_LAYOUT);
   lv_obj_align(_spinner, LV_ALIGN_CENTER, 0, theme::HEADER_H / 2);
 }

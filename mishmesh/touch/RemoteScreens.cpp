@@ -23,8 +23,9 @@ using theme::Type;
 static const uint32_t POLL_MS = 200;
 static const char* const NO_REPLY = "No reply. It may be out of range.";
 
-void RemoteScreen::begin(ContactsService* svc, const uint8_t* key) {
+void RemoteScreen::begin(ContactsService* svc, AppServices* app, const uint8_t* key) {
   _svc = svc;
+  _app = app;
   memcpy(_pub, key, PUBKEY_LEN);
   request();
 }
@@ -394,20 +395,22 @@ void RemoteAclScreen::fill() {
   lv_obj_clean(_list);
   const AccessListView& l = _acl.list();
   setEmptyText(_empty, l.count > 0 ? "" : l.valid ? "Nobody has access yet" : NO_REPLY);
-  char hex[13];
+  char hex[13], own[13] = "";
+  if (_app != nullptr) _app->selfPublicKeyHex(own, sizeof(own), 6);
   for (int i = 0; i < l.count; i++) {
     const AclEntry& e = l.entries[i];
     aclKeyHex(e.pubkey, hex);
     ContactView v = {};
     bool known = findContact(_svc, e.pubkey, sizeof(e.pubkey), v);
+    bool self = strcasecmp(hex, own) == 0;
     if (!known) {
-      v.name = hex;
+      v.name = self ? _app->nodeName() : hex;
       v.type = 0;
     }
     int level = aclLevelOf(e.perms);
     lv_obj_t* r = contactRow(_list);
     lv_obj_set_size(r, LV_PCT(100), theme::ROW_H);
-    fillContactRow(r, v, known ? hex : "Not in contacts", level >= 0 ? ACL_LEVEL_LABELS[level] : "Guest");
+    fillContactRow(r, v, self ? "This device" : known ? hex : "Not in contacts", level >= 0 ? ACL_LEVEL_LABELS[level] : "Guest");
     onTap(r, i);
   }
 }

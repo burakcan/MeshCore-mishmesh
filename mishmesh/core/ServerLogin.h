@@ -22,6 +22,7 @@ public:
   void submit(const char* password, uint32_t nowMs);
   State poll(uint32_t nowMs);
   State state() const { return _state; }
+  const char* password() const { return _password; }
 
   // Only a password typed this time is worth saving again.
   bool canRemember() const { return _typed && _storage != nullptr; }

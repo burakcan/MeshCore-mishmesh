@@ -4,6 +4,7 @@
 
 #include "LiveScreen.h"
 #include "RadioChoices.h"
+#include <mishmesh/core/Applet.h>
 #include <mishmesh/core/ContactsService.h>
 #include <mishmesh/core/RemoteAcl.h>
 #include <mishmesh/core/RemoteCatalog.h>
@@ -19,10 +20,11 @@ namespace touch {
 // without asking twice.
 class RemoteScreen : protected LiveScreen {
 public:
-  void begin(ContactsService* contacts, const uint8_t* key);
+  void begin(ContactsService* contacts, AppServices* app, const uint8_t* key);
 
 protected:
   ContactsService* _svc = nullptr;
+  AppServices* _app = nullptr;
   uint8_t _pub[PUBKEY_LEN] = {};
   lv_obj_t* _list = nullptr;
   lv_obj_t* _empty = nullptr;
