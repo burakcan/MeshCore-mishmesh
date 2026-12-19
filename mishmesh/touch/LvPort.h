@@ -4,6 +4,7 @@
 
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
+#include <lvgl.h>
 
 namespace mishmesh {
 namespace touch {
@@ -16,6 +17,8 @@ void lvPortLoop();
 // A finger already down at resume is ignored until it lifts. Pausing waits
 // for the frame in flight, so the panel can be put to sleep right after.
 void lvPortSetActive(bool on);
+// Moves the pixels in a by dy rows, inside a. For use as rendering starts.
+void lvPortMoveRows(const lv_area_t& a, int dy);
 bool lvPortReadTouch(int& x, int& y);
 // 0 = landscape as mounted, 1..3 quarter turns from it. Reuses the buffers
 // from lvPortBegin; false leaves the rotation as it was. The caller rebuilds

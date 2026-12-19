@@ -1,6 +1,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "Ui.h"
+#include "ScrollShift.h"
 #include "AppCatalog.h"
 #include "Wallpaper.h"
 #include <string.h>
@@ -376,6 +377,7 @@ lv_obj_t* settingsList(lv_obj_t* scr) {
   lv_obj_add_flag(list, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
   lv_obj_set_scroll_dir(list, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+  shiftOnScroll(list);
   return list;
 }
 

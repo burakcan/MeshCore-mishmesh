@@ -1,6 +1,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "VirtualList.h"
+#include "ScrollShift.h"
 #include "Theme.h"
 #include "Ui.h"
 #include <stdint.h>
@@ -20,6 +21,7 @@ lv_obj_t* VirtualList::create(lv_obj_t* parent, int rowHeight, Source* source) {
   lv_obj_set_scroll_dir(_list, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(_list, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_add_event_cb(_list, scrolled, LV_EVENT_SCROLL, this);
+  shiftOnScroll(_list);
   lv_obj_add_event_cb(_list, deleted, LV_EVENT_DELETE, this);
   // Gives the container the full list height; the rows only cover the screen.
   _spacer = box(_list);

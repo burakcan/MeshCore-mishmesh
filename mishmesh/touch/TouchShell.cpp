@@ -1161,10 +1161,10 @@ void TouchShell::openSheet(const char* const* rows, int n, PickFn pick, void* ct
     lv_obj_t* r = listRow(c);
     lv_obj_set_size(r, LV_PCT(100), theme::ROW_H);
     lv_obj_set_style_pad_hor(r, theme::space(4), 0);
+    if (i == n - 1) lv_obj_set_style_border_width(r, 0, 0);
     lv_obj_set_user_data(r, (void*)(intptr_t)i);
     lv_obj_add_event_cb(r, sheetRowClicked, LV_EVENT_CLICKED, this);
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
-    if (i == n - 1) lv_obj_set_style_border_width(r, 0, 0);
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_t* l = label(r, Type::Body, Token::Text, rows[i]);
     lv_obj_set_flex_grow(l, 1);
@@ -1241,7 +1241,7 @@ void TouchShell::sheetDeleted(lv_event_t* e) {
 //   SOAK    open/close Messages, threads, compose, settings, banners, alerts and sheets;
 //           report the LVGL pool
 //   FLING   scroll the open Messages list to the end and back
-//   SHOT    dump the last frame; LAYOUT  coordinates of the screen's children
+//   SHOT    dump the last frame; REDRAW  draw it all again, to compare with a scrolled one; LAYOUT  coordinates of the screen's children
 //   BANNER, MODAL, SHEET, CONFIRM  show one, to look at; TAP / HOLD x y  a short / long touch
 //   HOME  back to it from anywhere; APP n  open an app; KIND n  the first contact of a kind; REPEATER  a synthetic one that
 //   answers, from its login; REMOTE page section  one of its pages; SETUP  first-boot setup; TOAST  show one
@@ -1450,6 +1450,7 @@ void TouchShell::pollDevSerial() {
       }
     }
     else if (strcmp(line, "SHOT") == 0) lvPortDumpFrame(Serial);
+    else if (strcmp(line, "REDRAW") == 0) lv_obj_invalidate(lv_screen_active());
     else if (strcmp(line, "WALLPICK") == 0) openWallpaper();
     else if (strcmp(line, "WALLUP") == 0) openWallpaperUpload();
     else if (strcmp(line, "HEAP") == 0) {

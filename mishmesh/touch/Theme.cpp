@@ -141,8 +141,6 @@ static lv_theme_t* s_theme = nullptr;
 // Press feedback fades instead of flipping.
 static const lv_style_prop_t PRESS_PROPS[] = {LV_STYLE_BG_COLOR, LV_STYLE_BG_OPA, LV_STYLE_PROP_INV};
 static lv_style_transition_dsc_t s_pressFade;
-static const lv_style_prop_t OPA_PROPS[] = {LV_STYLE_BG_OPA, LV_STYLE_PROP_INV};
-static lv_style_transition_dsc_t s_opaFade;
 static const uint32_t PRESS_FADE_MS = 80;
 
 // radius < 0 leaves the radius to the object's other styles (pressed states).
@@ -191,11 +189,11 @@ static void build() {
   lv_style_set_border_color(row, color(Token::Line));
   surface(&st[(int)Style::PressedOnBg], Token::Surface, -1, false);
   surface(&st[(int)Style::PressedOnSurface], Token::Line, -1, false);
-  // Faint at rest, full while scrolling, fading between (as LVGL's default theme).
+  // Faint at rest, full while scrolling. No fade between: each step of one
+  // redraws the whole list, just as it starts to move.
   surface(&st[(int)Style::Scrollbar], Token::TextDim, radius(Radius::Pill), false);
   lv_style_set_width(&st[(int)Style::Scrollbar], 3);
   lv_style_set_bg_opa(&st[(int)Style::Scrollbar], LV_OPA_40);
-  lv_style_set_transition(&st[(int)Style::Scrollbar], &s_opaFade);
   lv_style_set_bg_opa(&st[(int)Style::ScrollbarScrolled], LV_OPA_COVER);
   surface(&st[(int)Style::Scrim], Token::Bg, -1, false);
   lv_style_set_bg_opa(&st[(int)Style::Scrim], LV_OPA_60);
@@ -213,10 +211,10 @@ static void build() {
   lv_style_set_text_color(&st[(int)Style::Key], color(Token::Text));
   surface(&st[(int)Style::KeyControl], Token::Line, radius(Radius::Button), false);
   lv_style_t* cur = &st[(int)Style::Cursor];
-  // LVGL puts the border before the insertion point, over the last letter.
-  lv_style_set_pad_left(cur, -2);
   lv_style_set_border_side(cur, LV_BORDER_SIDE_LEFT);
   lv_style_set_border_width(cur, 2);
+  // LVGL puts the border before the insertion point, over the last letter.
+  lv_style_set_pad_left(cur, -2);
   lv_style_set_border_color(cur, color(Token::Accent));
   lv_style_set_bg_opa(cur, LV_OPA_TRANSP);
   lv_style_set_anim_duration(cur, 500);   // blink
@@ -380,7 +378,6 @@ static void applyTheme(lv_theme_t*, lv_obj_t* obj) {
 
 void begin(lv_display_t* disp) {
   lv_style_transition_dsc_init(&s_pressFade, PRESS_PROPS, lv_anim_path_ease_out, PRESS_FADE_MS, 0, nullptr);
-  lv_style_transition_dsc_init(&s_opaFade, OPA_PROPS, lv_anim_path_linear, 200, 0, nullptr);
   for (int i = 0; i < TYPE_COUNT; i++) {
     lv_style_init(&s_text[i]);
     lv_style_set_text_font(&s_text[i], font((Type)i));

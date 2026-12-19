@@ -1,6 +1,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "LvPort.h"
+#include "ScrollShift.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
@@ -133,6 +134,19 @@ static void flushCb(lv_display_t* disp, const lv_area_t* a, uint8_t* px) {
   xTaskNotifyGive(s_pushTask);
 }
 
+void lvPortMoveRows(const lv_area_t& a, int dy) {
+  flushWaitCb(s_disp);
+  size_t stride = (size_t)s_w * 2, bytes = (size_t)lv_area_get_width(&a) * 2;
+  uint8_t* base = (uint8_t*)s_frameBuf + a.x1 * 2;
+  if (dy < 0) {
+    for (int y = a.y1; y <= a.y2 + dy; y++) memcpy(base + y * stride, base + (y - dy) * stride, bytes);
+  } else {
+    for (int y = a.y2; y >= a.y1 + dy; y--) memcpy(base + y * stride, base + (y - dy) * stride, bytes);
+  }
+  if (a.y1 < s_dirtyTop) s_dirtyTop = a.y1;
+  if (a.y2 > s_dirtyBottom) s_dirtyBottom = a.y2;
+}
+
 #ifdef MISHMESH_FRAME_PROFILE
 static uint32_t s_touchSum = 0, s_touchMax = 0, s_touchReads = 0;
 #endif
@@ -238,6 +252,8 @@ bool lvPortBegin(lgfx::LGFX_Device* dev, int w, int h) {
   lv_display_add_event_cb(s_disp, renderStartCb, LV_EVENT_RENDER_START, nullptr);
   lv_display_add_event_cb(s_disp, renderReadyCb, LV_EVENT_RENDER_READY, nullptr);
 #endif
+
+  scrollShiftBegin(s_disp);
 
   lv_indev_t* indev = lv_indev_create();
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
