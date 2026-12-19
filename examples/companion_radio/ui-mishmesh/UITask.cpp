@@ -340,9 +340,11 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   // Without a shell the radio keeps running; the panel just stays on the splash.
   if (_touchShell.begin(::display.lgfxDevice(), _display, ctx,
                         mishmesh::screenSleepMillis(screenSleepIndex()),
-                        mishmesh::wakeHomeMillis(wakeHomeIndex()), MISHMESH_BACK_BTN_PIN, onboarding))
+                        mishmesh::wakeHomeMillis(wakeHomeIndex()), MISHMESH_BACK_BTN_PIN, onboarding)) {
     _shell = &_touchShell;
-  else
+    _shellSettings.begin(&_touchShell, _display, sdCard());
+    _settingsCommand.begin(ctx, &_shellSettings);
+  } else
     Serial.println("touch UI: out of memory for LVGL buffers");
 #else
   MonoShell::Settings ss;
@@ -353,6 +355,8 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   ss.onboarding = onboarding;
   _monoShell.begin(_display, ctx, ss, &UITask::busyTick, this);
   _shell = &_monoShell;
+  _shellSettings.begin(&_monoShell, _display);
+  _settingsCommand.begin(ctx, &_shellSettings);
 #endif
   _sound.play(mishmesh::sound::SoundId::BootJingle);
 }

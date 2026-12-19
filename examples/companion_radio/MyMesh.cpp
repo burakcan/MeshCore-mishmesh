@@ -1767,7 +1767,10 @@ void MyMesh::handleCmdFrame(size_t len) {
     text[tlen] = 0; // ensure null
 
     reply_buf[0] = 0;
-    if (!handleCommand(text, 0, reply_buf)) {
+    // [mishmesh] the UI's settings commands go first; a remote CLI never gets here
+    bool ui_command = _listener && _listener->onAppCommand(text, reply_buf, sizeof(reply_buf));
+    if (!ui_command && !handleCommand(text, 0, reply_buf)) {
+    // [/mishmesh]
       strcat(reply_buf, "Unknown command");   // reply_buf may have cmd prefix from 'text'
     }
     out_frame[0] = RESP_CODE_CLI_REPLY;

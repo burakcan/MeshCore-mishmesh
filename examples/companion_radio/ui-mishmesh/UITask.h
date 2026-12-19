@@ -18,6 +18,7 @@
 #else
   #include "MonoShell.h"
 #endif
+#include "ShellSettings.h"
 #include <mishmesh/core/ContactsService.h>
 #include <mishmesh/core/WorldClock.h>
 #include <mishmesh/core/MessagesService.h>
@@ -56,6 +57,8 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
 #else
   MonoShell _monoShell;
 #endif
+  ShellSettings _shellSettings;
+  mishmesh::SettingsCommand _settingsCommand;
 
   mutable uint16_t _batt_mv;        // smoothed; raw ADC reads are noisy
   mutable uint32_t _batt_sampled_at;
@@ -572,6 +575,9 @@ public:
   void onQueueSizeChanged(int msgcount) override;
   void notify(UIEventType t = UIEventType::none) override;
   void onRoomLogin(const uint8_t* pubkey, bool success, bool is_admin, uint8_t perms) override;
+  bool onAppCommand(const char* text, char* reply, int cap) override {
+    return _settingsCommand.run(text, reply, cap);
+  }
   void loop() override;
 
 private:

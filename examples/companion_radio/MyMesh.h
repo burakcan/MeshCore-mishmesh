@@ -114,6 +114,9 @@ public:
       // [mishmesh] Result of a room/repeater login started on-device. `perms` are
       // the server's ACL permission bits (0 = guest/read-only).
       virtual void onRoomLogin(const uint8_t* pubkey, bool success, bool is_admin, uint8_t perms) { }
+      // CMD_RUN_CLI_COMMAND text from the connected app, before the node's own
+      // commands see it. True = handled, with reply (cap bytes) filled in.
+      virtual bool onAppCommand(const char* text, char* reply, int cap) { return false; }
       // [/mishmesh]
       virtual ~Listener() { }
   };

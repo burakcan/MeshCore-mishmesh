@@ -49,6 +49,7 @@ public:
   void setWakeHomeMillis(uint32_t ms) override { _host->setWakeHomeMillis(ms); }
   void setSleepScreen(uint8_t s) override { _host->setSleepScreen(s); }
   void setSleepOrientation(uint8_t o) override { _host->setSleepOrientation(o); }
+  mishmesh::AppletHost* host() { return _host; }
 
 private:
   mishmesh::AppletHost* _host = nullptr;
