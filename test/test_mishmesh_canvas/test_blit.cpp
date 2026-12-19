@@ -19,3 +19,18 @@ TEST(Blit1bpp, PortableDefaultSetsExpectedPixels) {
   EXPECT_TRUE(d.hasLit(1, 1));
   EXPECT_FALSE(d.hasLit(0, 1));
 }
+
+// Wider and taller than one page, so page order and column order differ.
+TEST(Blit1bpp, PortableDefaultReadsPageOrder) {
+  FakeDisplayDriver d(16, 24);
+  uint8_t buf[16 * 3] = {0};
+  buf[5] = 0x01;                         // page 0, col 5
+  buf[16 + 2] = 0x80;                    // page 1, col 2, bottom bit
+  buf[2 * 16 + 15] = 0x08;               // page 2, last col
+  Canvas c(&d);
+  c.blit1bpp(buf, 16, 24);
+  ASSERT_EQ(3u, d.litPixels.size());
+  EXPECT_TRUE(d.hasLit(5, 0));
+  EXPECT_TRUE(d.hasLit(2, 15));
+  EXPECT_TRUE(d.hasLit(15, 19));
+}
