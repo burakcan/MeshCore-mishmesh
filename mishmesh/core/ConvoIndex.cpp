@@ -104,9 +104,13 @@ void ConvoIndex::setPreview(const ConvoKey& key, const char* text, uint16_t len)
   int ci = find(key);
   if (ci < 0) return;
   uint16_t cap = (uint16_t)(PREVIEW_LEN - 1);
-  if (len > cap) len = cap;
+  bool cut = len > cap;
+  if (cut) {
+    len = cap - 3;
+    while (len > 0 && ((uint8_t)text[len] & 0xC0) == 0x80) len--;   // never half a letter
+  }
   memcpy(_convos[ci].preview, text, len);
-  _convos[ci].preview[len] = 0;
+  strcpy(_convos[ci].preview + len, cut ? "..." : "");
 }
 
 const char* ConvoIndex::preview(const ConvoKey& key) const {

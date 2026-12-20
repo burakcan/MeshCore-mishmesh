@@ -23,6 +23,19 @@ TEST(ConvoIndex, PreviewStoredAndTruncated) {
   EXPECT_LT(std::strlen(p), (size_t)PREVIEW_LEN);
 }
 
+TEST(ConvoIndex, CutPreviewEndsInDotsOnAWholeLetter) {
+  ConvoIndex ix;
+  ix.ensure(dm("ALICE!"));
+  char body[60];
+  std::memset(body, 'a', sizeof(body));
+  std::memcpy(body + 35, "\xC3\xBC", 2);   // straddles the cut
+  ix.setPreview(dm("ALICE!"), body, sizeof(body));
+  EXPECT_EQ(std::string(35, 'a') + "...", ix.preview(dm("ALICE!")));
+  std::string fits(PREVIEW_LEN - 1, 'b');
+  ix.setPreview(dm("ALICE!"), fits.c_str(), (uint16_t)fits.size());
+  EXPECT_EQ(fits, ix.preview(dm("ALICE!")));
+}
+
 TEST(ConvoIndex, SerializeDeserializeRoundTrip) {
   ConvoIndex a;
   ConvoSummary& s = a.ensure(dm("ALICE!"));
