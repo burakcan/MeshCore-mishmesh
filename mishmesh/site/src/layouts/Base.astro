@@ -1,16 +1,13 @@
 ---
-interface Props {
-  title: string;
-  description: string;
-  bodyClass: string;
-  css: string;
-}
-const { title, description, bodyClass, css } = Astro.props;
-const favicon =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E" +
-  "%3Crect width='8' height='8' fill='%230b111b'/%3E" +
-  "%3Crect x='1' y='1' width='2' height='6' fill='%23cbe9f4'/%3E" +
-  "%3Crect x='5' y='1' width='2' height='6' fill='%23cbe9f4'/%3E%3C/svg%3E";
+import "@fontsource/bagel-fat-one/latin-400.css";
+import "@fontsource-variable/atkinson-hyperlegible-next";
+import "../styles/site.css";
+import Wordmark from "../components/Wordmark.astro";
+import { at, REPO } from "../site";
+interface Props { title: string; description: string; page: "home" | "flash" | "manual" }
+const { title, description, page } = Astro.props;
+const icon = "data:image/svg+xml," + encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 9V3' stroke='#2B3FE0' stroke-width='2.5'/><circle cx='16' cy='3' r='2.5' fill='#FF4B33'/><rect x='3' y='8' width='26' height='21' rx='10' fill='#2B3FE0'/><circle cx='11' cy='18' r='4.5' fill='#fff'/><circle cx='21' cy='18' r='4.5' fill='#fff'/><circle cx='12' cy='19' r='2' fill='#171C55'/><circle cx='22' cy='19' r='2' fill='#171C55'/></svg>`);
 ---
 <!doctype html>
 <html lang="en">
@@ -19,11 +16,35 @@ const favicon =
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="icon" href={favicon} />
-    <link rel="stylesheet" href={css} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta name="theme-color" content={page === "flash" ? "#FBF3CF" : "#DDF0E4"} />
+    <link rel="icon" href={icon} />
   </head>
-  <body class={bodyClass}>
-    <slot />
-    <script src="main.js" defer is:inline></script>
+  <body class={`page-${page}`}>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      {page === "home" ? <span></span> : <a class="top-mark" href={at("index.html")} aria-label="mishmesh home"><Wordmark small /></a>}
+      <nav aria-label="Main">
+        <a href={at("flash.html")} aria-current={page === "flash" ? "page" : undefined}>Flash</a>
+        <a href={at("flash.html#yours")}>Configure</a>
+        <a href={at("manual.html")} aria-current={page === "manual" ? "page" : undefined}>Manual</a>
+        <a href={REPO}>GitHub</a>
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    <footer class="foot">
+      <div class="foot-in">
+        <Wordmark small />
+        <p>Free and open source, built on <a href="https://github.com/meshcore-dev/MeshCore">MeshCore</a>. The phone app still works too.</p>
+        <p class="foot-links">
+          <a href={`${REPO}/releases`}>Releases</a>
+          <a href={`${REPO}/issues`}>Report a problem</a>
+          <a href="https://ko-fi.com/burak_can">Buy it a coffee</a>
+        </p>
+        <p class="fine">Touch emoji are <a href="https://github.com/jdecked/twemoji">Twemoji</a>, CC-BY 4.0.</p>
+      </div>
+    </footer>
+    <script>import "../scripts/creatures";</script>
   </body>
 </html>

@@ -1,0 +1,1 @@
+{ "extends": "astro/tsconfigs/strict", "compilerOptions": { "types": ["w3c-web-serial", "web-bluetooth", "astro/client"], "allowImportingTsExtensions": true, "noEmit": true }, "include": ["src"] }

@@ -5,9 +5,21 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "firmware": "node scripts/firmware.mjs",
+    "check": "tsc -p .",
+    "test": "node --experimental-strip-types test/dfu.test.mjs"
   },
   "dependencies": {
-    "astro": "^5.0.0"
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
+    "@fontsource/bagel-fat-one": "^6.0.0",
+    "astro": "^5.0.0",
+    "esptool-js": "^0.8.0",
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "@types/w3c-web-serial": "^1.0.9",
+    "@types/web-bluetooth": "^0.0.22",
+    "typescript": "^5.9.3"
   }
 }

@@ -1,5 +1,8 @@
 name: Deploy mishmesh site to GitHub Pages
 
+# Runs again after each firmware release, because the flasher serves the release files
+# from the site itself (scripts/firmware.mjs): browsers may not fetch them from GitHub.
+#
 # Builds the Astro site in mishmesh/site and publishes it with the modern
 # GitHub Pages "Actions" source (upload-pages-artifact + deploy-pages).
 # NOTE: a repo's Pages has a single source. Using this workflow means setting
@@ -12,7 +15,11 @@ on:
     branches: [main]
     paths:
       - "mishmesh/site/**"
+      - "mishmesh/applets/settings/RadioPresets.cpp"
       - ".github/workflows/deploy-mishmesh-site.yml"
+  workflow_run:
+    workflows: ["Release mishmesh Firmware"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +34,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -41,6 +49,9 @@ jobs:
           cache-dependency-path: mishmesh/site/package-lock.json
 
       - run: npm ci
+      - run: npm run firmware
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: npm run build
 
       - uses: actions/upload-pages-artifact@v3

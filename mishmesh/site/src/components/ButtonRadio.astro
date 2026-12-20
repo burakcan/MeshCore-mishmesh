@@ -1,0 +1,20 @@
+---
+import { at } from "../site";
+---
+<figure class="radio by-button" data-radio="button" data-node="button">
+  <i class="mast" aria-hidden="true"></i>
+  <div class="case">
+    <div class="glass"><canvas width="128" height="64" tabindex="0" role="img" aria-label="A radio with buttons, running mishmesh. Arrow keys move, Enter selects, Escape goes back." style={`background-image:url(${at("shots/button-home.png")})`}></canvas></div>
+    <div class="controls">
+      <button class="back" data-pin="5">back</button>
+      <div class="stick" role="group" aria-label="Joystick">
+        <button class="u" data-pin="0" aria-label="Up"></button>
+        <button class="l" data-pin="2" aria-label="Left"></button>
+        <button class="c" data-pin="4" aria-label="Select"></button>
+        <button class="r" data-pin="3" aria-label="Right"></button>
+        <button class="d" data-pin="1" aria-label="Down"></button>
+      </div>
+    </div>
+  </div>
+  <figcaption>With buttons</figcaption>
+</figure>

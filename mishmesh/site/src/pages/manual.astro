@@ -1,226 +1,172 @@
 ---
 import Base from "../layouts/Base.astro";
-import StatusBar from "../components/StatusBar.astro";
-import Screenshot from "../components/Screenshot.astro";
-import ShotRow from "../components/ShotRow.astro";
-import Tip from "../components/Tip.astro";
-const description =
-  "mishmesh manual - getting around, messaging, contacts, repeaters, clock and settings, with the hard-to-find gestures explained in context.";
+import ButtonRadio from "../components/ButtonRadio.astro";
+import TouchRadio from "../components/TouchRadio.astro";
+import Two from "../components/Two.astro";
+import { at } from "../site";
+const img = (n: string) => at(`assets/img/${n}.png`);
+const toc = [["around", "Getting around"], ["typing", "Typing"], ["messages", "Messages"], ["contacts", "Contacts"], ["repeaters", "Repeaters"], ["clock", "Clock"], ["airtime", "Airtime"], ["settings", "Settings"]];
 ---
-<Base title="mishmesh manual" description={description} bodyClass="manual" css="manual.css">
-  <StatusBar variant="manual" />
-<div class="doc">
-  <aside class="side">
-    <p class="lbl">Manual</p>
-    <nav id="toc">
-      <a href="#getting-around" class="on">Getting around</a>
-      <a href="#display">Display &amp; screens</a>
-      <a href="#messaging">Messaging</a>
-      <a href="#contacts">Contacts</a>
-      <a href="#repeaters">Repeaters &amp; rooms</a>
-      <a href="#clock">Clock &amp; Airtime</a>
-      <a href="#settings">Settings</a>
-    </nav>
-  </aside>
+<Base page="manual" title="Manual: mishmesh" description="How to use mishmesh on a radio with buttons or a touchscreen: messages, contacts, repeaters, clock, airtime and settings, with both radios live beside the text.">
+  <div class="book">
+    <nav class="toc" aria-label="Manual">{toc.map(([id, t]) => <a href={`#${id}`}>{t}</a>)}</nav>
+    <article class="pages">
+      <h1>The manual</h1>
+      <p class="lede">mishmesh is the same on every radio. Only the controls differ: the red face is for radios with buttons, the blue one for the touchscreen. Both are running right here, so try things as you read.</p>
 
-  <article>
-    <!-- GETTING AROUND -->
-    <section class="sec" id="getting-around">
-      <span class="head">Getting around</span>
-      <p>mishmesh is a stack of screens driven entirely from the device's buttons. <b>Select</b> drills into whatever's highlighted; <b>Back</b> steps out. Left, right, up and down move the highlight. It runs on the 128x64 OLED of the Wio Tracker L1 / L1 Pro and the GAT562 30S Mesh Kit, and the 2.13" 250x122 e-ink of the L1 E-Ink, laying out for whichever it finds.</p>
+      <section id="around">
+        <h2>Getting around</h2>
+        <p>Home shows the time, your unread messages, and small icons for whatever is worth knowing: Bluetooth, GPS, mute, an armed alarm, a running timer.</p>
+        <Two>
+          <Fragment slot="b"><kbd>Select</kbd> opens what is highlighted, <kbd>Back</kbd> steps out. From home, <kbd>Select</kbd> opens the app list and the left and right arrows jump to two apps you choose.</Fragment>
+          <Fragment slot="t">Tap to open, and use the arrow at the top or the Back button to step out. Swipe up from home for all the apps. The dock at the bottom holds three of your choosing.</Fragment>
+        </Two>
+        <button class="show">Take both home</button>
 
-      <h3>The home screen</h3>
-      <p>The top bar shows your node name and battery, with small status icons that appear only when they matter: muted, GPS searching or fixed, Bluetooth on or connected, repeater mode, an armed alarm, a running timer or stopwatch. Under the clock sits your unread-message count.</p>
-      <Screenshot src="assets/img/home.png" alt="home screen" caption="The hint bar along the bottom is your launchpad." />
-      <p>That bottom hint bar - <code class="inl">&lt;Cont  .Apps  vTgls  Mess&gt;</code> - is how you leave home. <b>Select</b> opens the app menu. <b>Down</b> pulls the toggle drawer. The two side arrows are shortcuts you assign.</p>
-      <Tip label="Shortcut"><p>Settings &gt; Home &gt; Left / Right shortcut points each arrow at any app.</p></Tip>
+        <h3>Quick settings</h3>
+        <p>Bluetooth, GPS, sound, dark mode, and the button that announces you to the mesh. The Bluetooth tile shows your pairing PIN while it waits for a phone.</p>
+        <Two>
+          <Fragment slot="b">Press <kbd>Down</kbd> on the home screen.</Fragment>
+          <Fragment slot="t">Pull down the bar at the top, from any screen. Brightness and volume are sliders in here, and Wi-Fi has a tile. Hold that one for its settings.</Fragment>
+        </Two>
+        <p class="aside">A short press on Advert goes out <b>zero hop</b>, to radios that hear you directly. <b>Hold</b> it to flood the whole mesh. Be kind with that one.</p>
 
-      <h3>The app menu</h3>
-      <p>Select from home to open the grid of every screen. The Messages tile carries a badge when you have unread mail.</p>
-      <Screenshot src="assets/img/appmenu.png" alt="app menu grid" caption="Every screen, one grid." />
+        <h3>Sleep and lock</h3>
+        <Two>
+          <Fragment slot="b">On the home screen, <kbd>Back</kbd> puts the screen to sleep. Three quick ones lock it, and three more unlock it.</Fragment>
+          <Fragment slot="t">The Wake button turns the screen on and off. It locks when it sleeps, so slide to unlock. You can turn the lock off in Settings, Display.</Fragment>
+        </Two>
+        <p>If it sleeps for a while it wakes up at home instead of where you left it. Settings, Display, Return to home sets how long that takes.</p>
 
-      <h3>The toggle drawer</h3>
-      <p>Press <b>Down</b> from home to pull down a shade of quick toggles: Bluetooth, Sound (cycles the volume), GPS, Advert, and Theme (dark / light).</p>
-      <Screenshot src="assets/img/drawer.png" alt="quick-toggle drawer" caption="The toggle drawer, on the Sound tile." />
-      <Tip label="Hidden"><p>On the <b>Advert</b> tile a short press sends a zero-hop advert; <b>hold</b> it to flood the advert across the whole mesh.</p><p>The Bluetooth tile shows your pairing PIN inline, and GPS shows the live satellite count while it searches.</p></Tip>
+        <h3>The very first time</h3>
+        <p>A new radio asks for a name, your region and the time zone, and then it is ready. The region has to match the people you want to reach.</p>
+      </section>
 
-      <h3>Sleeping and locking</h3>
-      <Tip label="Gesture"><p>From the home screen a single <kbd>Back</kbd> sleeps the screen. Press it three times quickly and it locks instead; three more Backs unlock it.</p></Tip>
-      <Screenshot src="assets/img/lock.png" alt="locked screen with padlock" caption="Locked." />
+      <section id="typing">
+        <h2>Typing</h2>
+        <Two>
+          <Fragment slot="b">Like an old phone: press a key again to go to its next letter, pause to keep it. Hold a key for its number. The bottom left key switches between letters, symbols and emoji. Go up from the top row to change language.</Fragment>
+          <Fragment slot="t">A normal little keyboard. Hold a letter for its accents, tap the globe to change language, and use the emoji key for the lot, with your recent ones first.</Fragment>
+        </Two>
+        <div class="shots"><img src={img("keypad")} alt="The button radio's keypad" loading="lazy" /><img src={img("keypad_emoji")} alt="Its emoji page" loading="lazy" /></div>
+        <p>Both know 18 languages, including Cyrillic ones: Russian, Ukrainian, Belarusian, Bulgarian, Serbian and Macedonian.</p>
+      </section>
 
-      <h3>Typing</h3>
-      <p>Text entry is a Nokia-style multi-tap keypad. Tap a key to cycle its letters; pause and it commits. A one-shot Shift gives you a single capital.</p>
-      <ul>
-        <li>The bottom-left key cycles the whole pad between <b>letters, symbols and emoji</b>.</li>
-        <li><b>Long-press</b> a letter key to type its digit instead.</li>
-        <li><b>Up</b> from the top row focuses the language button; Select opens a layout picker. 18 layouts: Latin, and Cyrillic for Russian, Ukrainian, Belarusian, Bulgarian, Serbian and Macedonian.</li>
-        <li>Fields that take a hex key, like a private channel's, open a <b>hex pad</b> instead: 0-9 and A-F in a 4x4 block, with delete, the cursor arrows and OK down the right edge.</li>
-      </ul>
-      <ShotRow>
-        <Screenshot src="assets/img/keypad.png" alt="keypad letters" caption="Multi-tap letters." />
-        <Screenshot src="assets/img/keypad_emoji.png" alt="keypad emoji page" caption="The emoji page." />
-        <Screenshot src="assets/img/keypad_lang.png" alt="keypad language picker" caption="Keyboard languages." />
-        <Screenshot src="assets/img/keypad_lang_cyrillic.png" alt="Cyrillic keyboard layouts in the picker" caption="Cyrillic layouts." />
-      </ShotRow>
-    </section>
+      <section id="messages">
+        <h2>Messages</h2>
+        <p>Direct messages, channels and rooms share one list. The <b>+</b> starts a new one: write to a contact, make a private channel, join one with its name and key, or join a public or # channel.</p>
+        <button class="show" data-app="Messages" data-touch="0">Show me</button>
 
-    <!-- DISPLAY -->
-    <section class="sec" id="display">
-      <span class="head">Display &amp; screens</span>
-      <p>Panel settings live in Settings &gt; Display. Which rows appear depends on the board.</p>
+        <h3>In a chat</h3>
+        <Two>
+          <Fragment slot="b">Write opens the keypad and Quick sends one of your ready-made replies. Hold <kbd>Select</kbd> on a message for more.</Fragment>
+          <Fragment slot="t">Tap the bar to write, or the lightning for ready-made replies. Those go out as soon as you tap one. Hold a message for more.</Fragment>
+        </Two>
+        <p>Holding a message lets you reply, delete it from this radio, or see the path it took. Failed ones can be sent again.</p>
+        <button class="show" data-chat="1">Open a chat</button>
 
-      <h3>On both boards</h3>
-      <ul>
-        <li><b>Screen sleep</b> - how long an idle panel waits before it sleeps.</li>
-        <li><b>Return to home</b> - how long asleep before a wake drops you back at home rather than where you left off. Always, 1m, 2m, 5m or Never; the default is 2m.</li>
-      </ul>
+        <h3>Did it arrive?</h3>
+        <dl>
+          <dt>Sent</dt><dd>It left. Nobody has said anything yet.</dd>
+          <dt>Retrying 2/5</dt><dd>No answer, so it is trying again by itself. On the way it can forget a stale route and flood instead.</dd>
+          <dt>Delivered 1.1s</dt><dd>It landed, and that is how long the round trip took.</dd>
+          <dt>Heard 3</dt><dd>Your channel message was repeated by three others. Channels have no delivery receipts.</dd>
+          <dt>Failed</dt><dd>It gave up. Climb something and send it again.</dd>
+        </dl>
+        <p class="aside">Retrying only covers messages sent since the radio was switched on. One that was still trying when you rebooted shows as failed.</p>
 
-      <h3>OLED only</h3>
-      <p><b>Screen brightness</b> - Low, Medium or High, previewed live as you step it.</p>
+        <h3>Per chat</h3>
+        <p>Hold a chat in the list for its options. Each one can have its own sound, be muted or limited to mentions, and decide whether it may wake the screen. A region tag goes with a chat too.</p>
+        <p>To invite someone to a channel, choose Share. They scan the QR code, or type the key by hand if they enjoy that.</p>
 
-      <h3>E-ink only</h3>
-      <p>Four rows appear only on e-ink.</p>
-      <ShotRow>
-        <Screenshot src="assets/img/eink_home.png" alt="mishmesh home screen on the 250x122 e-ink panel" caption="Home on the e-ink panel." />
-        <Screenshot src="assets/img/eink_portrait.png" alt="contacts list rendered in portrait on the e-ink panel" caption="The same shell, turned portrait." />
-      </ShotRow>
-      <ul>
-        <li><b>Interface size</b> - Standard or Large. Large magnifies the whole interface, which the bigger panel has the room for.</li>
-        <li><b>Orientation</b> - Landscape, Portrait, or either one flipped. Screens that split sideways in landscape stack in portrait.</li>
-        <li><b>Controls</b> - which way the buttons read. Auto follows the orientation; the four fixed settings override it for a board whose controls are not mounted square to the panel.</li>
-        <li><b>Sleep screen</b> - the face left on the glass once the panel sleeps: Screen off, Clock, or Logo.</li>
-      </ul>
-      <Tip label="Sleep faces"><p>Each face sets its own refresh cadence: the logo refreshes once per sleep, the clock once a minute. A face that only reads one way round has the panel turned for it and turned back on wake, so <b>Sleep orientation</b> appears only for a face that lays out either way.</p></Tip>
+        <h3>If you keep missing them</h3>
+        <p>Settings, Messages, Repeat alert plays the sound again every few minutes until you look. Set when it should stop, so a radio forgotten in a drawer does not chirp all day. Muted chats stay quiet.</p>
+      </section>
 
-      <h3>Refresh behaviour</h3>
-      <p>On the e-ink build:</p>
-      <ul>
-        <li>Button presses during a refresh are queued, not dropped.</li>
-        <li>Screens that slide or pulse on the OLED settle straight to their final state.</li>
-        <li>A label too long for its row is ellipsized rather than clipped mid-glyph.</li>
-      </ul>
-    </section>
+      <section id="contacts">
+        <h2>Contacts</h2>
+        <p>People, repeaters, rooms and sensors, sorted into tabs. Favourites get a tab of their own once you have some. Discover shows who has been heard nearby but not added, and can call out for repeaters and sensors.</p>
+        <button class="show" data-app="Contacts" data-touch="1">Show me</button>
+        <h3>What you can do with one</h3>
+        <dl>
+          <dt>Send message</dt><dd>People and rooms.</dd>
+          <dt>Manage</dt><dd>Repeaters, once you log in.</dd>
+          <dt>Telemetry</dt><dd>Ask for its battery and sensor readings.</dd>
+          <dt>Ping</dt><dd>See whether a repeater hears you directly, how fast and how well.</dd>
+          <dt>Set path</dt><dd>Choose the route by hand, hop by hop. Reset path lets the mesh find its own way again.</dd>
+        </dl>
+        <Two>
+          <Fragment slot="b">Open a contact and scroll. View details has the full key, the distance and when it was last heard.</Fragment>
+          <Fragment slot="t">Tap a contact. The star makes it a favourite.</Fragment>
+        </Two>
+        <p class="aside">Permissions work the other way round: they decide what this contact may ask <b>you</b> for. Telemetry, location and sensors are separate switches.</p>
+      </section>
 
-    <!-- MESSAGING -->
-    <section class="sec" id="messaging">
-      <span class="head">Messaging</span>
-      <p>The Messages app has three tabs - <b>Chats</b>, <b>New</b>, and <b>Settings</b>. Chats lists your conversations with unread counts; open one to read and reply.</p>
+      <section id="repeaters">
+        <h2>Repeaters and rooms</h2>
+        <p>You can look after a repeater from wherever you can reach it. Open it in Contacts, choose Manage and give its password. Rooms ask for one as well before they let you post.</p>
+        <Two>
+          <Fragment slot="b">Three tabs: Status, Cmd and Settings.</Fragment>
+          <Fragment slot="t">One list, with Status and Command line at the top and its settings below.</Fragment>
+        </Two>
+        <ul>
+          <li><b>Status</b> has uptime, battery, signal, noise, airtime and packet counts.</li>
+          <li><b>The command line</b> takes the same commands as the serial console, such as <code>ver</code>, <code>neighbors</code> or <code>get radio</code>.</li>
+          <li><b>Settings</b> covers its name, radio, position, who has access, regions and passwords.</li>
+        </ul>
+        <div class="shots"><img src={img("repeater")} alt="Repeater status on the button radio" loading="lazy" /><img src={img("repeater_cmd")} alt="Repeater command line on the button radio" loading="lazy" /></div>
+        <p class="aside">Change a repeater's radio settings and it stops hearing you until yours match. Do your own radio last.</p>
+      </section>
 
-      <h3>Starting something</h3>
-      <p>The New tab covers every way in: a new direct message (pick a contact), create a private channel, join a private channel by name and hex key, join a public channel, or join a hashtag channel.</p>
-      <Screenshot src="assets/img/messages_new.png" alt="messages New tab" caption="The New tab." />
+      <section id="clock">
+        <h2>Clock</h2>
+        <p>Stopwatch, timer, pomodoro, alarm and world clock. They keep going when you leave, and a timer or alarm rings from any screen.</p>
+        <button class="show" data-app="Clock" data-touch="3">Show me</button>
+        <Two>
+          <Fragment slot="b"><kbd>Select</kbd> starts and pauses. Hold it to reset, or to set up the pomodoro. Hold it on a world clock city to remove it.</Fragment>
+          <Fragment slot="t">Tap the timer's digits to set it, or pick one of the lengths below. The sliders button sets up the pomodoro. Tap a city to remove it.</Fragment>
+        </Two>
+      </section>
 
-      <h3>In a thread</h3>
-      <p>Your messages are boxed; incoming ones are labelled with the sender. Two compose buttons sit at the bottom: <b>Write</b> opens the keypad, <b>Quick</b> inserts a canned reply. Long-press any message for Reply, Resend, Delete, and View path.</p>
-      <Screenshot src="assets/img/chat.png" alt="chat thread with delivery status" caption="Delivery status sits under each sent message." />
-      <p>Under each message you send you'll see its state: <b>Sent</b>, <b>Retrying N/5</b>, <b>Delivered</b> with the round-trip time, <b>Failed</b>, or <b>Heard N</b> for channel messages that were repeated.</p>
-      <Tip label="Repeat alert"><p>Messages &gt; Settings &gt; Repeat alert re-plays the chat's notification tone every few minutes while something is unread - <b>Every</b> sets the gap (off by default), <b>Stop after</b> the point where it gives up so a forgotten node doesn't chirp all day. Any button press stops the current round; the next message starts a new one. Muted chats and channels set to mentions-only never repeat, and a muted device stays silent.</p></Tip>
-      <Tip label="Auto-retry"><p>Direct messages retry on their own - up to five times, every eight seconds. On the second retry mishmesh can drop the learned route and flood instead, so a stale path repairs itself. Both behaviours are toggles in Messages &gt; Settings (Auto retry DMs, Auto reset DM paths). Retrying only covers messages sent since the radio last started - a message still undelivered when you reboot is shown as Failed rather than picked up again.</p></Tip>
+      <section id="airtime">
+        <h2>Airtime</h2>
+        <p>Many countries limit how long a radio may transmit. This shows how much of your allowance is left, the running totals, and the last hour minute by minute. The dashed line in the chart is the limit.</p>
+        <button class="show" data-app="Airtime" data-touch="4">Show me</button>
+        <Two>
+          <Fragment slot="b">The chart is on the second tab.</Fragment>
+          <Fragment slot="t">It is all on one page.</Fragment>
+        </Two>
+      </section>
 
-      <h3>Sharing a channel</h3>
-      <p>Long-press a channel chat and choose Share to render it as a QR code (a <code class="inl">meshcore:channel/add</code> link). Another device scans it to join. Select toggles between the QR and the raw hex key.</p>
-      <Screenshot src="assets/img/channel_share.png" alt="channel share QR code" caption="A channel as a scannable QR." />
-      <Tip label="Region"><p>Every chat can carry a free-text "region" tag - long-press the chat and edit region. It's a local label to group conversations however suits you; clearing it sets it back to None.</p></Tip>
+      <section id="settings">
+        <h2>Settings</h2>
+        <button class="show" data-app="Settings" data-touch="6">Show me</button>
+        <dl>
+          <dt>Home</dt><dd>Which apps the home screen shortcuts open.</dd>
+          <dt>Display</dt><dd>Brightness, sleep, and what happens on waking.</dd>
+          <dt>Battery</dt><dd>How the battery is shown, and a trim to match it to a multimeter.</dd>
+          <dt>Contacts</dt><dd>Who gets added by themselves, how far away they may be, and big clear-outs.</dd>
+          <dt>Messages</dt><dd>Retries, sounds, repeat alert, waking the screen, quick replies.</dd>
+          <dt>Advert</dt><dd>Your name, and whether to share your position.</dd>
+          <dt>Radio</dt><dd>Region preset or your own numbers, power, and repeater mode. Changes apply when you leave the screen.</dd>
+          <dt>Time and date</dt><dd>Time zone by city, 12 or 24 hours, and automatic time.</dd>
+          <dt>Experimental</dt><dd>Path hash size. Leave it at 1 byte unless every repeater around you runs MeshCore 1.14 or newer.</dd>
+          <dt>System info</dt><dd>Versions, storage, your key, and factory reset. One kind keeps your identity, the other forgets everything.</dd>
+        </dl>
+        <p>You can change most of these <a href={at("flash.html#yours")}>from your computer</a> too, along with your channels, quick replies and wallpaper.</p>
 
-      <h3>Where did it go?</h3>
-      <p>View path on a message traces its hops and resolves each one to a contact name where it can. For channel messages it lists who repeated it, with hop count and signal-to-noise.</p>
-    </section>
+        <h3>On e-paper</h3>
+        <p>The L1 E-Ink adds interface size, orientation, which way the buttons point, and what stays on the glass while it sleeps: a clock, the logo or nothing. Presses during a refresh are queued, so keep going.</p>
+        <div class="shots"><img src={img("eink_home")} alt="Home on the e-paper radio" loading="lazy" /></div>
 
-    <!-- CONTACTS -->
-    <section class="sec" id="contacts">
-      <span class="head">Contacts</span>
-      <p>Contacts are grouped into tabs - <b>Favorites</b>, <b>Contacts</b>, <b>Repeaters</b>, <b>Rooms</b>, <b>Sensors</b>, and <b>Discover</b> (nodes you've heard but haven't added). Favorites only appears once you have some.</p>
-      <Screenshot src="assets/img/contact_detail.png" alt="contact detail card and actions" caption="A contact card and its actions." />
-      <p>Open a contact for its card. The actions depend on what it is:</p>
-      <ul>
-        <li><b>Send message</b> - users and rooms.</li>
-        <li><b>Manage</b> - repeaters (see the next section).</li>
-        <li><b>View details</b> - type, path (flood or direct), distance from your GPS, last-heard age, coordinates, and the full 32-byte public key.</li>
-        <li><b>Telemetry</b> - pull live battery and sensor readings; a dialog waits for the reply.</li>
-        <li><b>Ping</b> - a zero-hop round trip to a repeater, reporting time and signal.</li>
-        <li><b>Set path / Reset path</b> - pin a manual route in hex, or clear the learned one back to flood.</li>
-        <li><b>Rename</b>, <b>favorite</b>, <b>clear conversation</b>, <b>delete</b>.</li>
-      </ul>
-      <Tip label="Permissions"><p>Telemetry cuts both ways. A contact's Permissions screen controls what <b>they</b> can pull from <b>you</b>: whether to allow telemetry at all, and whether to include your location and sensors.</p></Tip>
-      <Screenshot src="assets/img/permissions.png" alt="contact telemetry permissions" caption="What a contact may pull from you." />
-    </section>
-
-    <!-- REPEATERS -->
-    <section class="sec" id="repeaters">
-      <span class="head">Repeaters &amp; rooms</span>
-      <p>mishmesh administers a repeater over the air - no cable, no laptop. Open a repeater contact, choose <b>Manage</b>, and log in with its password. The login lasts until the device power-cycles. Room servers work the same way: you log in before you can post.</p>
-      <ShotRow>
-        <Screenshot src="assets/img/repeater_login.png" alt="repeater password entry" caption="Log in with the repeater password." />
-        <Screenshot src="assets/img/repeater.png" alt="repeater live status" caption="Live health, fetched over the mesh." />
-      </ShotRow>
-      <p>A logged-in repeater has three tabs:</p>
-      <ul>
-        <li><b>Status</b> - live health: uptime, battery, air time in and out, RSSI and SNR, noise floor, TX queue depth, packet counts (flood and direct), duplicates, RX errors, and the repeater's own clock.</li>
-        <li><b>Cmd</b> - a command line for raw CLI commands (<code class="inl">ver</code>, <code class="inl">clock</code>, <code class="inl">advert</code>, <code class="inl">get</code> / <code class="inl">set</code>, <code class="inl">neighbors</code>, <code class="inl">reboot</code>...), with the replies logged.</li>
-        <li><b>Settings</b> - the remote config: public info, radio, access-control list, regions, neighbours, telemetry, and identity.</li>
-      </ul>
-      <ShotRow>
-        <Screenshot src="assets/img/repeater_cmd.png" alt="repeater command line session" caption="Raw CLI, with replies logged." />
-        <Screenshot src="assets/img/repeater_settings.png" alt="repeater settings tab" caption="Editing the remote config." />
-      </ShotRow>
-    </section>
-
-    <!-- CLOCK -->
-    <section class="sec" id="clock">
-      <span class="head">Clock &amp; Airtime</span>
-      <h3>Clock</h3>
-      <p>Six tabs - Stopwatch, Timer, Pomodoro, Alarm, World clock, and Settings. Time runs in the background, so a stopwatch, timer or Pomodoro block keeps counting after you leave the app, and a timer or Pomodoro phase rings even from another screen.</p>
-      <ShotRow>
-        <Screenshot src="assets/img/clock_stopwatch.png" alt="stopwatch tab" caption="Stopwatch." />
-        <Screenshot src="assets/img/clock_timer.png" alt="timer tab" caption="Timer." />
-        <Screenshot src="assets/img/clock_alarm.png" alt="alarm tab" caption="Alarm." />
-        <Screenshot src="assets/img/clock_world.png" alt="world clock tab" caption="World clock." />
-      </ShotRow>
-      <Tip label="Gesture"><p>Long-press <kbd>Select</kbd> to reset the stopwatch, timer or Pomodoro. On the world clock, long-press a city to remove it.</p></Tip>
-
-      <h3>Pomodoro</h3>
-      <p>A ring of segments tracks the set, filling as each focus block completes - a tomato marks focus, a coffee cup the breaks. <b>Select</b> starts and pauses; the phase rings and rolls into the next one on its own.</p>
-      <ShotRow>
-        <Screenshot src="assets/img/clock_pomodoro.png" alt="pomodoro ready screen" caption="Ready - the empty set ring." />
-        <Screenshot src="assets/img/clock_pomodoro_run.png" alt="pomodoro focus block running" caption="Mid-focus, the ring filling." />
-        <Screenshot src="assets/img/clock_pomodoro_setup.png" alt="pomodoro setup list" caption="Setup: durations and set size." />
-      </ShotRow>
-      <Tip label="Setup"><p>Long-press <kbd>Select</kbd> on the Ready screen to open setup: focus length, short and long break, how many focus blocks make a set, and whether phases auto-advance or wait for a press.</p></Tip>
-
-      <h3>Airtime</h3>
-      <p>The Budget tab shows how much of your transmit allowance is free, plus lifetime and last-hour air time. The History tab charts TX and RX over the last hour against a dashed per-minute duty-cycle ceiling.</p>
-      <ShotRow>
-        <Screenshot src="assets/img/airtime_budget.png" alt="airtime budget gauge" caption="TX headroom at a glance." />
-        <Screenshot src="assets/img/airtime_history.png" alt="airtime history graph" caption="The last hour, minute by minute." />
-      </ShotRow>
-    </section>
-
-    <!-- SETTINGS -->
-    <section class="sec" id="settings">
-      <span class="head">Settings</span>
-      <p>Grouped by area:</p>
-      <Screenshot src="assets/img/settings.png" alt="settings groups" caption="Settings, grouped by area." />
-      <ul>
-        <li><b>Home</b> - the Left / Right home shortcuts.</li>
-        <li><b>Display</b> - screen sleep, return-to-home, brightness, and on e-ink the interface size, orientation, controls and sleep face. <a href="#display">Covered above</a>.</li>
-        <li><b>Battery</b> - the indicator style (gauge, percentage, or voltage) and an ADC calibration trim that corrects the reading against a multimeter, with a live voltage preview as you step it.</li>
-        <li><b>Contacts</b> - auto-add rules, overwrite-oldest, notify-when-full, max hops, and bulk clean-up.</li>
-        <li><b>Messages</b> - auto-retry and auto-path-reset, direct-message acks, wake-on-message, the repeat alert, per-channel and direct sounds, quick replies.</li>
-        <li><b>Advert</b> - your node name and whether adverts share your location.</li>
-        <li><b>Radio</b> - preset, frequency, bandwidth, spreading factor, coding rate, TX power, repeater mode. Changes are staged and applied when you leave. On the GAT562 30S, which has an amplifier after the radio chip, TX power shows the chip setting and the real output side by side.</li>
-        <li><b>Time &amp; date</b> - timezone by city (DST-aware), 12 / 24h, date format with a live example, auto time-sync, and manual set.</li>
-        <li><b>System Info</b> - heap and storage, contact count, battery, uptime, both version numbers, your public key, and two tiers of factory reset.</li>
-      </ul>
-      <p>Most panels drill one level deeper. Battery: pick how the indicator reads, then step the calibration trim - the modal shows the live voltage next to the percent, so you can dial it against a multimeter.</p>
-      <ShotRow>
-        <Screenshot src="assets/img/settings_battery.png" alt="battery settings panel" caption="Battery: display style and trim." />
-        <Screenshot src="assets/img/settings_battery_cal.png" alt="battery calibration stepper with live voltage" caption="Calibration, with live voltage." />
-      </ShotRow>
-      <h3>Experimental</h3>
-      <p>One drawer for the low-level knobs. Today it holds Path hash size.</p>
-      <Tip label="Path hash"><p>Path hash size trades hop capacity for routing precision. <b>1 byte is the safe default</b>; 2 or 3 bytes need repeaters running firmware 1.14 or newer, and each extra byte cuts how many hops a path can hold.</p></Tip>
-      <Screenshot src="assets/img/pathhash_row0.png" alt="path hash size setting" caption="The Experimental drawer." />
-    </section>
-  </article>
-</div>
+        <h3>On the touchscreen</h3>
+        <p>There is Wi-Fi, which remembers five networks, and wallpaper. Put an SD card in, join a network and choose Upload from browser: the radio shows a QR code, and the page behind it lets you crop a picture and send it over.</p>
+      </section>
+    </article>
+    <aside class="dock" id="dock" aria-label="Two live radios">
+      <button class="dock-close">Close</button>
+      <TouchRadio /><ButtonRadio />
+    </aside>
+  </div>
+  <script>import "../scripts/manual";</script>
 </Base>
