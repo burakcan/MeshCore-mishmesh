@@ -96,6 +96,7 @@ private:
     RemoteRegions, RemoteIdentity, RemoteNeighbors, Advert, Airtime, About, Setup
   };
   static const int MAX_DEPTH = 10;
+  static const uint32_t SLIDE_MS = 220;
   // Messages are 160 bytes; a written-out path is longer.
   static const int TEXT_ENTRY_MAX = 63 * 3;
 
