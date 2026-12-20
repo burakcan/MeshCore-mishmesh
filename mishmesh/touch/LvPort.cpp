@@ -1,6 +1,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "LvPort.h"
+#include "ScreenSlide.h"
 #include "ScrollShift.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -111,11 +112,15 @@ static void flushWaitCb(lv_display_t*) {
   s_waiter = nullptr;
 }
 
+static void markDirty(const lv_area_t& a) {
+  if (a.y1 < s_dirtyTop) s_dirtyTop = a.y1;
+  if (a.y2 > s_dirtyBottom) s_dirtyBottom = a.y2;
+}
+
 // Direct mode: px is the whole frame. Once LVGL has finished a frame, the
 // rows it touched are sent in full-width bands.
 static void flushCb(lv_display_t* disp, const lv_area_t* a, uint8_t* px) {
-  if (a->y1 < s_dirtyTop) s_dirtyTop = a->y1;
-  if (a->y2 > s_dirtyBottom) s_dirtyBottom = a->y2;
+  markDirty(*a);
   if (!lv_display_flush_is_last(disp)) {
     lv_display_flush_ready(disp);
     return;
@@ -143,8 +148,20 @@ void lvPortMoveRows(const lv_area_t& a, int dy) {
   } else {
     for (int y = a.y2; y >= a.y1 + dy; y--) memcpy(base + y * stride, base + (y - dy) * stride, bytes);
   }
-  if (a.y1 < s_dirtyTop) s_dirtyTop = a.y1;
-  if (a.y2 > s_dirtyBottom) s_dirtyBottom = a.y2;
+  markDirty(a);
+}
+
+void lvPortMoveColumns(const lv_area_t& a, int dx) {
+  flushWaitCb(s_disp);
+  int from = a.x1, to = a.x1, n = lv_area_get_width(&a);
+  if (dx < 0) from -= dx, n += dx;
+  else to += dx, n -= dx;
+  if (n > 0)
+    for (int y = a.y1; y <= a.y2; y++) {
+      uint8_t* row = (uint8_t*)s_frameBuf + (size_t)y * s_w * 2;
+      memmove(row + to * 2, row + from * 2, (size_t)n * 2);
+    }
+  markDirty(a);
 }
 
 #ifdef MISHMESH_FRAME_PROFILE
@@ -253,6 +270,7 @@ bool lvPortBegin(lgfx::LGFX_Device* dev, int w, int h) {
   lv_display_add_event_cb(s_disp, renderReadyCb, LV_EVENT_RENDER_READY, nullptr);
 #endif
 
+  screenSlideBegin(s_disp);
   scrollShiftBegin(s_disp);
 
   lv_indev_t* indev = lv_indev_create();

@@ -2,6 +2,7 @@
 
 #include "ScrollShift.h"
 #include "LvPort.h"
+#include <string.h>
 
 namespace mishmesh {
 namespace touch {
@@ -44,20 +45,44 @@ static void noteOver(const lv_obj_t* o, const lv_area_t& a) {
   s_overCount++;
 }
 
-// False when too much lies over the list for moving its pixels to pay.
-static bool findOver(const lv_obj_t* list, const lv_area_t& a) {
+static void noteLayers(const lv_area_t& a) {
   s_overCount = 0;
   noteOver(lv_layer_top(), a);
   noteOver(lv_layer_sys(), a);
+}
+
+bool layersDrawOver(const lv_area_t& a) {
+  noteLayers(a);
+  return s_overCount > 0;
+}
+
+// False when what lies over the list changed, or is too much for moving its
+// pixels to pay.
+static bool findOver(const lv_obj_t* list, const lv_area_t& a) {
+  lv_area_t was[MAX_OVER];
+  int wasCount = s_overCount;
+  memcpy(was, s_over, sizeof(was));
+  noteLayers(a);
   for (const lv_obj_t* o = list; lv_obj_get_parent(o) != nullptr; o = lv_obj_get_parent(o)) {
     const lv_obj_t* parent = lv_obj_get_parent(o);
     for (uint32_t i = lv_obj_get_index(o) + 1; i < lv_obj_get_child_count(parent); i++)
       noteOver(lv_obj_get_child(parent, i), a);
   }
-  if (s_overCount > MAX_OVER) return false;
+  if (s_overCount > MAX_OVER || s_overCount != wasCount) return false;
+  if (memcmp(was, s_over, s_overCount * sizeof(s_over[0])) != 0) return false;
   uint32_t size = 0;
   for (int i = 0; i < s_overCount; i++) size += lv_area_get_size(&s_over[i]);
   return size < lv_area_get_size(&a) / 4;
+}
+
+// A change to something over the list, like a button fading in, leaves the
+// list's own pixels good.
+static bool isOver(const lv_area_t& a) {
+  for (int i = 0; i < s_overCount && i < MAX_OVER; i++) {
+    const lv_area_t& o = s_over[i];
+    if (a.x1 >= o.x1 && a.x2 <= o.x2 && a.y1 >= o.y1 && a.y2 <= o.y2) return true;
+  }
+  return false;
 }
 
 static void visibleArea(const lv_obj_t* list, lv_area_t& a) {
@@ -98,7 +123,7 @@ static void invalidated(lv_event_t* e) {
   bool whole = a->x1 <= s_area.x1 && a->x2 >= s_area.x2 && a->y1 <= s_area.y1 && a->y2 >= s_area.y2;
   if (!s_scrolled || !whole) {
     bool scrollbar = a->x1 > s_area.x2 - SCROLLBAR_W;
-    if (!scrollbar && meet(*a, s_area)) s_stale = true;
+    if (!scrollbar && meet(*a, s_area) && !isOver(*a)) s_stale = true;
     return;
   }
   s_scrolled = false;

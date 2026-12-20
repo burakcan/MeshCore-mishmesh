@@ -15,6 +15,9 @@ void scrollShiftBegin(lv_display_t* disp);
 // For a vertical list that lies on a flat background.
 void shiftOnScroll(lv_obj_t* list);
 
+// Whether the layers above the screens draw anything over a.
+bool layersDrawOver(const lv_area_t& a);
+
 }  // namespace touch
 }  // namespace mishmesh
 
