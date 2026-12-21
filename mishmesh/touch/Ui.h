@@ -72,7 +72,6 @@ void setText(lv_obj_t* l, const char* text);
 // Swaps a label's text role (e.g. bold for unread) without restyling it when
 // it already has that role.
 void setType(lv_obj_t* l, theme::Type type);
-// Swaps a label's color token.
 void setColor(lv_obj_t* l, theme::Token color);
 // A label that stays on one line and ends in "..." when it does not fit.
 void oneLine(lv_obj_t* l);
@@ -84,7 +83,6 @@ lv_obj_t* button(lv_obj_t* parent, lv_event_cb_t onClick, void* ctx);
 // An enabled button whose events the caller wires (e.g. short and long press).
 lv_obj_t* pressable(lv_obj_t* parent);
 lv_obj_t* accentButton(lv_obj_t* parent, const char* text, lv_event_cb_t onClick, void* ctx);
-// A row of a list on the screen background: divider below, press highlight.
 lv_obj_t* listRow(lv_obj_t* parent);
 lv_obj_t* avatar(lv_obj_t* parent, int size);
 void setAvatarText(lv_obj_t* avatar, const char* text);
@@ -94,15 +92,12 @@ lv_obj_t* badge(lv_obj_t* parent, int height);
 // Back chevron (calls onBack) and a title; returns the header row. It keeps
 // a gap below itself, so content under it needs no top padding of its own.
 lv_obj_t* header(lv_obj_t* scr, const char* title, lv_event_cb_t onBack, void* ctx);
-// An icon button at the right end of a header (e.g. the settings gear).
 lv_obj_t* headerAction(lv_obj_t* header, theme::Icon icon, lv_event_cb_t onClick, void* ctx);
 // The screen's main action (done, send, save) in the accent color there.
 lv_obj_t* headerButton(lv_obj_t* header, theme::Icon icon, lv_event_cb_t onClick, void* ctx);
 
-// Settings screens: a scrolling column of rows under the header.
 lv_obj_t* settingsList(lv_obj_t* scr);
-// Space between groups of rows. Groups are not titled: the rows say what
-// they are.
+// Groups are not titled: the rows say what they are.
 void groupGap(lv_obj_t* list);
 // Label left, value (rowValue) right; drill shows a chevron. The value label
 // is empty until set. lead (a theme::Icon, -1 for none) draws before the label
@@ -124,7 +119,6 @@ lv_obj_t* sliderRow(lv_obj_t* list, const char* text, int min, int max, int valu
 // Returns the value label.
 lv_obj_t* infoRow(lv_obj_t* list, const char* text, const char* value);
 
-// A horizontally scrolling row of filter chips; one is checked at a time.
 lv_obj_t* chipRow(lv_obj_t* parent);
 lv_obj_t* chip(lv_obj_t* row, const char* text, lv_event_cb_t onClick, void* ctx);
 void setChipChecked(lv_obj_t* chip, bool on);
@@ -133,9 +127,7 @@ void setChipChecked(lv_obj_t* chip, bool on);
 extern const char* const STAR_ON;
 void setStar(lv_obj_t* label, bool on);
 
-// Stands in for content still on its way.
 lv_obj_t* spinner(lv_obj_t* parent);
-// What a screen says when it has nothing to list, centered below its header.
 // Hidden while the text is empty.
 lv_obj_t* emptyState(lv_obj_t* scr, theme::Icon icon, const char* text);
 void setEmptyText(lv_obj_t* empty, const char* text);
@@ -193,7 +185,6 @@ lv_obj_t* barChart(lv_obj_t* parent, const BarSeries* data);
 // A spinning column of choices (lv_roller), options separated by '\n'.
 lv_obj_t* wheel(lv_obj_t* parent, const char* options, int visibleRows);
 
-// A short rounded bar or dot in the accent color, or the calm one.
 lv_obj_t* fillPill(lv_obj_t* parent, bool calm);
 
 // Full-screen dimmer on the top layer, swallowing touches behind it.

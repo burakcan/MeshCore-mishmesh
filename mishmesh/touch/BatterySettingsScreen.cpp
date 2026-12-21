@@ -34,7 +34,7 @@ void BatterySettingsScreen::showCal(int pct) {
   char val[24];
   char buf[40];
   battCalLabel(val, sizeof(val), pct, _app != nullptr ? _app->batteryMillivoltsLive() : 0);
-  snprintf(buf, sizeof(buf), "Calibration %s", val);
+  snprintf(buf, sizeof(buf), "Calibration\n%s", val);
   setText(_calLabel, buf);
 }
 

@@ -98,8 +98,8 @@ lv_obj_t* ClockScreen::build(AppServices* app, sound::SoundEngine* sound, Nav* n
     _tabs[i] = tab(tabs, TABS[i].icon, TABS[i].label, tabClicked, this);
     lv_obj_set_user_data(_tabs[i], (void*)(intptr_t)i);
   }
-  fitTabs();
   headerAction(h, Icon::Settings, settingsClicked, this);
+  fitTabs();
 
   _body = box(scr);
   lv_obj_set_width(_body, LV_PCT(100));

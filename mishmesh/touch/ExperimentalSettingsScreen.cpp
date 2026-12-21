@@ -21,6 +21,7 @@ lv_obj_t* ExperimentalSettingsScreen::build(AppServices* app, Nav* nav) {
   setText(_hashValue, pathHashLabel(app != nullptr ? app->pathHashMode() : 0));
   lv_obj_t* info = label(list, Type::Caption, Token::TextDim, PATH_HASH_INFO);
   lv_obj_set_width(info, LV_PCT(100));
+  lv_obj_set_style_pad_hor(info, theme::space(2), 0);
   return scr;
 }
 
