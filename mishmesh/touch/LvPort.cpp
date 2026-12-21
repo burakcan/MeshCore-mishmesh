@@ -164,6 +164,14 @@ void lvPortMoveColumns(const lv_area_t& a, int dx) {
   markDirty(a);
 }
 
+void lvPortCopy(const lv_area_t& a, const uint8_t* picture, size_t stride, int x) {
+  flushWaitCb(s_disp);
+  size_t bytes = (size_t)lv_area_get_width(&a) * 2;
+  for (int y = a.y1; y <= a.y2; y++)
+    memcpy((uint8_t*)s_frameBuf + ((size_t)y * s_w + a.x1) * 2, picture + y * stride + (a.x1 - x) * 2, bytes);
+  markDirty(a);
+}
+
 #ifdef MISHMESH_FRAME_PROFILE
 static uint32_t s_touchSum = 0, s_touchMax = 0, s_touchReads = 0;
 #endif

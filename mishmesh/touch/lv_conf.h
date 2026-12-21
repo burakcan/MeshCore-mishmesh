@@ -41,6 +41,9 @@
 #define LV_USE_THEME_DEFAULT 0
 #define LV_USE_THEME_SIMPLE 0
 
+// The picture of a screen that slides in.
+#define LV_USE_SNAPSHOT 1
+
 // Channel share QR code.
 #define LV_USE_QRCODE 1
 

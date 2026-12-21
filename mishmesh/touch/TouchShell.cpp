@@ -1,6 +1,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "TouchShell.h"
+#include "ScreenSlide.h"
 #include "State.h"
 #include "Theme.h"
 #include "Ui.h"
@@ -688,6 +689,8 @@ void TouchShell::load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay,
   else lv_obj_remove_flag(_barTime, LV_OBJ_FLAG_HIDDEN);
   barInk();
   uint32_t time = anim == LV_SCREEN_LOAD_ANIM_NONE ? 0 : SLIDE_MS;
+  bool slides = anim != LV_SCREEN_LOAD_ANIM_NONE && anim != LV_SCREEN_LOAD_ANIM_FADE_IN;
+  if (slides) screenSlidePrepare(scr);
   lv_screen_load_anim(scr, anim, time, delay, deleteOld);
 }
 
