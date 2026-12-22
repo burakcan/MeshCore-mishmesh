@@ -52,6 +52,8 @@ private:
   void load();
   void save();
   void newGame();
+  void buildScores();
+  void buildOverlay();
   void layout();
   int cellX(int cell) const;
   int cellY(int cell) const;

@@ -77,6 +77,8 @@ private:
   int _flashTile = -1;          // a caption showing an action's result
   uint32_t _flashUntil = 0;
 
+  void buildPanel();
+  void fillPanel();
   void pill(lv_obj_t* parent, QuickTile t);
   void round(lv_obj_t* parent, QuickTile t, theme::Icon icon);
   void roundLook(lv_obj_t* b);

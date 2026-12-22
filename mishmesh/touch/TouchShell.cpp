@@ -577,87 +577,84 @@ void TouchShell::rotationFailed() {
 }
 #endif
 
-void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, bool deleteOld) {
-  // A sheet or a confirm belongs to the screen it was opened on. Alerts and
-  // clock alarms stay up across screens.
-  closeSheet();
-  if (_confirmFn != nullptr) closeModal();
-  lv_obj_t* scr = nullptr;
+lv_obj_t* TouchShell::build(ScreenId id) {
   switch (id) {
-    case ScreenId::Home: scr = buildHome(); break;
-    case ScreenId::Messages: scr = _messagesScreen.build(_messages, _app, this); break;
+    case ScreenId::Home: return buildHome();
+    case ScreenId::Messages: return _messagesScreen.build(_messages, _app, this);
     case ScreenId::Thread:
       _chatSvc = _threadSvc ? _threadSvc : _messages;
       _threadSvc = nullptr;
-      scr = _thread.build(_chatSvc, _app, this, _threadKey, _threadName[0] ? _threadName : nullptr);
-      break;
-    case ScreenId::Compose: scr = _compose.build(_chatSvc, _app, _storage, this, _targetKey, _composeSeed); break;
-    case ScreenId::Path: scr = _path.build(_chatSvc, this, _targetKey, _pathIndex); break;
-    case ScreenId::ChatSettings: scr = _chatSettings.build(_chatSvc, _app, _sound, this, _targetKey); break;
-    case ScreenId::MessagesSettings: scr = _messagesSettings.build(_messages, _app, _sound, this); break;
-    case ScreenId::Share: scr = _share.build(_chatSvc, this, _targetKey); break;
-    case ScreenId::QuickReplies: scr = _quickReplies.build(this); break;
-    case ScreenId::Contacts: scr = _contactsScreen.build(_contacts, _app, this); break;
-    case ScreenId::ContactDetail: scr = _contactDetail.build(_contacts, _app, this, _contactKey); break;
+      return _thread.build(_chatSvc, _app, this, _threadKey, _threadName[0] ? _threadName : nullptr);
+    case ScreenId::Compose: return _compose.build(_chatSvc, _app, _storage, this, _targetKey, _composeSeed);
+    case ScreenId::Path: return _path.build(_chatSvc, this, _targetKey, _pathIndex);
+    case ScreenId::ChatSettings: return _chatSettings.build(_chatSvc, _app, _sound, this, _targetKey);
+    case ScreenId::MessagesSettings: return _messagesSettings.build(_messages, _app, _sound, this);
+    case ScreenId::Share: return _share.build(_chatSvc, this, _targetKey);
+    case ScreenId::QuickReplies: return _quickReplies.build(this);
+    case ScreenId::Contacts: return _contactsScreen.build(_contacts, _app, this);
+    case ScreenId::ContactDetail: return _contactDetail.build(_contacts, _app, this, _contactKey);
     case ScreenId::Telemetry: {
       ContactView v;
       bool known = findContact(_contacts, _contactKey, 6, v);
-      scr = _telemetry.build(_contacts, this, _contactKey, known ? v.name : "Telemetry");
-      break;
+      return _telemetry.build(_contacts, this, _contactKey, known ? v.name : "Telemetry");
     }
     case ScreenId::ContactPicker:
-      scr = _contactPicker.build(_contacts, _app, this, _pickSpec.title, _pickSpec.kind, _pickSpec.pick, _pickSpec.ctx);
-      break;
-    case ScreenId::JoinChannel: scr = _joinChannel.build(_messages, this); break;
+      return _contactPicker.build(_contacts, _app, this, _pickSpec.title, _pickSpec.kind, _pickSpec.pick, _pickSpec.ctx);
+    case ScreenId::JoinChannel: return _joinChannel.build(_messages, this);
     case ScreenId::Login: {
       ContactView v = {};
       v.name = "";
       findContact(_contacts, _contactKey, 6, v);
       v.pubKey = _contactKey;
-      scr = _login.build(_contacts, _storage, this, v);
-      break;
+      return _login.build(_contacts, _storage, this, v);
     }
-    case ScreenId::Repeater: scr = _repeater.build(_contacts, _app, this, _contactKey); break;
-    case ScreenId::RemoteStatus: scr = _remoteStatus.build(this); break;
-    case ScreenId::RemoteConsole: scr = _remoteConsole.build(this); break;
-    case ScreenId::RemoteFields: scr = _remoteFields.build(this); break;
-    case ScreenId::RemoteRadio: scr = _remoteRadio.build(this); break;
-    case ScreenId::RemoteAcl: scr = _remoteAcl.build(this); break;
-    case ScreenId::RemoteRegions: scr = _remoteRegions.build(this); break;
-    case ScreenId::RemoteIdentity: scr = _remoteIdentity.build(this); break;
-    case ScreenId::RemoteNeighbors: scr = _remoteNeighbors.build(this); break;
-    case ScreenId::Advert: scr = _advert.build(_contacts, _app, this); break;
-    case ScreenId::Airtime: scr = _airtime.build(_app, this); break;
-    case ScreenId::About: scr = _about.build(_app, this); break;
-    case ScreenId::Setup: scr = _setup.build(this); break;
-    case ScreenId::Discover: scr = _discover.build(_contacts, _app, this); break;
-    case ScreenId::Wifi: scr = _wifi.build(_app, this); break;
-    case ScreenId::ContactsSettings: scr = _contactsSettings.build(_contacts, this); break;
-    case ScreenId::Settings: scr = _settings.build(_app, this); break;
-    case ScreenId::DisplaySettings: scr = _displaySettings.build(_app, _panel, this); break;
-    case ScreenId::HomeSettings: scr = _homeSettings.build(this); break;
-    case ScreenId::BatterySettings: scr = _batterySettings.build(_app, this); break;
-    case ScreenId::AdvertSettings: scr = _advertSettings.build(_app, this); break;
-    case ScreenId::Radio: scr = _radio.build(_app, this); break;
-    case ScreenId::Experimental: scr = _experimental.build(_app, this); break;
-    case ScreenId::SystemInfo: scr = _systemInfo.build(_app, this); break;
-    case ScreenId::Wallpaper: scr = _wallpaperScreen.build(this); break;
-    case ScreenId::WallpaperUpload: scr = _wallpaperUpload.build(_app, this); break;
-    case ScreenId::Game2048: scr = _game2048.build(_storage, this); break;
-    case ScreenId::Clock: scr = _clock.build(_app, _sound, this); break;
-    case ScreenId::ClockSettings: scr = _clockSettings.build(_app, _sound, this); break;
-    case ScreenId::PomodoroSetup: scr = _pomodoroSetup.build(this); break;
+    case ScreenId::Repeater: return _repeater.build(_contacts, _app, this, _contactKey);
+    case ScreenId::RemoteStatus: return _remoteStatus.build(this);
+    case ScreenId::RemoteConsole: return _remoteConsole.build(this);
+    case ScreenId::RemoteFields: return _remoteFields.build(this);
+    case ScreenId::RemoteRadio: return _remoteRadio.build(this);
+    case ScreenId::RemoteAcl: return _remoteAcl.build(this);
+    case ScreenId::RemoteRegions: return _remoteRegions.build(this);
+    case ScreenId::RemoteIdentity: return _remoteIdentity.build(this);
+    case ScreenId::RemoteNeighbors: return _remoteNeighbors.build(this);
+    case ScreenId::Advert: return _advert.build(_contacts, _app, this);
+    case ScreenId::Airtime: return _airtime.build(_app, this);
+    case ScreenId::About: return _about.build(_app, this);
+    case ScreenId::Setup: return _setup.build(this);
+    case ScreenId::Discover: return _discover.build(_contacts, _app, this);
+    case ScreenId::Wifi: return _wifi.build(_app, this);
+    case ScreenId::ContactsSettings: return _contactsSettings.build(_contacts, this);
+    case ScreenId::Settings: return _settings.build(_app, this);
+    case ScreenId::DisplaySettings: return _displaySettings.build(_app, _panel, this);
+    case ScreenId::HomeSettings: return _homeSettings.build(this);
+    case ScreenId::BatterySettings: return _batterySettings.build(_app, this);
+    case ScreenId::AdvertSettings: return _advertSettings.build(_app, this);
+    case ScreenId::Radio: return _radio.build(_app, this);
+    case ScreenId::Experimental: return _experimental.build(_app, this);
+    case ScreenId::SystemInfo: return _systemInfo.build(_app, this);
+    case ScreenId::Wallpaper: return _wallpaperScreen.build(this);
+    case ScreenId::WallpaperUpload: return _wallpaperUpload.build(_app, this);
+    case ScreenId::Game2048: return _game2048.build(_storage, this);
+    case ScreenId::Clock: return _clock.build(_app, _sound, this);
+    case ScreenId::ClockSettings: return _clockSettings.build(_app, _sound, this);
+    case ScreenId::PomodoroSetup: return _pomodoroSetup.build(this);
     case ScreenId::Wheel:
-      scr = _wheel.build(this, _wheelSpec.title, _wheelSpec.cols, _wheelSpec.n, _wheelSpec.done, _wheelSpec.ctx);
-      break;
+      return _wheel.build(this, _wheelSpec.title, _wheelSpec.cols, _wheelSpec.n, _wheelSpec.done, _wheelSpec.ctx);
     case ScreenId::CityPicker:
-      scr = _cityPicker.build(this, _citySpec.title, _citySpec.marked, _citySpec.pick, _citySpec.ctx);
-      break;
+      return _cityPicker.build(this, _citySpec.title, _citySpec.marked, _citySpec.pick, _citySpec.ctx);
     case ScreenId::TextEntry:
-      scr = _textEntry.build(_storage, this, _text.title, _text.initial, _text.maxBytes, _text.done, _text.ctx,
+      return _textEntry.build(_storage, this, _text.title, _text.initial, _text.maxBytes, _text.done, _text.ctx,
                              _text.number);
-      break;
   }
+  return nullptr;
+}
+
+void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, bool deleteOld) {
+  // A sheet or a confirm belongs to the screen it was opened on. Alerts and
+  // clock alarms stay up across screens.
+  closeSheet();
+  if (_confirmFn != nullptr) closeModal();
+  lv_obj_t* scr = build(id);
   // Like the mono app menu: an app opened from the drawer goes back to it,
   // already open on Home as the app slides off.
   if (id == ScreenId::Home && _backToDrawer) {

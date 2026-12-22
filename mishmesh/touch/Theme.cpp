@@ -156,17 +156,7 @@ static void surface(lv_style_t* st, Token bg, int radius, bool border) {
 
 // Fills every style from the current scheme. Styles are reset first, so this
 // runs both at start-up and on a scheme change.
-static void build() {
-  for (int i = 0; i < STYLE_COUNT; i++) {
-    if (s_ready) lv_style_reset(&s_styles[i]);
-    lv_style_init(&s_styles[i]);
-  }
-  for (int i = 0; i < TOKEN_COUNT; i++) {
-    if (s_ready) lv_style_reset(&s_color[i]);
-    lv_style_init(&s_color[i]);
-    lv_style_set_text_color(&s_color[i], color((Token)i));
-  }
-  lv_style_t* st = s_styles;
+static void buildSurfaces(lv_style_t* st) {
   lv_style_t* plain = &st[(int)Style::Plain];
   lv_style_set_bg_opa(plain, LV_OPA_TRANSP);
   lv_style_set_border_width(plain, 0);
@@ -200,6 +190,9 @@ static void build() {
   surface(&st[(int)Style::BubbleIn], Token::Surface, radius(Radius::Card), true);
   surface(&st[(int)Style::BubbleOut], Token::Accent, radius(Radius::Card), false);
   lv_style_set_text_color(&st[(int)Style::BubbleOut], color(Token::OnAccent));
+}
+
+static void buildInput(lv_style_t* st) {
   surface(&st[(int)Style::Field], Token::Surface, radius(Radius::Button), true);
   lv_style_set_pad_all(&st[(int)Style::Field], space(3));
   // The keyboard sits flush on the screen background; its keys are buttons.
@@ -233,6 +226,9 @@ static void build() {
   surface(&st[(int)Style::ChipOn], Token::Accent, radius(Radius::Pill), false);
   lv_style_set_border_width(&st[(int)Style::ChipOn], 0);
   lv_style_set_text_color(&st[(int)Style::ChipOn], color(Token::OnAccent));
+}
+
+static void buildBars(lv_style_t* st) {
   // Header and bottom bars sit a shade off the screen, edged by a hairline.
   surface(&st[(int)Style::BarTop], Token::Surface, 0, false);
   lv_style_set_border_side(&st[(int)Style::BarTop], LV_BORDER_SIDE_BOTTOM);
@@ -246,6 +242,9 @@ static void build() {
   lv_style_set_border_width(&st[(int)Style::DangerButton], 0);
   // A control sitting on a bar: the screen color, cut into the bar.
   surface(&st[(int)Style::Inset], Token::Bg, radius(Radius::Button), true);
+}
+
+static void buildGauges(lv_style_t* st) {
   // Progress rings (lv_arc): a thin track with the indicator drawn over it.
   lv_style_t* ring = &st[(int)Style::Ring];
   lv_style_set_bg_opa(ring, LV_OPA_TRANSP);
@@ -275,6 +274,9 @@ static void build() {
   lv_style_set_border_width(&st[(int)Style::PanelRest], 0);
   surface(&st[(int)Style::PanelInk], Token::OnAccent, radius(Radius::Button), false);
   lv_style_set_border_width(&st[(int)Style::PanelInk], 0);
+}
+
+static void buildLauncher(lv_style_t* st) {
   lv_style_set_radius(&st[(int)Style::AppIcon], 18);
   lv_style_set_radius(&st[(int)Style::DockIcon], 14);
   lv_style_set_border_width(&st[(int)Style::AppIcon], 0);
@@ -299,11 +301,9 @@ static void build() {
   lv_style_set_outline_width(thumbOn, 2);
   lv_style_set_outline_pad(thumbOn, 2);
   lv_style_set_outline_color(thumbOn, color(Token::Accent));
-  // The transition sits on both ends so the fade runs into and out of press.
-  static const Style FADED[] = {Style::Card, Style::Button, Style::AccentButton, Style::ListRow,
-                                Style::PressedOnBg, Style::PressedOnSurface, Style::Chip, Style::ChipOn,
-                                Style::DangerButton};
-  for (Style f : FADED) lv_style_set_transition(&st[(int)f], &s_pressFade);
+}
+
+static void buildTiles() {
   for (int i = 0; i < TILE_STYLES; i++) {
     if (s_ready) lv_style_reset(&s_tile[i]);
     lv_style_init(&s_tile[i]);
@@ -314,6 +314,29 @@ static void build() {
     lv_style_set_radius(&s_tile[i], radius(Radius::Button));
     lv_style_set_border_width(&s_tile[i], 0);
   }
+}
+
+static void build() {
+  for (int i = 0; i < STYLE_COUNT; i++) {
+    if (s_ready) lv_style_reset(&s_styles[i]);
+    lv_style_init(&s_styles[i]);
+  }
+  for (int i = 0; i < TOKEN_COUNT; i++) {
+    if (s_ready) lv_style_reset(&s_color[i]);
+    lv_style_init(&s_color[i]);
+    lv_style_set_text_color(&s_color[i], color((Token)i));
+  }
+  buildSurfaces(s_styles);
+  buildInput(s_styles);
+  buildBars(s_styles);
+  buildGauges(s_styles);
+  buildLauncher(s_styles);
+  buildTiles();
+  // The transition sits on both ends so the fade runs into and out of press.
+  static const Style FADED[] = {Style::Card, Style::Button, Style::AccentButton, Style::ListRow,
+                                Style::PressedOnBg, Style::PressedOnSurface, Style::Chip, Style::ChipOn,
+                                Style::DangerButton};
+  for (Style f : FADED) lv_style_set_transition(&s_styles[(int)f], &s_pressFade);
 }
 
 // What every new widget gets by type; components add the specifics.

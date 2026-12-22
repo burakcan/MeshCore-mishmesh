@@ -56,24 +56,9 @@ static lv_obj_t* row(lv_obj_t* parent) {
   return r;
 }
 
-void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* snd, DisplayDriver* panel,
-                   Host* host) {
-  _app = app;
-  _snd = snd;
-  _display = panel;
-  _host = host;
-  lv_obj_t* top = lv_layer_top();
-
-  // At the top edge, between the status bar's left text and icons: a hint
-  // that the bar pulls down.
-  _hint = box(statusBar);
-  lv_obj_add_flag(_hint, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
-  lv_obj_add_style(_hint, theme::style(Style::SwitchTrack), 0);
-  lv_obj_set_size(_hint, HANDLE_W, 4);
-  lv_obj_align(_hint, LV_ALIGN_TOP_MID, 0, 3 - lv_obj_get_style_pad_top(statusBar, LV_PART_MAIN));
-
+void Drawer::buildPanel() {
   // The panel runs up behind the status bar, which stays on top of it.
-  _panel = box(top);
+  _panel = box(lv_layer_top());
   lv_obj_add_flag(_panel, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN));
   lv_obj_add_style(_panel, theme::style(Style::Card), 0);
   lv_obj_set_width(_panel, LV_PCT(100));
@@ -85,12 +70,14 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
   lv_obj_set_style_pad_bottom(_panel, theme::space(2), 0);
   lv_obj_set_flex_flow(_panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(_panel, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  wallpaperBackdrop(_panel, top, true);
+  wallpaperBackdrop(_panel, lv_layer_top(), true);
+}
 
+void Drawer::fillPanel() {
   // Bluetooth and GPS as pills, the sliders with their buttons, then Wi-Fi and
   // Advert.
   QuickTile all[QUICK_TILE_COUNT];
-  int n = quickTiles(app, all);
+  int n = quickTiles(_app, all);
   _count = 0;
   _pills = row(_panel);
   for (int t = 0; t < n; t++)
@@ -103,7 +90,7 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
     if (all[t] == QuickTile::Rotate) round(lightRow, all[t], Icon::Reset);
   lv_obj_t* soundRow = row(_panel);
   // A speaker takes any level; a buzzer has its four steps.
-  _fine = snd != nullptr && snd->hasFineVolume();
+  _fine = _snd != nullptr && _snd->hasFineVolume();
   _volume = pillSlider(soundRow, Icon::Volume, 0, _fine ? 100 : 3, volumeChanged);
   _mute = pressable(soundRow);
   roundLook(_mute);
@@ -124,6 +111,26 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
   lv_obj_t* handle = box(_panel);
   lv_obj_add_style(handle, theme::style(Style::SwitchTrack), 0);
   lv_obj_set_size(handle, HANDLE_W, 4);
+}
+
+void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* snd, DisplayDriver* panel,
+                   Host* host) {
+  _app = app;
+  _snd = snd;
+  _display = panel;
+  _host = host;
+  lv_obj_t* top = lv_layer_top();
+
+  // At the top edge, between the status bar's left text and icons: a hint
+  // that the bar pulls down.
+  _hint = box(statusBar);
+  lv_obj_add_flag(_hint, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
+  lv_obj_add_style(_hint, theme::style(Style::SwitchTrack), 0);
+  lv_obj_set_size(_hint, HANDLE_W, 4);
+  lv_obj_align(_hint, LV_ALIGN_TOP_MID, 0, 3 - lv_obj_get_style_pad_top(statusBar, LV_PART_MAIN));
+
+  buildPanel();
+  fillPanel();
 
   _timer = lv_timer_create(tick, 1000, this);
   lv_timer_pause(_timer);

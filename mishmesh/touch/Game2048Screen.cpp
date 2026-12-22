@@ -21,6 +21,45 @@ static const uint32_t GROW_MS = 120;
 static const uint8_t SAVE_EVERY = 25;
 static const int POP_PX = 4;
 
+void Game2048Screen::buildScores() {
+  _scores = box(_body);
+  lv_obj_set_style_pad_gap(_scores, theme::space(2), 0);
+  lv_obj_t** values[] = {&_score, &_best};
+  const char* names[] = {"Score", "Best"};
+  for (int i = 0; i < 2; i++) {
+    lv_obj_t* c = card(_scores);
+    lv_obj_set_style_pad_hor(c, theme::space(3), 0);
+    lv_obj_set_style_pad_ver(c, theme::space(2), 0);
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_height(c, LV_SIZE_CONTENT);
+    label(c, Type::Caption, Token::TextDim, names[i]);
+    *values[i] = label(c, Type::Title, Token::Text, "0");
+  }
+}
+
+void Game2048Screen::buildOverlay() {
+  _overlay = box(_grid);
+  lv_obj_add_style(_overlay, theme::style(Style::Scrim), 0);
+  lv_obj_set_style_radius(_overlay, theme::radius(theme::Radius::Card), 0);
+  // The shared scrim lets too much of the tiles through to read text over.
+  lv_obj_set_style_bg_opa(_overlay, LV_OPA_90, 0);
+  lv_obj_set_size(_overlay, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_flex_flow(_overlay, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(_overlay, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_gap(_overlay, theme::space(2), 0);
+  _overlayTitle = label(_overlay, Type::Title, Token::Text, "");
+  _overlayBody = label(_overlay, Type::Body, Token::TextDim, "");
+  _overlayMain = accentButton(_overlay, "", overlayMain, this);
+  _overlayAlt = button(_overlay, overlayAlt, this);
+  label(_overlayAlt, Type::BodyStrong, Token::Text, "New game");
+  lv_obj_t* buttons[] = {_overlayMain, _overlayAlt};
+  for (lv_obj_t* b : buttons) {
+    lv_obj_set_size(b, LV_PCT(70), theme::HEADER_H + theme::space(1));
+    lv_obj_center(lv_obj_get_child(b, 0));
+  }
+  lv_obj_add_flag(_overlay, LV_OBJ_FLAG_HIDDEN);
+}
+
 lv_obj_t* Game2048Screen::build(AppletStorage* storage, Nav* nav) {
   _storage = storage;
   _nav = nav;
@@ -45,19 +84,7 @@ lv_obj_t* Game2048Screen::build(AppletStorage* storage, Nav* nav) {
   lv_obj_remove_flag(_body, LV_OBJ_FLAG_GESTURE_BUBBLE);
   lv_obj_add_event_cb(_body, gesture, LV_EVENT_GESTURE, this);
 
-  _scores = box(_body);
-  lv_obj_set_style_pad_gap(_scores, theme::space(2), 0);
-  lv_obj_t** values[] = {&_score, &_best};
-  const char* names[] = {"Score", "Best"};
-  for (int i = 0; i < 2; i++) {
-    lv_obj_t* c = card(_scores);
-    lv_obj_set_style_pad_hor(c, theme::space(3), 0);
-    lv_obj_set_style_pad_ver(c, theme::space(2), 0);
-    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_height(c, LV_SIZE_CONTENT);
-    label(c, Type::Caption, Token::TextDim, names[i]);
-    *values[i] = label(c, Type::Title, Token::Text, "0");
-  }
+  buildScores();
 
   _grid = card(_body);
   lv_obj_set_style_pad_all(_grid, 0, 0);
@@ -74,26 +101,7 @@ lv_obj_t* Game2048Screen::build(AppletStorage* storage, Nav* nav) {
     lv_obj_add_flag(_tiles[i], LV_OBJ_FLAG_HIDDEN);
   }
 
-  _overlay = box(_grid);
-  lv_obj_add_style(_overlay, theme::style(Style::Scrim), 0);
-  lv_obj_set_style_radius(_overlay, theme::radius(theme::Radius::Card), 0);
-  // The shared scrim lets too much of the tiles through to read text over.
-  lv_obj_set_style_bg_opa(_overlay, LV_OPA_90, 0);
-  lv_obj_set_size(_overlay, LV_PCT(100), LV_PCT(100));
-  lv_obj_set_flex_flow(_overlay, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(_overlay, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_gap(_overlay, theme::space(2), 0);
-  _overlayTitle = label(_overlay, Type::Title, Token::Text, "");
-  _overlayBody = label(_overlay, Type::Body, Token::TextDim, "");
-  _overlayMain = accentButton(_overlay, "", overlayMain, this);
-  _overlayAlt = button(_overlay, overlayAlt, this);
-  label(_overlayAlt, Type::BodyStrong, Token::Text, "New game");
-  lv_obj_t* buttons[] = {_overlayMain, _overlayAlt};
-  for (lv_obj_t* b : buttons) {
-    lv_obj_set_size(b, LV_PCT(70), theme::HEADER_H + theme::space(1));
-    lv_obj_center(lv_obj_get_child(b, 0));
-  }
-  lv_obj_add_flag(_overlay, LV_OBJ_FLAG_HIDDEN);
+  buildOverlay();
 
   lv_obj_add_event_cb(scr, screenTurned, LV_EVENT_SIZE_CHANGED, this);
   lv_obj_add_event_cb(scr, deleted, LV_EVENT_DELETE, this);

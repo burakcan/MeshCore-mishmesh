@@ -268,6 +268,7 @@ private:
   void pop();
   void leaving(ScreenId id);
   void goHome();
+  lv_obj_t* build(ScreenId id);
   void show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay = 0, bool deleteOld = true);
   void load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay = 0, bool fresh = true,
             bool deleteOld = true);
@@ -338,6 +339,10 @@ private:
                void* ctx) override;
 #ifdef MISHMESH_FRAME_PROFILE
   void pollDevSerial();
+  bool devOpen(const char* line);
+  bool devInput(const char* line);
+  bool devProbe(const char* line);
+  bool devWallpaper(const char* line);
   void openTestList();
   void soak();
   void fling();
