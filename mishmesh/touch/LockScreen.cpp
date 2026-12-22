@@ -1,6 +1,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "LockScreen.h"
+#include "Glance.h"
 #include "State.h"
 #include "Ui.h"
 #include "Wallpaper.h"
@@ -22,35 +23,7 @@ static const uint32_t SHINE_PAUSE_MS = 700;
 static const uint32_t SPRING_MS = 220;
 static const uint32_t FADE_MS = 200;
 
-static void unreadShown(lv_observer_t* o, lv_subject_t* s) {
-  fadeShow(lv_observer_get_target_obj(o), lv_subject_get_int(s) > 0);
-}
-
-void LockScreen::show(Host* host, sound::SoundEngine* snd) {
-  if (_root != nullptr) return;
-  _host = host;
-  _snd = snd;
-
-  _root = box(lv_layer_top());
-  lv_obj_set_size(_root, LV_PCT(100), LV_PCT(100));
-  lv_obj_add_style(_root, theme::style(theme::Style::Screen), 0);
-  wallpaperBackdrop(_root, _root, false);
-  bool glass = wallpaper().has();
-  // Taps anywhere but the knob stop here instead of reaching the screen below.
-  lv_obj_add_flag(_root, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_remove_flag(_root, LV_OBJ_FLAG_CLICK_FOCUSABLE);
-  lv_obj_set_style_pad_hor(_root, theme::SIDE_PAD, 0);
-  // The bar sits where the shell's does, so unlocking does not move it.
-  lv_obj_set_style_pad_top(_root, 0, 0);
-  lv_obj_set_style_pad_bottom(_root, theme::space(4), 0);
-  lv_obj_set_style_pad_row(_root, theme::space(2), 0);
-  lv_obj_set_flex_flow(_root, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(_root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_add_event_cb(_root, backEvent, LV_EVENT_CANCEL, this);
-  lv_obj_add_event_cb(_root, rootDeleted, LV_EVENT_DELETE, this);
-  // Under any alert or banner already up.
-  lv_obj_move_to_index(_root, 0);
-
+void LockScreen::buildBar() {
   lv_obj_t* bar = box(_root);
   wallZone(bar);
   lv_obj_set_size(bar, LV_PCT(100), theme::STATUS_BAR_H);
@@ -64,33 +37,11 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_label_bind_text(label(right, Type::Caption, wallInk(Token::TextDim), ""), state::battery(), nullptr);
+}
 
-  lv_obj_t* clock = label(_root, Type::Display, wallInk(Token::Text), "");
-  lv_obj_set_height(clock, lv_font_get_line_height(theme::font(Type::Display)) - theme::font(Type::Display)->base_line);
-  lv_obj_set_style_margin_top(clock, theme::space(3) + theme::space(2), 0);
-  lv_label_bind_text(clock, state::clock(), nullptr);
-  lv_label_bind_text(label(_root, Type::Small, wallInk(Token::TextDim), ""), state::date(), nullptr);
-
-  lv_obj_t* unread = card(_root);
-  if (glass) setGlass(unread);
-  lv_obj_set_size(unread, LV_PCT(100), LV_SIZE_CONTENT);
-  lv_obj_set_style_margin_top(unread, theme::space(3), 0);
-  lv_obj_set_style_pad_hor(unread, theme::space(4), 0);
-  lv_obj_set_style_pad_ver(unread, theme::space(3), 0);
-  lv_obj_set_style_pad_row(unread, theme::space(0), 0);
-  lv_obj_set_flex_flow(unread, LV_FLEX_FLOW_COLUMN);
-  lv_label_bind_text(label(unread, Type::BodyStrong, wallInk(Token::Text), ""), state::unreadTitle(), nullptr);
-  lv_obj_t* preview = label(unread, Type::Small, wallInk(Token::TextDim), "");
-  oneLine(preview);
-  lv_label_bind_text(preview, state::unreadPreview(), nullptr);
-  lv_subject_add_observer_obj(state::unreadCount(), unreadShown, unread, nullptr);
-
-  lv_obj_t* spacer = box(_root);
-  lv_obj_set_flex_grow(spacer, 1);
-  lv_obj_set_width(spacer, LV_PCT(100));
-
+void LockScreen::buildTrack() {
   _track = card(_root);
-  if (glass) setGlass(_track);
+  if (wallpaper().has()) setGlass(_track);
   lv_obj_remove_flag(_track, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_size(_track, LV_PCT(100), TRACK_H);
   lv_obj_set_style_pad_all(_track, theme::space(1), 0);
@@ -116,6 +67,41 @@ void LockScreen::show(Host* host, sound::SoundEngine* snd) {
   lv_obj_set_size(_knob, KNOB_W, LV_PCT(100));
   lv_obj_center(iconLabel(_knob, theme::Icon::Forward, 24, Token::OnAccent));
   lv_obj_add_event_cb(_knob, knobEvent, LV_EVENT_ALL, this);
+}
+
+void LockScreen::show(Host* host, sound::SoundEngine* snd) {
+  if (_root != nullptr) return;
+  _host = host;
+  _snd = snd;
+
+  _root = box(lv_layer_top());
+  lv_obj_set_size(_root, LV_PCT(100), LV_PCT(100));
+  lv_obj_add_style(_root, theme::style(theme::Style::Screen), 0);
+  wallpaperBackdrop(_root, _root, false);
+  // Taps anywhere but the knob stop here instead of reaching the screen below.
+  lv_obj_add_flag(_root, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(_root, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+  lv_obj_set_style_pad_hor(_root, theme::SIDE_PAD, 0);
+  // The bar sits where the shell's does, so unlocking does not move it.
+  lv_obj_set_style_pad_top(_root, 0, 0);
+  lv_obj_set_style_pad_bottom(_root, theme::space(4), 0);
+  lv_obj_set_style_pad_row(_root, theme::space(2), 0);
+  lv_obj_set_flex_flow(_root, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(_root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_add_event_cb(_root, backEvent, LV_EVENT_CANCEL, this);
+  lv_obj_add_event_cb(_root, rootDeleted, LV_EVENT_DELETE, this);
+  // Under any alert or banner already up.
+  lv_obj_move_to_index(_root, 0);
+
+  buildBar();
+  glanceClock(_root, theme::space(3) + theme::space(2));
+  glanceUnread(card(_root), theme::space(3), theme::space(3));
+
+  lv_obj_t* spacer = box(_root);
+  lv_obj_set_flex_grow(spacer, 1);
+  lv_obj_set_width(spacer, LV_PCT(100));
+
+  buildTrack();
   lv_obj_update_layout(_root);
   layoutTrack();
   fitWallInk(_root);

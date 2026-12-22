@@ -1,6 +1,7 @@
 #ifdef MISHMESH_TOUCH_UI
 
 #include "TouchShell.h"
+#include "Glance.h"
 #include "ScreenSlide.h"
 #include "State.h"
 #include "Theme.h"
@@ -734,29 +735,12 @@ lv_obj_t* TouchShell::buildHome() {
   lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(scr, theme::space(2), 0);
 
-  lv_obj_t* clock = label(scr, Type::Display, wallInk(Token::Text), "");
-  // Digits have no descenders: drop the space the font keeps below them.
-  lv_obj_set_height(clock, lv_font_get_line_height(theme::font(Type::Display)) - theme::font(Type::Display)->base_line);
-  lv_obj_set_style_margin_top(clock, theme::space(3), 0);
-  lv_label_bind_text(clock, state::clock(), nullptr);
-  lv_label_bind_text(label(scr, Type::Small, wallInk(Token::TextDim), ""), state::date(), nullptr);
-
+  glanceClock(scr, theme::space(3));
   lv_obj_t* unread = tappableCard(scr, openMessages, this);
-  if (glass) setGlass(unread);
-  lv_obj_set_size(unread, LV_PCT(100), LV_SIZE_CONTENT);
-  lv_obj_set_style_margin_top(unread, theme::space(5), 0);
-  lv_obj_set_style_pad_hor(unread, theme::space(4), 0);
-  lv_obj_set_style_pad_ver(unread, theme::space(4), 0);
-  lv_obj_set_style_pad_row(unread, theme::space(0), 0);
-  lv_obj_set_flex_flow(unread, LV_FLEX_FLOW_COLUMN);
-  lv_label_bind_text(label(unread, Type::BodyStrong, wallInk(Token::Text), ""), state::unreadTitle(), nullptr);
-  lv_obj_t* preview = label(unread, Type::Small, wallInk(Token::TextDim), "");
-  oneLine(preview);
-  lv_label_bind_text(preview, state::unreadPreview(), nullptr);
+  glanceUnread(unread, theme::space(5), theme::space(4));
   _drawer.pullFrom(unread);
   _appDrawer.pullFrom(unread);
   lv_obj_add_event_cb(unread, slidOff, LV_EVENT_PRESSING, nullptr);
-  lv_subject_add_observer_obj(state::unreadCount(), unreadShown, unread, nullptr);
 
   lv_obj_t* spacer = box(scr);
   lv_obj_set_flex_grow(spacer, 1);
@@ -821,12 +805,6 @@ void TouchShell::appDrawerClosed() {
 void TouchShell::themeChanged() {
   theme::setScheme(uiPrefs().darkMode() ? theme::Scheme::Dark : theme::Scheme::Light);
   redrawWallpaper();
-}
-
-// The card is only there while something is unread; it fades in and out.
-void TouchShell::unreadShown(lv_observer_t* o, lv_subject_t* s) {
-  lv_obj_t* card = lv_observer_get_target_obj(o);
-  fadeShow(card, lv_subject_get_int(s) > 0);
 }
 
 // A tap on a dock icon still launches; a swipe that starts on one pulls

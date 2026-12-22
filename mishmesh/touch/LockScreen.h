@@ -41,6 +41,8 @@ private:
   int32_t _pressX = 0;
   int32_t _pressKnobX = 0;
 
+  void buildBar();
+  void buildTrack();
   void layoutTrack();
   void fitTrack();
   void setKnob(int32_t x);

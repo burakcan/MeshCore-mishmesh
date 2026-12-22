@@ -349,7 +349,6 @@ private:
   static void screenBack(lv_event_t* e);
   static void screenDeleted(lv_event_t* e);
   static void openMessages(lv_event_t* e);
-  static void unreadShown(lv_observer_t* o, lv_subject_t* s);
   static void openApps(lv_event_t* e);
   static void shortcutClicked(lv_event_t* e);
   void openApp(apps::App app);
