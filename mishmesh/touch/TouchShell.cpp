@@ -1034,12 +1034,12 @@ void TouchShell::showModal(const char* title, const char* body, ClockEvent clock
   _modal = scrim();
 
   lv_obj_t* c = card(_modal);
-  lv_obj_set_size(c, LV_PCT(75), LV_SIZE_CONTENT);
+  lv_obj_set_size(c, LV_PCT(portrait() ? 90 : 75), LV_SIZE_CONTENT);
   lv_obj_set_style_pad_all(c, theme::space(6), 0);
   lv_obj_set_style_pad_row(c, theme::space(3), 0);
   lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
   lv_obj_center(c);
-  label(c, Type::Title, Token::Text, title);
+  lv_obj_set_width(label(c, Type::Title, Token::Text, title), LV_PCT(100));
   if (body[0] != '\0') {
     lv_obj_t* b = label(c, Type::Small, Token::TextDim, body);
     lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_WRAP);

@@ -321,7 +321,7 @@ void RemoteRadioScreen::tapped(int id) {
     _radio.save(lv_tick_get());
   } else if (id == (int)RadioField::Freq) {
     snprintf(_typed, sizeof(_typed), "%g", (double)c.freqMhz);
-    _nav->openTextEntry("Frequency (MHz)", _typed, 10, freqDone, this, true);
+    _nav->openTextEntry("Freq. (MHz)", _typed, 10, freqDone, this, true);
   } else if (id == (int)RadioField::Tx) {
     snprintf(_typed, sizeof(_typed), "%d", (int)c.txPowerDbm);
     _nav->openTextEntry("TX power (dBm)", _typed, 4, txDone, this, true);
