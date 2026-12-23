@@ -29,9 +29,9 @@ lv_obj_t* ChatSettingsScreen::build(MessagesService* svc, AppServices* app, soun
   header(scr, found ? row.name : "Chat settings", backClicked, this);
   lv_obj_t* list = settingsList(scr);
 
-  _level = settingsRow(list, "Level", levelClicked, this);
-  _sound = settingsRow(list, "Sound", soundClicked, this);
-  _wake = settingsRow(list, "Screen wake", wakeClicked, this);
+  _level = settingsRow(list, "Level", levelClicked, this, true);
+  _sound = settingsRow(list, "Sound", soundClicked, this, true);
+  _wake = settingsRow(list, "Screen wake", wakeClicked, this, true);
 
   groupGap(list);
   // Region, Share, Clear, Mark unread and Delete in the shared order; the

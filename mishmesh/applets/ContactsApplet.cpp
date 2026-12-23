@@ -74,7 +74,7 @@ static const char* emptyLabel(ContactKind k) {
 void ContactsApplet::syncListToTab() {
   const TabSlot& s = currentSlot();
   switch (s.kind) {
-    case TabKind::Favourites: _list.setModel(&_favs); _list.setEmptyText("No favourites"); break;
+    case TabKind::Favourites: _list.setModel(&_favs); _list.setEmptyText("No favorites"); break;
     case TabKind::Discovered: _list.setModel(&_discover); _list.setEmptyText(nullptr); break;   // row 0 action row -> never empty
     case TabKind::Settings:   _list.setEmptyText(nullptr); break;   // rendered by contactsSettings()
     default:                  _list.setModel(&_models[(int)s.contactKind - 1]);          // kinds are 1-based

@@ -130,7 +130,7 @@ bool ContactsSettingsPanel::onInput(InputEvent ev) {
       _pendingAction = r;
       const char* msg = "Remove non-user contacts?";
       if (r == ContactsSettingsModel::RemoveAll) msg = "Remove ALL contacts?";
-      else if (r == ContactsSettingsModel::RemoveNonFavourites) msg = "Remove all non-favourites?";
+      else if (r == ContactsSettingsModel::RemoveNonFavourites) msg = "Remove all non-favorites?";
       _confirm.configure(msg);
       _confirming = true;
     }

@@ -32,7 +32,7 @@ static lv_obj_t* flagRow(lv_obj_t* list, const char* text, const MessagesConfig&
 }
 
 static lv_obj_t* pickRow(lv_obj_t* list, const char* text, int what, lv_event_cb_t cb, void* ctx) {
-  lv_obj_t* r = settingsRow(list, text, cb, ctx);
+  lv_obj_t* r = settingsRow(list, text, cb, ctx, true);
   lv_obj_set_user_data(r, (void*)(intptr_t)what);
   return r;
 }

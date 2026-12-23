@@ -200,8 +200,8 @@ int contactsSettingsRows(const AutoAddConfig& c, ContactsSettingsRow* out) {
 
 const char* contactsSettingsLabel(ContactsSettingsRow r) {
   static const char* const LABELS[CONTACTS_SETTINGS_ROW_COUNT] = {
-    "Auto-add all", "Auto-add Users", "Auto-add Repeaters", "Auto-add Rooms", "Auto-add Sensors",
-    "Overwrite oldest", "Notify when full", "Max hops", "Remove non-users", "Remove non-favourites",
+    "Auto-add all", "Auto-add users", "Auto-add repeaters", "Auto-add rooms", "Auto-add sensors",
+    "Overwrite oldest", "Notify when full", "Max hops", "Remove non-users", "Remove non-favorites",
     "Remove all contacts"};
   int i = (int)r;
   return i >= 0 && i < CONTACTS_SETTINGS_ROW_COUNT ? LABELS[i] : "";

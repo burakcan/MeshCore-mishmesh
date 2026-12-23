@@ -43,7 +43,7 @@ void ContactsSettingsScreen::fill() {
       lv_obj_set_user_data(sw, (void*)(intptr_t)r);
       continue;
     }
-    lv_obj_t* row = settingsRow(_list, contactsSettingsLabel(r), rowClicked, this);
+    lv_obj_t* row = settingsRow(_list, contactsSettingsLabel(r), rowClicked, this, r == ContactsSettingsRow::MaxHops);
     lv_obj_set_user_data(row, (void*)(intptr_t)r);
     if (r == ContactsSettingsRow::MaxHops) {
       char buf[12];
@@ -84,7 +84,7 @@ void ContactsSettingsScreen::rowClicked(lv_event_t* e) {
   }
   self->_pending = r;
   const char* title = r == ContactsSettingsRow::RemoveAll             ? "Remove ALL contacts?"
-                      : r == ContactsSettingsRow::RemoveNonFavourites ? "Remove all non-favourites?"
+                      : r == ContactsSettingsRow::RemoveNonFavourites ? "Remove all non-favorites?"
                                                                       : "Remove non-user contacts?";
   self->_nav->confirm(title, "This cannot be undone.", "Remove", removeConfirmed, self);
 }
