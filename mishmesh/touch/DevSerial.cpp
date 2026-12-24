@@ -26,10 +26,10 @@ namespace touch {
 //   FLING   scroll the open Messages list to the end and back
 //   SHOT    dump the last frame; REDRAW  draw it all again, to compare with a scrolled one; LAYOUT  coordinates of the screen's children
 //   BANNER, MODAL, SHEET, CONFIRM  show one, to look at; TAP / HOLD x y  a short / long touch
-//   HOME  back to it from anywhere; APP n  open an app; SECTION n  a settings page; KIND n  the first contact of a kind; REPEATER  a synthetic one that
+//   HOME  back to it from anywhere; APP n  open an app; SECTION n  a settings page; OPEN n  a ScreenId, for the first channel; KIND n  the first contact of a kind; REPEATER  a synthetic one that
 //   answers, from its login; REMOTE page section  one of its pages; SETUP  first-boot setup; TOAST  show one
 //   THREAD100  a synthetic full thread; KBD xx  keyboard layout code
-//   WAKE  wake the panel; SCROLLEND  scroll the screen's list to its end
+//   ESC  the Back button, to whatever has it; WAKE  wake the panel; SCROLLEND  scroll the screen's list to its end
 //   DRAG y1 y2  a vertical swipe at x 160
 //   WALL n  set and save wallpaper n; WALLT  redraw it now, print timing and heap
 //   WALLSHOW 0|1|off  the sharp / blurred buffer over everything, for a SHOT
@@ -47,6 +47,11 @@ bool TouchShell::devOpen(const char* line) {
   else if (strcmp(line, "APPS") == 0) _appDrawer.open();
   else if (strncmp(line, "APP ", 4) == 0) openApp((apps::App)atoi(line + 4));
   else if (strncmp(line, "SECTION ", 8) == 0) openSettingsSection((SettingsSection)atoi(line + 8));
+  else if (strncmp(line, "OPEN ", 5) == 0) {
+    _chatSvc = _messages;
+    _targetKey = channelKey(0);
+    push((ScreenId)atoi(line + 5));
+  }
   else if (strncmp(line, "KIND ", 5) == 0) {
     // The first contact of a kind: 1 user, 2 repeater, 3 room, 4 sensor.
     ContactView v;
@@ -86,6 +91,7 @@ bool TouchShell::devOpen(const char* line) {
     if (s_realContacts != nullptr) _contacts = s_realContacts;
     s_realContacts = nullptr;
     _appDrawer.closeNow();
+    _drawer.closeNow();
     if (_stack[_depth - 1] == ScreenId::Setup) setupDone();
     else if (_depth > 1) back(_depth - 1);
   }
@@ -126,6 +132,7 @@ bool TouchShell::devInput(const char* line) {
       lvPortStatsPrint("TAP");
     }
   }
+  else if (strcmp(line, "ESC") == 0) lv_obj_send_event(lv_group_get_focused(_keys), LV_EVENT_CANCEL, nullptr);
   else if (strcmp(line, "NOSLEEP") == 0) _autoOffMs = 0;
   else if (strcmp(line, "WAKE") == 0) {
     // Counts as input even when already awake, so scripted runs never sleep.
@@ -366,12 +373,12 @@ void TouchShell::soak() {
   for (int i = 0; i < 20; i++) {
     showMessageAlert(key, MsgAlert::Banner);
     settle(50);
-    closeBanner();
+    _overlays.closeBanner();
   }
   for (int i = 0; i < 10; i++) {
-    showModal("Soak", "", ClockEvent::None);
+    _overlays.alert("Soak", "");
     settle(50);
-    closeModal();
+    _overlays.closeDialog();
   }
   static const char* const ROWS[] = {"One", "Two", "Three"};
   for (int i = 0; i < 20; i++) {

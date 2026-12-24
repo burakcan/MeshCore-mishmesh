@@ -27,7 +27,7 @@ public:
     virtual void drawerOpened(lv_obj_t* scrim) = 0;
     virtual void drawerClosed() = 0;
     // On every move; offset 0 is shut.
-    virtual void drawerMoved(int32_t offset) = 0;
+    virtual void drawerMoved(int32_t offset, int32_t height) = 0;
     virtual void themeChanged() = 0;
     virtual void openWifi() = 0;
   };
@@ -40,9 +40,6 @@ public:
   void pullFrom(lv_obj_t* obj);
   void closeNow();   // no animation: the screen is going off
   bool dragged() const { return _sheet.dragged(); }
-  // Fades the status bar's hint by how far another sheet (the app drawer) is
-  // out.
-  void coverHint(int32_t offset, int32_t height);
 #ifdef MISHMESH_FRAME_PROFILE
   void open() { _sheet.open(); }
 #endif
@@ -52,9 +49,6 @@ private:
   sound::SoundEngine* _snd = nullptr;
   Host* _host = nullptr;
   PullSheet _sheet;
-  lv_obj_t* _hint = nullptr;
-  lv_opa_t _hintOwn = LV_OPA_COVER;     // faded by this drawer coming out
-  lv_opa_t _hintCover = LV_OPA_COVER;   // and by the app drawer
   lv_obj_t* _panel = nullptr;
   // Pill rows. _middle only holds pills in portrait, _bottom only in
   // landscape. _filler stands in for a portrait pill's missing partner.
@@ -90,7 +84,6 @@ private:
   void arrange();
   void pillShape(lv_obj_t* b, QuickTile t, bool tall);
   void activate(int i, bool longPress);
-  void showHint();
   void sheetOpened(PullSheet* s, lv_obj_t* scrim) override;
   void sheetClosed(PullSheet* s) override;
 

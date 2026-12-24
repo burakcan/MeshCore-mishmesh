@@ -31,6 +31,8 @@
 #include "WifiScreen.h"
 #include "Drawer.h"
 #include "MessagesScreen.h"
+#include "Overlays.h"
+#include "StatusBar.h"
 #include "MessagesSettingsScreen.h"
 #include "Nav.h"
 #include "PathScreen.h"
@@ -62,7 +64,7 @@ namespace touch {
 // status bar and both drawers are built once at the bottom of the top layer,
 // so they stay over every screen and under alerts, banners and sheets.
 class TouchShell : public UiShell, private Nav, private Drawer::Host, private AppDrawer::Host,
-                   private LockScreen::Host {
+                   private LockScreen::Host, private Overlays::Host {
 public:
   // panel is the variant's driver for the same LGFX device: it owns panel
   // sleep and the backlight. setup starts in the first-boot steps.
@@ -131,17 +133,10 @@ private:
   AppDrawer _appDrawer;
   lv_obj_t* _appDrawerScrim = nullptr;
   bool _backToDrawer = false;   // the open app came from the app drawer
-  lv_obj_t* _bar = nullptr;
-  // The bar's left side: the node name on Home, which has the big clock,
-  // the time everywhere else.
-  lv_obj_t* _barName = nullptr;
-  lv_obj_t* _barTime = nullptr;
-  lv_obj_t* _barIcons = nullptr;
-  lv_obj_t* _barBattery = nullptr;
-  // The bar takes the on-image ink while it lies on Home's wallpaper, which
-  // a sheet coming far enough over it ends.
-  bool _barOnImage = false;
+  StatusBar _bar;
+  Overlays _overlays;
   int32_t _drawerOffset = 0;
+  int32_t _drawerHeight = 0;
   int32_t _appOffset = 0;
   int32_t _appHeight = 0;
   MessagesScreen _messagesScreen;
@@ -226,18 +221,9 @@ private:
   } _text = {};
 
   lv_obj_t* _screen = nullptr;
-  lv_obj_t* _banner = nullptr;
-  ConvoKey _bannerKey = {};
-  lv_obj_t* _toast = nullptr;
   bool _replace = false;
-  lv_obj_t* _modal = nullptr;
-  ClockEvent _modalClock = ClockEvent::None;
+  ClockEvent _ringing = ClockEvent::None;   // what the alert that is up rings for
   ClockRinger _ringer;
-  ConfirmFn _confirmFn = nullptr;
-  void* _confirmCtx = nullptr;
-  lv_obj_t* _sheet = nullptr;
-  PickFn _sheetPick = nullptr;
-  void* _sheetCtx = nullptr;
 #ifdef MISHMESH_TOUCH_ROTATION
   int _rotApplied = 0;   // what the panel is turned to; the pref can run ahead
   bool _rotQueued = false;
@@ -257,13 +243,11 @@ private:
   void focusTop();
   void showSplash(bool setup);
   bool inSetup() const { return _depth > 1 && _stack[1] == ScreenId::Setup; }
-  void buildBar();
-  void showBar(bool shown);
   // refit: judge the bar against the picture again even if nothing else changed.
   void barInk(bool refit = false);
   void fitInk();
   void hideUnderSheets();
-  void fillIndicators();
+  void sheetsMoved();
   void push(ScreenId id, bool keepBelow = false);
   void pop();
   void leaving(ScreenId id);
@@ -276,23 +260,22 @@ private:
   lv_obj_t* buildHome();
   void pressTarget(lv_obj_t* obj, lv_event_cb_t onClick);
   bool pulled() const;
-  void closeBanner();
   void jumpToChat(const ConvoKey& k);
-  void showModal(const char* title, const char* body, ClockEvent clock, const char* action = nullptr);
-  void closeModal();
-  void closeSheet();
   void unlocked() override {
-    showBar(true);
+    _bar.show(true);
     focusTop();
     _wallpaperUpload.resume();
   }
+  void overlaysChanged() override { focusTop(); }
+  void dialogClosed() override;
+  void bannerTapped(const ConvoKey& k) override;
   void lockBack() override { sleep(millis()); }
 
   void back(int levels = 1) override;
   void replace() override { _replace = true; }
   void drawerOpened(lv_obj_t* scrim) override;
   void drawerClosed() override;
-  void drawerMoved(int32_t offset) override;
+  void drawerMoved(int32_t offset, int32_t height) override;
   void appDrawerOpened(lv_obj_t* scrim) override;
   void appDrawerClosed() override;
   void appDrawerMoved(int32_t offset, int32_t height) override;
@@ -300,10 +283,12 @@ private:
   void themeChanged() override;
   void changed() override { refreshState(); }
   void alert(const char* title, const char* body) override;
-  void toast(const char* text) override;
+  void toast(const char* text) override { _overlays.toast(text); }
   void openCompose(const ConvoKey& k, const char* seed) override;
   void openPath(const ConvoKey& k, int msgIndex) override;
-  void openSheet(const char* const* rows, int n, PickFn pick, void* ctx, int checked = -1) override;
+  void openSheet(const char* const* rows, int n, PickFn pick, void* ctx, int checked = -1) override {
+    _overlays.openSheet(rows, n, pick, ctx, checked);
+  }
   void openChatSettings(const ConvoKey& k) override;
   void openMessagesSettings() override;
   void openShare(const ConvoKey& k) override;
@@ -336,7 +321,9 @@ private:
   void setWallpaper(WallpaperChoice c) override;
   void openWallpaperUpload() override { push(ScreenId::WallpaperUpload); }
   void confirm(const char* title, const char* body, const char* action, ConfirmFn fn,
-               void* ctx) override;
+               void* ctx) override {
+    _overlays.confirm(title, body, action, fn, ctx);
+  }
 #ifdef MISHMESH_FRAME_PROFILE
   void pollDevSerial();
   bool devOpen(const char* line);
@@ -350,7 +337,6 @@ private:
 
   static void readBack(lv_indev_t* indev, lv_indev_data_t* data);
   static void stateTick(lv_timer_t* t);
-  static void indicatorsChanged(lv_observer_t* o, lv_subject_t* s);
   static void screenBack(lv_event_t* e);
   static void screenDeleted(lv_event_t* e);
   static void openMessages(lv_event_t* e);
@@ -358,16 +344,7 @@ private:
   static void shortcutClicked(lv_event_t* e);
   void openApp(apps::App app);
   static void backClicked(lv_event_t* e);
-  static void bannerClicked(lv_event_t* e);
-  static void bannerBack(lv_event_t* e);
-  static void bannerDeleted(lv_event_t* e);
-  static void toastDeleted(lv_event_t* e);
   static void topResized(lv_event_t* e);
-  static void modalDismiss(lv_event_t* e);
-  static void confirmClicked(lv_event_t* e);
-  static void sheetRowClicked(lv_event_t* e);
-  static void sheetDismiss(lv_event_t* e);
-  static void sheetDeleted(lv_event_t* e);
 };
 
 }  // namespace touch

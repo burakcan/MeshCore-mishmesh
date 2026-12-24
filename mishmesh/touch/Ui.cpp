@@ -743,6 +743,13 @@ lv_obj_t* fillPill(lv_obj_t* parent, bool calm) {
   return p;
 }
 
+lv_obj_t* pullHandle(lv_obj_t* parent) {
+  lv_obj_t* h = box(parent);
+  lv_obj_add_style(h, theme::style(theme::Style::SwitchTrack), 0);
+  lv_obj_set_size(h, 36, 4);
+  return h;
+}
+
 lv_obj_t* scrim() {
   lv_obj_t* s = box(lv_layer_top());
   lv_obj_set_size(s, LV_PCT(100), LV_PCT(100));

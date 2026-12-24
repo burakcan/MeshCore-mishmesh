@@ -19,7 +19,6 @@ using theme::Type;
 static const int ICON = 64;
 static const int GLYPH = 32;
 static const int BADGE_H = 16;
-static const int HANDLE_W = 36;
 
 static const int32_t COLS[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
 static const int32_t TALL_COLS[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
@@ -46,10 +45,7 @@ void AppDrawer::begin(Host* host) {
   // On the holder, which a launch carries along with Home's own picture.
   wallpaperBackdrop(_fill, _holder, true);
 
-  lv_obj_t* handle = box(_panel);
-  lv_obj_add_style(handle, theme::style(Style::SwitchTrack), 0);
-  lv_obj_set_size(handle, HANDLE_W, 4);
-  lv_obj_set_style_margin_top(handle, theme::space(2), 0);
+  lv_obj_set_style_margin_top(pullHandle(_panel), theme::space(2), 0);
 
   _grid = box(_panel);
   lv_obj_set_size(_grid, LV_PCT(100), LV_SIZE_CONTENT);

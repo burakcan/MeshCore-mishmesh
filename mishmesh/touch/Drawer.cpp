@@ -22,7 +22,6 @@ static const int DOT = 32;
 static const int DOT_TALL = 26;
 static const int ROUND = 38;
 static const int SLIDER_H = 38;
-static const int HANDLE_W = 36;
 static const uint32_t FLASH_MS = 2000;
 
 // Children of a pill, and of its text, in the order pill() creates them.
@@ -108,9 +107,7 @@ void Drawer::fillPanel() {
   arrange();
 
   // The handle says the panel can be pushed back up.
-  lv_obj_t* handle = box(_panel);
-  lv_obj_add_style(handle, theme::style(Style::SwitchTrack), 0);
-  lv_obj_set_size(handle, HANDLE_W, 4);
+  pullHandle(_panel);
 }
 
 void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* snd, DisplayDriver* panel,
@@ -119,15 +116,6 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
   _snd = snd;
   _display = panel;
   _host = host;
-  lv_obj_t* top = lv_layer_top();
-
-  // At the top edge, between the status bar's left text and icons: a hint
-  // that the bar pulls down.
-  _hint = box(statusBar);
-  lv_obj_add_flag(_hint, (lv_obj_flag_t)(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_FLOATING));
-  lv_obj_add_style(_hint, theme::style(Style::SwitchTrack), 0);
-  lv_obj_set_size(_hint, HANDLE_W, 4);
-  lv_obj_align(_hint, LV_ALIGN_TOP_MID, 0, 3 - lv_obj_get_style_pad_top(statusBar, LV_PART_MAIN));
 
   buildPanel();
   fillPanel();
@@ -138,7 +126,7 @@ void Drawer::begin(lv_obj_t* statusBar, AppServices* app, sound::SoundEngine* sn
   lv_obj_move_foreground(statusBar);
 
   pullFrom(statusBar);
-  lv_obj_add_event_cb(top, layerResized, LV_EVENT_SIZE_CHANGED, this);
+  lv_obj_add_event_cb(lv_layer_top(), layerResized, LV_EVENT_SIZE_CHANGED, this);
 }
 
 void Drawer::pullFrom(lv_obj_t* obj) { _sheet.pullFrom(obj); }
@@ -356,9 +344,7 @@ void Drawer::brightnessChanged(lv_event_t* e) {
 // tiles only refresh while the panel is out.
 void Drawer::moved(void* ctx, int32_t offset, int32_t height) {
   Drawer* d = (Drawer*)ctx;
-  d->_hintOwn = (lv_opa_t)(LV_OPA_COVER - pull::scrimOpa(offset, height, LV_OPA_COVER));
-  d->showHint();
-  d->_host->drawerMoved(offset);
+  d->_host->drawerMoved(offset, height);
   bool shown = offset > 0;
   if (shown == d->_shown) return;
   d->_shown = shown;
@@ -368,20 +354,6 @@ void Drawer::moved(void* ctx, int32_t offset, int32_t height) {
   } else {
     lv_timer_pause(d->_timer);
   }
-}
-
-// The app drawer rising takes the hint away too; the bar cannot pull while
-// it is out.
-void Drawer::coverHint(int32_t offset, int32_t height) {
-  _hintCover = (lv_opa_t)(LV_OPA_COVER - pull::scrimOpa(offset, height, LV_OPA_COVER));
-  showHint();
-}
-
-// The app drawer is built first and reports its offset before the bar's
-// hint exists.
-void Drawer::showHint() {
-  if (_hint == nullptr) return;
-  lv_obj_set_style_opa(_hint, _hintOwn < _hintCover ? _hintOwn : _hintCover, 0);
 }
 
 void Drawer::sheetOpened(PullSheet*, lv_obj_t* scrim) { _host->drawerOpened(scrim); }

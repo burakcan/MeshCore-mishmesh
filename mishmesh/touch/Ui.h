@@ -187,6 +187,9 @@ lv_obj_t* wheel(lv_obj_t* parent, const char* options, int visibleRows);
 
 lv_obj_t* fillPill(lv_obj_t* parent, bool calm);
 
+// The short bar that says a panel can be pulled.
+lv_obj_t* pullHandle(lv_obj_t* parent);
+
 // Full-screen dimmer on the top layer, swallowing touches behind it.
 lv_obj_t* scrim();
 
