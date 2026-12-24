@@ -35,13 +35,15 @@ void TimerTab::buildIdle(lv_obj_t* body) {
   // Six chips are too narrow for their labels at 240: two lines of three.
   bool tall = portrait();
   lv_obj_set_flex_flow(presets, tall ? LV_FLEX_FLOW_ROW_WRAP : LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(presets, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_set_style_pad_column(presets, theme::space(2), 0);
   lv_obj_set_style_pad_row(presets, theme::space(2), 0);
   for (int i = 0; i < PRESETS; i++) {
     _chips[i] = chip(presets, PRESET_LABELS[i], preset, this);
     lv_obj_set_user_data(_chips[i], (void*)(intptr_t)i);
-    if (tall) lv_obj_set_width(_chips[i], LV_PCT(30));
-    lv_obj_set_flex_grow(_chips[i], 1);
+    // A growing item gives up its width, and with it the wrap.
+    if (tall) lv_obj_set_width(_chips[i], LV_PCT(31));
+    else lv_obj_set_flex_grow(_chips[i], 1);
     lv_obj_set_height(_chips[i], 32);
   }
 

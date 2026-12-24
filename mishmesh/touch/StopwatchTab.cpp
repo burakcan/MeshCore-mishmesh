@@ -50,11 +50,11 @@ void StopwatchTab::build(lv_obj_t* body) {
   lv_obj_t* actions = box(left);
   lv_obj_set_size(actions, LV_PCT(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(actions, theme::space(3), 0);
+  lv_obj_set_style_pad_column(actions, theme::space(2), 0);
   _secondary = actionButton(actions, Icon::Flag, "Lap", false, lapOrReset, this);
-  lv_obj_set_flex_grow(_secondary, 1);
+  lv_obj_set_flex_grow(_secondary, 5);
   _primary = actionButton(actions, Icon::Play, "Start", true, toggle, this);
-  lv_obj_set_flex_grow(_primary, 1);
+  lv_obj_set_flex_grow(_primary, 6);   // "Resume" is tight beside the laps
 
   buildLaps(row);
   _lapsShown = -1;
