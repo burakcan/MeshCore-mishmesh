@@ -9,9 +9,12 @@
 #include <helpers/BaseSerialInterface.h>
 #include <Arduino.h>
 
-#include "../AbstractUITask.h"
-#include "../NodePrefs.h"
-#include "../MyMesh.h"            // the_mesh, MyMesh::ui* hooks, ContactInfo
+#include <helpers/ui/AbstractUITask.h>
+#include <helpers/CompanionNodePrefs.h>
+#include <helpers/BaseChatMesh.h>
+#include "../DataStore.h"
+// No MyMesh.h here: it includes target.h, which includes this file. Anything
+// that needs the_mesh lives in UITask.cpp.
 
 #ifdef MISHMESH_TOUCH_UI
   #include <mishmesh/touch/TouchShell.h>
@@ -197,12 +200,15 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
 #endif
 
 public:
-  UITask(mesh::MainBoard* board, MultiSerialInterface* interfaceManager)
-      : AbstractUITask(board, interfaceManager),
-        _display(nullptr), _sensors(nullptr), _node_prefs(nullptr),
+  // The variant's target.cpp constructs this; begin() supplies the rest.
+  UITask(mesh::MainBoard* board, DisplayDriver* display)
+      : AbstractUITask(board),
+        _display(display), _sensors(nullptr), _node_prefs(nullptr),
         _shell(nullptr), _batt_mv(0), _batt_sampled_at(0) {}
 
-  void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs);
+  void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs,
+             MultiSerialInterface* interfaceManager, BaseChatMesh* mesh, uint32_t ble_pin,
+             const char* ver, const char* build_date);
   void makeRoomForContacts();      // called by contactsSaveHook, before a contacts save
 
   // one-shot boot splash drawn from setup() before any applet exists;
@@ -215,22 +221,10 @@ public:
   uint32_t epochSeconds() const override;
   bool systemStats(mishmesh::SystemStats& out) const override;
   bool airtimeStats(mishmesh::AirtimeStats& out) const override;
-  void factoryReset(bool keepIdentity) override { the_mesh.uiFactoryReset(keepIdentity); }
-  void selfPublicKeyHex(char* out, size_t cap, int bytes) const override {
-    if (!out || !cap) return;
-    if (bytes < 1) bytes = 1;
-    if ((size_t)(2 * bytes + 1) > cap) bytes = (int)((cap - 1) / 2);
-    mesh::Utils::toHex(out, the_mesh.self_id.pub_key, bytes);
-  }
-  void markOnboardingComplete() override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (p) { p->onboarding_state = 2; the_mesh.savePrefs(); }
-  }
-  void resetOnboarding() override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (p) { p->onboarding_state = 1; the_mesh.savePrefs(); }   // IN_PROGRESS: gate re-shows the wizard
-    _board->reboot();   // does not return
-  }
+  void factoryReset(bool keepIdentity) override;
+  void selfPublicKeyHex(char* out, size_t cap, int bytes) const override;
+  void markOnboardingComplete() override;
+  void resetOnboarding() override;
   // BLE capability is a build-time fact: deriving it from runtime state
   // (pin/enable) made the Bluetooth settings entry vanish when BLE was
   // toggled off. Serial/USB builds have no BLE at all, so tile/entry hide.
@@ -243,16 +237,8 @@ public:
   mishmesh::SdCard* sdCard() override { return &_sd; }
 #endif
 #ifdef MISHMESH_TOUCH_UI
-  uint8_t wallpaperIndex() const override {
-    const NodePrefs* p = the_mesh.getNodePrefs();
-    return p ? p->wallpaper : 0;
-  }
-  void setWallpaperIndex(uint8_t i) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p || p->wallpaper == i) return;
-    p->wallpaper = i;
-    the_mesh.savePrefs();
-  }
+  uint8_t wallpaperIndex() const override;
+  void setWallpaperIndex(uint8_t i) override;
 #endif
 #if defined(MISHMESH_TOUCH_UI) && defined(MISHMESH_TOUCH_ROTATION)
   bool rotationSupported() const override { return true; }
@@ -270,34 +256,13 @@ public:
   // Gate on enabled: the USB serial's isConnected() is a hardwired `true`,
   // and even on BLE a stale connection flag must not outlive a disable.
   bool bleConnected() const override { return isBluetoothEnabled() && hasConnection(); }
-  uint32_t blePin()   const override { return the_mesh.getBLEPin(); }
-  void setBleEnabled(bool on) override {
-    if (on) enableBluetooth(); else disableBluetooth();
-    // Persist so the choice survives reboot; startInterface() re-enables the
-    // link on every boot, so UITask::begin() re-applies this on startup.
-    if (_node_prefs) { _node_prefs->ble_enabled = on ? 1 : 0; the_mesh.savePrefs(); }
-  }
-  bool sendAdvert(bool flood) override { return the_mesh.sendSelfAdvert(flood); }
-  bool shareLocationInAdvert() const override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    return p && p->advert_loc_policy == ADVERT_LOC_SHARE;
-  }
-  void setShareLocationInAdvert(bool on) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->advert_loc_policy = on ? ADVERT_LOC_SHARE : ADVERT_LOC_NONE;
-    the_mesh.savePrefs();
-  }
-  uint8_t pathHashMode() const override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    return p ? p->path_hash_mode : 0;
-  }
-  void setPathHashMode(uint8_t mode) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p || mode > 2) return;               // mode 3 reserved
-    p->path_hash_mode = mode;
-    the_mesh.savePrefs();
-  }
+  uint32_t blePin()   const override;
+  void setBleEnabled(bool on) override;
+  bool sendAdvert(bool flood) override;
+  bool shareLocationInAdvert() const override;
+  void setShareLocationInAdvert(bool on) override;
+  uint8_t pathHashMode() const override;
+  void setPathHashMode(uint8_t mode) override;
   int batteryCalPercent() const override { return mishmesh::uiPrefs().battCalPercent(); }
   void previewBatteryCalibration(int pct) override {
     if (pct < 50) pct = 50; else if (pct > 150) pct = 150;
@@ -308,22 +273,11 @@ public:
     mishmeshBatteryCalFactor = mishmesh::uiPrefs().battCalPercent() / 100.0f;
   }
   uint16_t batteryMillivoltsLive() const override { return getBattMilliVolts(); }
-  void setSoundVolume(uint8_t level) override {
-    _sound.setVolume((mishmesh::sound::VolumeLevel)level);
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->sound_volume = level;
-    the_mesh.savePrefs();
-  }
+  void setSoundVolume(uint8_t level) override;
   uint8_t notifyTone(bool channel) const override {
     return _node_prefs ? (channel ? _node_prefs->notify_tone_ch : _node_prefs->notify_tone_dm) : 0;
   }
-  void setNotifyTone(bool channel, uint8_t encoded) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    if (channel) p->notify_tone_ch = encoded; else p->notify_tone_dm = encoded;
-    the_mesh.savePrefs();
-  }
+  void setNotifyTone(bool channel, uint8_t encoded) override;
   bool radioConfig(mishmesh::RadioConfig& out) const override {
     if (!_node_prefs) return false;
     out.freqMhz    = _node_prefs->freq;
@@ -334,36 +288,18 @@ public:
     out.repeater   = _node_prefs->isRepeatEn();
     return true;
   }
-  int8_t txPowerMax() const override { return the_mesh.uiTxPowerMax(); }
+  int8_t txPowerMax() const override;
   const mishmesh::TxPaTable* txPaTable() const override;
-  void setRadioConfig(const mishmesh::RadioConfig& c) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->freq = c.freqMhz; p->bw = c.bwKhz; p->sf = c.sf; p->cr = c.cr;
-    p->tx_power_dbm = c.txPowerDbm;
-    // Off-grid repeat only where the frequency is a permitted repeat band.
-    bool allowRepeat = c.repeater &&
-        the_mesh.uiIsValidRepeatFreq((uint32_t)(c.freqMhz * 1000.0f + 0.5f));
-    p->setRepeatEn(allowRepeat);
-    the_mesh.savePrefs();
-    the_mesh.uiApplyRadioParams();   // live, no reboot
-  }
+  void setRadioConfig(const mishmesh::RadioConfig& c) override;
   bool repeaterMode() const override {
     return _node_prefs && _node_prefs->isRepeatEn();
   }
   float savedRepeatFreq() const override {
     return _node_prefs ? _node_prefs->repeat_saved_freq : 0.0f;
   }
-  void setSavedRepeatFreq(float f) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->repeat_saved_freq = f;
-    the_mesh.savePrefs();
-  }
-  int repeatFreqCount() const override { return the_mesh.uiRepeatFreqCount(); }
-  float repeatFreqMhz(int i) const override {
-    return (float)the_mesh.uiRepeatFreqKhz(i) / 1000.0f;
-  }
+  void setSavedRepeatFreq(float f) override;
+  int repeatFreqCount() const override;
+  float repeatFreqMhz(int i) const override;
   int16_t tzOffsetMinutes() const override {
     if (!_node_prefs) return 0;
     int16_t fixed = (int16_t)_node_prefs->tz_quarter_hours * 15;
@@ -376,39 +312,16 @@ public:
     }
     return _tzCacheOff;
   }
-  void setTzOffsetMinutes(int16_t m) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    if (m < -720) m = -720; else if (m > 840) m = 840;
-    p->tz_quarter_hours = (int8_t)(m / 15);
-    p->tz_city_index = -1;         // raw offset = custom
-    _tzCacheMin = 0xFFFFFFFFu;     // invalidate memo
-    the_mesh.savePrefs();
-  }
+  void setTzOffsetMinutes(int16_t m) override;
   const char* rtcChip() const override;   // defined in UITask.cpp (touches rtc_clock)
   int tzCityIndex() const override {
     return _node_prefs ? _node_prefs->tz_city_index : -1;
   }
-  void setTzCity(int cityIndex) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    if (cityIndex < 0 || cityIndex >= mishmesh::worldCityCount()) return;   // reject garbage
-    p->tz_city_index = (int8_t)cityIndex;
-    int16_t off = mishmesh::worldCityOffsetNow(cityIndex, epochSeconds());
-    if (off < -720) off = -720; else if (off > 840) off = 840;
-    p->tz_quarter_hours = (int8_t)(off / 15);   // keep the fixed-offset fallback in sync
-    _tzCacheMin = 0xFFFFFFFFu;
-    the_mesh.savePrefs();
-  }
+  void setTzCity(int cityIndex) override;
   bool timeFormat12h() const override {
     return _node_prefs ? _node_prefs->time_fmt_12h != 0 : false;
   }
-  void setTimeFormat12h(bool on) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->time_fmt_12h = on ? 1 : 0;
-    the_mesh.savePrefs();
-  }
+  void setTimeFormat12h(bool on) override;
   bool autoTimeSync() const override {
     return _node_prefs ? _node_prefs->manual_time_set == 0 : true;
   }
@@ -417,55 +330,26 @@ public:
   uint8_t dateFormat() const override {
     return _node_prefs ? _node_prefs->date_format : 0;
   }
-  void setDateFormat(uint8_t f) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->date_format = (f <= 2) ? f : 0;
-    the_mesh.savePrefs();
-  }
+  void setDateFormat(uint8_t f) override;
   uint8_t screenSleepIndex() const override {
     return (uint8_t)mishmesh::screenSleepStoredToIndex(_node_prefs ? _node_prefs->screen_sleep : 0);
   }
-  void setScreenSleepIndex(uint8_t idx) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->screen_sleep = mishmesh::screenSleepIndexToStored(idx);
-    the_mesh.savePrefs();
-    if (_shell) _shell->setAutoOffMillis(mishmesh::screenSleepMillis(idx));   // live
-  }
+  void setScreenSleepIndex(uint8_t idx) override;
   bool sleepScreenSupported() const override { return _display && _display->isEink(); }
   uint8_t sleepScreenIndex() const override {
     uint8_t s = _node_prefs ? _node_prefs->sleep_screen : 0;
     return s < mishmesh::SLEEP_SCREEN_COUNT ? s : 0;
   }
-  void setSleepScreenIndex(uint8_t idx) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->sleep_screen = idx < mishmesh::SLEEP_SCREEN_COUNT ? idx : 0;
-    the_mesh.savePrefs();
-    if (_shell) _shell->setSleepScreen(p->sleep_screen);   // live
-  }
+  void setSleepScreenIndex(uint8_t idx) override;
   uint8_t sleepOrientation() const override {
     uint8_t s = _node_prefs ? _node_prefs->sleep_rotation : 0;
     return s < mishmesh::SLEEP_ORIENT_COUNT ? s : 0;
   }
-  void setSleepOrientation(uint8_t idx) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->sleep_rotation = idx < mishmesh::SLEEP_ORIENT_COUNT ? idx : 0;
-    the_mesh.savePrefs();
-    if (_shell) _shell->setSleepOrientation(p->sleep_rotation);   // live
-  }
+  void setSleepOrientation(uint8_t idx) override;
   uint8_t wakeHomeIndex() const override {
     return (uint8_t)mishmesh::wakeHomeStoredToIndex(_node_prefs ? _node_prefs->wake_home : 0);
   }
-  void setWakeHomeIndex(uint8_t idx) override {
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return;
-    p->wake_home = mishmesh::wakeHomeIndexToStored(idx);
-    the_mesh.savePrefs();
-    if (_shell) _shell->setWakeHomeMillis(mishmesh::wakeHomeMillis(idx));   // live
-  }
+  void setWakeHomeIndex(uint8_t idx) override;
   bool screenBrightnessSupported() const override { return _display && _display->supportsBrightness(); }
   uint8_t screenBrightnessIndex() const override {
     uint8_t s = _node_prefs ? _node_prefs->screen_brightness : 0;
@@ -473,17 +357,7 @@ public:
   }
   void setScreenBrightnessIndex(uint8_t idx) override;
   void previewScreenBrightnessIndex(uint8_t idx) override;
-  bool setNodeName(const char* name) override {
-    if (!mishmesh::isValidNodeName(name)) return false;
-    NodePrefs* p = the_mesh.getNodePrefs();
-    if (!p) return false;
-    size_t n = strlen(name);
-    if (n > sizeof(p->node_name) - 1) n = sizeof(p->node_name) - 1;
-    memcpy(p->node_name, name, n);
-    p->node_name[n] = 0;
-    the_mesh.savePrefs();
-    return true;
-  }
+  bool setNodeName(const char* name) override;
   bool gpsSupported() const override {
     return _sensors && _sensors->getSettingByKey("gps") != nullptr;
   }
@@ -491,12 +365,7 @@ public:
     const char* v = _sensors ? _sensors->getSettingByKey("gps") : nullptr;
     return v && strcmp(v, "1") == 0;
   }
-  void setGpsEnabled(bool on) override {
-    if (!_sensors) return;
-    _sensors->setSettingValue("gps", on ? "1" : "0");
-    NodePrefs* p = the_mesh.getNodePrefs();     // persist like ui-tiny does
-    if (p) { p->gps_enabled = on ? 1 : 0; the_mesh.savePrefs(); }
-  }
+  void setGpsEnabled(bool on) override;
   bool gpsHasFix() const override {
     LocationProvider* lp = _sensors ? _sensors->getLocationProvider() : nullptr;
     return lp && gpsEnabled() && lp->isValid();
@@ -568,7 +437,7 @@ public:
   int removeNonFavourites() override;
   int removeAll() override;
 
-  // AbstractUITask / MyMesh::Listener
+  // AbstractUITask / MeshEventListener
   void onMessageRecv(mesh::Packet* pkt, const ContactInfo& from, uint8_t txt_type,
                      uint32_t sender_timestamp, const char* text) override;
   void onChannelMessageRecv(mesh::Packet* pkt, ChannelDetails& channel_details, const char* text) override;

@@ -15,9 +15,7 @@ class DisplayDriver {
   int _w, _h;
 protected:
   DisplayDriver(int w, int h) { _w = w; _h = h; }
-  // [mishmesh] a driver that magnifies the UI reports a smaller logical canvas
   void setLogicalSize(int w, int h) { _w = w; _h = h; }
-  // [/mishmesh]
 public:
   //enum Color { DARK=0, LIGHT, RED, GREEN, BLUE, YELLOW, ORANGE }; // on b/w screen, colors will be !=0 synonym of light
   // [mishmesh] mishmesh draws in these semantic colors and resolves them to the
@@ -32,6 +30,7 @@ public:
   virtual bool isOn() = 0;
   virtual bool isEink() { return false; } // default to non-eink, override in eink drivers
   virtual void forceFullRefresh() {} // next refresh will be full for eink
+  virtual void setBusyHook(void (*hook)()) {} // eink: hook is called repeatedly while waiting for panel refresh
   // [mishmesh] optional panel brightness (contrast); default unsupported
   virtual bool supportsBrightness() const { return false; }
   virtual void setBrightness(uint8_t value) { (void)value; }
@@ -59,7 +58,9 @@ public:
   virtual void setRetainImageWhenOff(bool retain) { (void)retain; }
   // [/mishmesh]
   virtual void turnOn() = 0;
+  virtual void turnOn(int max_partial) { turnOn(); }
   virtual void turnOff() = 0;
+  virtual void turnOff(bool blank) { turnOff(); }
   virtual void clear() = 0;
   virtual void startFrame(ColorVal bkg = UIColor::window_bkg) = 0;
   virtual void setTextSize(int sz) = 0;

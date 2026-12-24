@@ -2,14 +2,13 @@
 
 #include <Arduino.h>
 
-// Transparent wrapper around the GNSS UART. MicroNMEA ignores GSV sentences,
+// The GNSS UART with a tap on read(). MicroNMEA ignores GSV sentences,
 // so this watches the byte stream for them and keeps a running count of
 // satellites in view, strong satellites and best SNR, which separates RF
 // faults from a receiver that only lacks sky view. It also records the
 // fix flags straight from GGA/RMC so a parser problem upstream can't hide a
 // real fix, and can hand every complete line to a logger (SD card).
-class GpsTapStream : public Stream {
-  Stream& _src;
+class GpsTapStream : public HardwareSerial {
   char _line[120];
   uint8_t _len = 0;
   struct Talker { char id[3]; uint8_t in_view; uint8_t strong; uint8_t strong_acc; unsigned long at; };
@@ -103,7 +102,7 @@ public:
   bool echo = false;                          // mirror raw NMEA to USB Serial
   void (*on_line)(const char* line) = NULL;   // complete-sentence hook (e.g. SD log)
 
-  explicit GpsTapStream(Stream& src) : _src(src) {}
+  explicit GpsTapStream(int uart_nr) : HardwareSerial(uart_nr) {}
 
   int satsInView() const {
     int n = 0;
@@ -125,15 +124,9 @@ public:
   int  ggaUsed() const { return _gga_used; }
   char rmcStatus() const { return _rmc_status; }
 
-  // Stream interface: pass-through with a tap on read()
-  int available() override { return _src.available(); }
-  int peek() override { return _src.peek(); }
   int read() override {
-    int c = _src.read();
+    int c = HardwareSerial::read();
     if (c >= 0) feed(c);
     return c;
   }
-  void flush() override { _src.flush(); }
-  size_t write(uint8_t b) override { return _src.write(b); }
-  size_t write(const uint8_t* buf, size_t n) override { return _src.write(buf, n); }
 };
