@@ -4,8 +4,8 @@ permissions:
   contents: write
 
 # Tag a commit `mishmesh-v<version>` (e.g. mishmesh-v0.9.0) to build the mishmesh
-# firmwares (Wio Tracker L1, L1 E-Ink and GAT562 30S Mesh Kit, BLE + USB) and
-# publish a GitHub Release with the .uf2s.
+# firmwares (Wio Tracker L1, L1 E-Ink, L2 and GAT562 30S Mesh Kit, BLE + USB) and
+# publish a GitHub Release with the .uf2s, or for the L2 the .bins.
 # Or run manually from the Actions tab (uploads artifacts, no release).
 #
 # Official builds include the licensed EmojiMania glyphs, restored from the
@@ -53,6 +53,8 @@ jobs:
           WioTrackerL1Eink_companion_radio_usb_mishmesh
           GAT562_30S_Mesh_Kit_companion_radio_ble_mishmesh
           GAT562_30S_Mesh_Kit_companion_radio_usb_mishmesh
+          Wio_Tracker_L2_companion_radio_ble_mishmesh
+          Wio_Tracker_L2_companion_radio_usb_mishmesh
 
       - name: Upload Workflow Artifacts
         uses: actions/upload-artifact@v7
