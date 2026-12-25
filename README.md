@@ -144,6 +144,13 @@ the Cyrillic ranges and `preview_fonts.py` to render review sheets. Open
 `font_editor.html` directly from disk to edit `Body.c`, `Subtitle.c`, or
 `Caption.c`; the single-file editor does not require a web server.
 
+### Thanks
+
+To [@njbuch](https://github.com/njbuch) for the ideas in
+[mishmesh-simulator](https://github.com/njbuch/mishmesh-simulator), which runs the
+button UI in a desktop window on Linux and WSL. It is handy for trying a change
+without a radio.
+
 ### AI disclosure
 
 It's mixed. I use AI a lot at work. Side projects are a way for me to keep my
