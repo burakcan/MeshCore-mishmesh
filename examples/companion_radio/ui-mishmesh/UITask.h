@@ -114,6 +114,7 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
     void clearConvo(const mishmesh::ConvoKey& k) override;
     void deleteConvo(const mishmesh::ConvoKey& k) override;
     void markUnread(const mishmesh::ConvoKey& k) override;
+    void markAllRead() override;
     uint32_t seq() const override;
     bool sendText(const mishmesh::ConvoKey& k, const char* text) override;
     int  region(const mishmesh::ConvoKey& k, char* dst, int cap) const override;

@@ -82,6 +82,7 @@ public:
   void clearConvo(const ConvoKey& key);    // empties messages, keeps the chat in the list
   void deleteConvo(const ConvoKey& key);   // empties messages AND removes the chat
   void markUnread(const ConvoKey& key);
+  void markAllRead();
   void markNotifiable(const ConvoKey& key);
   void ensureChannel(uint8_t channelIdx);
 

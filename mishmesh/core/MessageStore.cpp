@@ -941,6 +941,10 @@ void MessageStore::markUnread(const ConvoKey& key) {
   c.unread = 1; _seq++;
 }
 
+void MessageStore::markAllRead() {
+  if (_index.markAllRead()) _seq++;
+}
+
 void MessageStore::markNotifiable(const ConvoKey& key) {
   int ci = _index.find(key);
   if (ci < 0) return;

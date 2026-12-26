@@ -139,6 +139,16 @@ void ConvoIndex::markDirectLogsStale() {
     if (_convos[i].key.type == 0) _convos[i].staleBytes = _convos[i].logBytes;
 }
 
+bool ConvoIndex::markAllRead() {
+  bool changed = false;
+  for (int i = 0; i < _count; i++) {
+    if (_convos[i].unread || _convos[i].notifyUnread) changed = true;
+    _convos[i].unread = 0;
+    _convos[i].notifyUnread = 0;
+  }
+  return changed;
+}
+
 uint16_t ConvoIndex::totalUnread() const {
   uint32_t t = 0;
   for (int i = 0; i < _count; i++) t += _convos[i].unread;

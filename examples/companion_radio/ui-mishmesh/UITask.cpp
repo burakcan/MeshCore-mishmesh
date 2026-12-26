@@ -1331,6 +1331,7 @@ void UITask::MsgSvc::deleteConvo(const mishmesh::ConvoKey& k) {
   store->deleteConvo(k);
 }
 void UITask::MsgSvc::markUnread(const mishmesh::ConvoKey& k) { store->markUnread(k); }
+void UITask::MsgSvc::markAllRead() { store->markAllRead(); }
 uint32_t UITask::MsgSvc::seq() const { return store->seq(); }
 
 // Per-chat region storage key: "rgc<idx>" for channels, "rg_<12 hex>" for DMs

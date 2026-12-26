@@ -210,7 +210,7 @@ bool MessagesApplet::onInput(InputEvent ev) {
     ConvoView v;
     if (_svc && _svc->getConvo(_list.selected(), v)) {
       _menuKey = v.key;
-      _chatMenu.setTarget(v.key);
+      _chatMenu.setTarget(v.key, _svc->totalUnread() > 0);
       _chatMenu.reset();
       refreshRegion();
       _menuOpen = true;

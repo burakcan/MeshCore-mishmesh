@@ -64,6 +64,7 @@ struct FakeChats : MessagesService {
   void clearConvo(const ConvoKey&) override {}
   void deleteConvo(const ConvoKey&) override {}
   void markUnread(const ConvoKey&) override {}
+  void markAllRead() override {}
   bool sendText(const ConvoKey&, const char*) override { return false; }
   uint32_t seq() const override { return 1; }
 };

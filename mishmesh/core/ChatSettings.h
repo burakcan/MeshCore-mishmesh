@@ -6,12 +6,15 @@
 namespace mishmesh {
 
 // Per-chat settings both UIs offer, in the order both show them:
-// Region, Notifications, [Share], Clear chat, Mark unread, Delete chat.
+// Region, Notifications, [Share], Clear chat, Mark unread, [Mark all read],
+// Delete chat. The all-chats row belongs to menus opened from the chat list.
 struct ChatActions {
-  enum Action : uint8_t { Region, Notify, Share, Clear, MarkUnread, Delete };
+  enum Action : uint8_t { Region, Notify, Share, Clear, MarkUnread, Delete, MarkAllRead };
   bool isChannel;
-  explicit ChatActions(bool channel = false) : isChannel(channel) {}
-  int count() const { return isChannel ? 6 : 5; }
+  bool offersAllRead;
+  explicit ChatActions(bool channel = false, bool allRead = false)
+      : isChannel(channel), offersAllRead(allRead) {}
+  int count() const { return 5 + isChannel + offersAllRead; }
   Action at(int i) const;
   const char* label(int i) const;
 };

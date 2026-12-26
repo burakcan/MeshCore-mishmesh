@@ -44,6 +44,7 @@ public:
   // Everything the DM logs hold right now came from an earlier session.
   void     markDirectLogsStale();
   uint16_t totalUnread() const;
+  bool     markAllRead();            // false when nothing was unread
   uint16_t totalNotifyUnread() const;
   uint32_t totalLogBytes() const;    // sum of logBytes across all convos (for budget check)
 

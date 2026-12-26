@@ -3,13 +3,14 @@
 namespace mishmesh {
 
 ChatActions::Action ChatActions::at(int i) const {
-  Action seq[6];
+  Action seq[7];
   int n = 0;
   seq[n++] = Region;
   seq[n++] = Notify;
   if (isChannel) seq[n++] = Share;
   seq[n++] = Clear;
   seq[n++] = MarkUnread;
+  if (offersAllRead) seq[n++] = MarkAllRead;
   seq[n++] = Delete;
   return i >= 0 && i < n ? seq[i] : Delete;
 }
@@ -21,6 +22,7 @@ const char* ChatActions::label(int i) const {
     case Share: return "Share";
     case Clear: return "Clear chat";
     case MarkUnread: return "Mark unread";
+    case MarkAllRead: return "Mark all read";
     default: return "Delete chat";
   }
 }

@@ -23,7 +23,9 @@ enum { ROW_AVATAR, ROW_TEXT, ROW_META };
 enum { TEXT_NAME, TEXT_PREVIEW };
 enum { META_TIME, META_BADGE };
 
-static const char* const HELD_ROWS[] = {"Mark unread", "Chat settings", "Delete chat"};
+// With nothing unread the sheet starts at the second row.
+enum HeldRow { AllRead, Unread, Settings, Delete, HELD_COUNT };
+static const char* const HELD_ROWS[HELD_COUNT] = {"Mark all as read", "Mark unread", "Chat settings", "Delete chat"};
 
 lv_obj_t* MessagesScreen::build(MessagesService* messages, AppServices* app, Nav* nav) {
   _messages = messages;
@@ -125,17 +127,22 @@ bool MessagesScreen::rowHeld(int index) {
   ChatRow r;
   if (_messages == nullptr || !chatRowAt(*_messages, index, r)) return false;
   _heldKey = r.key;
-  _nav->openSheet(HELD_ROWS, 3, heldPicked, this);
+  _heldFirst = _messages->totalUnread() > 0 ? AllRead : Unread;
+  _nav->openSheet(HELD_ROWS + _heldFirst, HELD_COUNT - _heldFirst, heldPicked, this);
   return true;
 }
 
 void MessagesScreen::heldPicked(void* ctx, int row) {
   MessagesScreen* self = (MessagesScreen*)ctx;
   if (self->_messages == nullptr) return;
-  if (row == 0) {
+  row += self->_heldFirst;
+  if (row == AllRead) {
+    self->_messages->markAllRead();
+    self->_nav->changed();
+  } else if (row == Unread) {
     self->_messages->markUnread(self->_heldKey);
     self->_nav->changed();
-  } else if (row == 1) {
+  } else if (row == Settings) {
     self->_nav->openChatSettings(self->_heldKey);
   } else {
     self->_nav->confirm("Delete this chat?", "The chat and its messages are removed.", "Delete", deleteConfirmed,

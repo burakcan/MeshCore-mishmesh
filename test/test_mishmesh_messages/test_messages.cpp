@@ -172,6 +172,7 @@ TEST(MessagesApplet, LongPressDeletesChatFromList) {
   host.dispatch(mishmesh::InputEvent::NavDown);       // Region -> Notifications
   host.dispatch(mishmesh::InputEvent::NavDown);       // -> Clear chat
   host.dispatch(mishmesh::InputEvent::NavDown);       // -> Mark unread
+  host.dispatch(mishmesh::InputEvent::NavDown);       // -> Mark all read
   host.dispatch(mishmesh::InputEvent::NavDown);       // -> Delete chat
   host.dispatch(mishmesh::InputEvent::Select);        // arm the confirm dialog
   EXPECT_TRUE(mishmesh::messagesApplet().menuOpenForTest());   // still open, awaiting confirm
@@ -198,6 +199,37 @@ TEST(MessagesApplet, LongPressRegionOpensEditor) {
   host.dispatch(mishmesh::InputEvent::Select);       // Region -> launch keypad editor
   EXPECT_EQ(d0 + 1, host.depth());                   // keypad pushed on top
   EXPECT_TRUE(mishmesh::messagesApplet().menuOpenForTest());   // overlay stays open underneath
+}
+
+TEST(MessagesApplet, LongPressMarksEveryChatRead) {
+  FakeMessagesService svc;
+  const auto alice = mishmesh::directKey((const uint8_t*)"ALICE!");
+  const auto bob = mishmesh::directKey((const uint8_t*)"BOBBBB");
+  svc.store.appendInbound(alice, "a", 1, 1, 1, 0, nullptr, 0);
+  svc.store.appendInbound(bob, "b", 1, 2, 2, 0, nullptr, 0);
+  svc.store.markNotifiable(bob);
+  FakeDisplayDriver d;
+  mishmesh::AppletContext ctx; ctx.messages = &svc;
+  mishmesh::AppletHost host(&d, ctx);
+  host.setRoot(&mishmesh::messagesApplet());
+  host.loop(0);
+  host.dispatch(mishmesh::InputEvent::SelectLong);
+  for (int i = 0; i < 4; i++) host.dispatch(mishmesh::InputEvent::NavDown);
+  host.dispatch(mishmesh::InputEvent::Select);
+  EXPECT_FALSE(mishmesh::messagesApplet().menuOpenForTest());
+  EXPECT_EQ(0u, svc.totalUnread());
+  EXPECT_EQ(0u, svc.totalNotifyUnread());
+  EXPECT_EQ(2, svc.convoCount());
+
+  // Nothing left to read: the row is gone and Delete moves up into its place.
+  host.dispatch(mishmesh::InputEvent::SelectLong);
+  for (int i = 0; i < 4; i++) host.dispatch(mishmesh::InputEvent::NavDown);
+  host.dispatch(mishmesh::InputEvent::Select);
+  EXPECT_TRUE(mishmesh::messagesApplet().menuOpenForTest());   // asking first
+  EXPECT_EQ(2, svc.convoCount());
+  host.dispatch(mishmesh::InputEvent::Back);                   // dialog, then menu: the applet is shared
+  host.dispatch(mishmesh::InputEvent::Back);
+  EXPECT_FALSE(mishmesh::messagesApplet().menuOpenForTest());
 }
 
 // Back closes the overlay without acting.

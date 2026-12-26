@@ -383,6 +383,21 @@ TEST_F(MSFix, MarkUnreadSetsUnread) {
 // backend-based (per-chat log files + saveIndex()); the old whole-store
 // snapshot path is no longer exercised.
 
+TEST_F(MSFix, MarkAllReadClearsEveryChatOnce) {
+  s.appendInbound(dm("ALICE!"), "a", 1, 1, 1, 0, nullptr, 0);
+  s.appendInbound(dm("BOBBBB"), "b", 1, 2, 2, 0, nullptr, 0);
+  s.markNotifiable(dm("BOBBBB"));
+  uint32_t seq = s.seq();
+  s.markAllRead();
+  EXPECT_EQ(0u, s.totalUnread());
+  EXPECT_EQ(0u, s.totalNotifyUnread());
+  EXPECT_NE(seq, s.seq());
+  EXPECT_EQ(1, s.messageCount(dm("ALICE!")));
+  seq = s.seq();
+  s.markAllRead();
+  EXPECT_EQ(seq, s.seq());                      // nothing changed, nothing to save
+}
+
 TEST_F(MSFix, NotifiableCounterIndependentOfUnread) {
   s.appendInbound(dm("ALICE!"), "hi", 2, 1000, 2000, 0, nullptr, 0);
   s.appendInbound(dm("ALICE!"), "yo", 2, 1001, 2001, 0, nullptr, 0);

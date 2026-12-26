@@ -28,7 +28,10 @@ public:
 
   ChatMenu() { _model.region = _region; _model.notify = _notify; }   // point the model at our buffers once
   // Channels (k.type==1) get an extra "Share" row; direct chats don't.
-  void setTarget(const ConvoKey& k) { _key = k; _model.isChannel = (k.type == 1); }
+  // `allRead` adds the "Mark all read" row, for menus over the chat list.
+  void setTarget(const ConvoKey& k, bool allRead = false) {
+    _key = k; _model.isChannel = (k.type == 1); _model.allRead = allRead;
+  }
   // Shows `name` in the Region row's value column, or "None" when empty/null.
   void setRegion(const char* name) {
     if (name && name[0]) { copyStr(_region, sizeof(_region), name); }
@@ -88,11 +91,12 @@ private:
     const char* region = "None";     // points at the owner's _region buffer
     const char* notify = "All";      // points at the owner's _notify buffer
     bool isChannel = false;          // channels expose the extra "Share" row
-    enum Action : uint8_t { ARegion, ANotify, AShare, AClear, AMarkUnread, ADelete };
+    bool allRead = false;
+    enum Action : uint8_t { ARegion, ANotify, AShare, AClear, AMarkUnread, ADelete, AMarkAllRead };
     // Same order as ChatActions, which both UIs share.
-    Action actionAt(int i) const { return (Action)ChatActions{isChannel}.at(i); }
-    int count() const override { return ChatActions{isChannel}.count(); }
-    const char* label(int i) const override { return ChatActions{isChannel}.label(i); }
+    Action actionAt(int i) const { return (Action)ChatActions(isChannel, allRead).at(i); }
+    int count() const override { return ChatActions(isChannel, allRead).count(); }
+    const char* label(int i) const override { return ChatActions(isChannel, allRead).label(i); }
     const char* value(int i) const override {
       switch (actionAt(i)) {
         case ARegion: return region;

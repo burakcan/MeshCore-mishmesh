@@ -73,6 +73,7 @@ struct FakeMessagesService : mishmesh::MessagesService {
   void clearConvo(const mishmesh::ConvoKey& k) override { store.clearConvo(k); }
   void deleteConvo(const mishmesh::ConvoKey& k) override { store.deleteConvo(k); }
   void markUnread(const mishmesh::ConvoKey& k) override { store.markUnread(k); }
+  void markAllRead() override { store.markAllRead(); }
   std::map<std::string, std::string> regions;   // per-chat region store
   int region(const mishmesh::ConvoKey& k, char* dst, int cap) const override {
     if (dst && cap > 0) dst[0] = 0;
