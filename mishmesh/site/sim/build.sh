@@ -56,7 +56,7 @@ if [ "$1" != touch ]; then
 fi
 
 if [ "$1" != button ]; then
-  TOUCH=$(ls mishmesh/touch/*.cpp mishmesh/touch/emoji/*.cpp mishmesh/touch/fonts/*.c | grep -v -e LvPort.cpp -e ScrollShift.cpp)
+  TOUCH=$(ls mishmesh/touch/*.cpp mishmesh/touch/emoji/*.cpp mishmesh/touch/fonts/*.c | grep -v -e LvPort.cpp -e ScrollShift.cpp -e ScreenSlide.cpp)
   FLAGS="$COMMON -I examples/companion_radio/ui-mishmesh -DMISHMESH_TOUCH_UI -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I mishmesh/touch -I $LVGL -I $LVGL/src"
   compile "$OBJ/touch" "$FLAGS" $SHARED mishmesh/games/Board2048.cpp $TOUCH \
     mishmesh/applets/settings/SettingsText.cpp mishmesh/applets/settings/RadioDraft.cpp \

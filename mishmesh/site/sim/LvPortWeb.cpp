@@ -1,4 +1,5 @@
 #include "LvPort.h"
+#include "ScreenSlide.h"
 #include "ScrollShift.h"
 #include <Arduino.h>
 #include <vector>
@@ -58,6 +59,7 @@ bool lvPortSetRotation(int q) { return q == 0; }
 
 void scrollShiftBegin(lv_display_t*) {}
 void shiftOnScroll(lv_obj_t*) {}
+void screenSlidePrepare(lv_obj_t*) {}
 
 }  // namespace touch
 }  // namespace mishmesh
