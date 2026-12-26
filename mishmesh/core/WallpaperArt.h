@@ -76,6 +76,8 @@ static const int WALLPAPER_THUMB_MAX_SIDE = 96;
 const char* customWallpaperPath(bool portrait);
 const char* customWallpaperTmpPath(bool portrait);
 bool customWallpaperSizeOk(int32_t bytes, int w, int h);
+// Whether a load for w x h would find a file of the right size.
+bool hasCustomWallpaper(SdCard* sd, int w, int h);
 // Reads the file for w x h (portrait when h > w) into px, mounting the card
 // if needed. False when there is no card, no file, or its size is wrong; px
 // may then hold part of a read.

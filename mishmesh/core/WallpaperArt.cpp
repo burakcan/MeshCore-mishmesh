@@ -452,6 +452,15 @@ bool customWallpaperSizeOk(int32_t bytes, int w, int h) {
   return w > 0 && h > 0 && w <= WALLPAPER_MAX_SIDE && h <= WALLPAPER_MAX_SIDE && bytes == (int32_t)w * h * 2;
 }
 
+bool hasCustomWallpaper(SdCard* sd, int w, int h) {
+  if (sd == nullptr || !sd->mount()) return false;
+  int f = sd->openRead(customWallpaperPath(h > w));
+  if (f < 0) return false;
+  bool ok = customWallpaperSizeOk(sd->size(f), w, h);
+  sd->close(f);
+  return ok;
+}
+
 bool loadCustomWallpaper(SdCard* sd, uint16_t* px, int w, int h) {
   if (sd == nullptr || px == nullptr || !sd->mount()) return false;
   int f = sd->openRead(customWallpaperPath(h > w));

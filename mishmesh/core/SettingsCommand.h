@@ -28,6 +28,8 @@ struct SettingsScreen {
   // Receives a custom wallpaper; nullptr on a board without a card slot.
   virtual WallpaperUpload* picture() { return nullptr; }
   virtual void pictureDone() {}
+  // One is there for the way the screen is turned now.
+  virtual bool hasPicture() { return false; }
   virtual void changed() {}
 };
 

@@ -4,6 +4,7 @@
 #include <mishmesh/core/SettingsCommand.h>
 #include <mishmesh/core/UiPrefs.h>
 #ifdef MISHMESH_TOUCH_UI
+  #include <mishmesh/core/WallpaperArt.h>
   #include <mishmesh/core/WallpaperUpload.h>
   #include <mishmesh/touch/AppCatalog.h>
   #include <mishmesh/touch/TouchShell.h>
@@ -51,6 +52,10 @@ public:
   void pictureDone() override {
     mishmesh::touch::wallpaper().customChanged();
     _nav->setWallpaper(mishmesh::WallpaperChoice::Custom);
+  }
+  bool hasPicture() override {
+    return mishmesh::hasCustomWallpaper(_card, (int)lv_display_get_horizontal_resolution(nullptr),
+                                        (int)lv_display_get_vertical_resolution(nullptr));
   }
   void changed() override { _shell->requestRender(); }
 

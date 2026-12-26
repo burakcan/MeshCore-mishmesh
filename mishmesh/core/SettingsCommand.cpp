@@ -465,6 +465,11 @@ const char* SettingsCommand::change(const char* args) {
   range(id, lo, hi);
   if (end == value || *end || v < lo || v > hi) return "Error: bad value";
   if (get(id) == (int)v) return "OK";
+#ifndef NRF52_PLATFORM
+  // The screen would quietly show the default in its place.
+  if (id == WALL && (WallpaperChoice)v == WallpaperChoice::Custom && !_screen->hasPicture())
+    return "Error: no picture on its SD card";
+#endif
   if (!set(id, (int)v)) return "Error: not possible";
   _screen->changed();
   return "OK";

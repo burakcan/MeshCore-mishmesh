@@ -104,6 +104,7 @@ struct Screen : SettingsScreen {
   const char* touchAppName(int i) const override { return i ? "Contacts" : "Messages"; }
   WallpaperUpload* picture() override { return card ? &up : nullptr; }
   void pictureDone() override { done++; }
+  bool hasPicture() override { return hasCustomWallpaper(card, 320, 240); }
 };
 
 struct NoRadio : WifiDriver {
@@ -194,6 +195,9 @@ void roundTrip(bool touch) {
   registerApplet(&a);
   registerApplet(&hidden);
   registerApplet(&b);
+  MemCard card;
+  card.files[customWallpaperPath(false)] = std::vector<uint8_t>(WallpaperUpload::PICTURE_BYTES);
+  r.screen.card = &card;
   auto all = r.list();
   EXPECT_GT(all.size(), 30u);
   for (auto& kv : all) {
@@ -319,6 +323,26 @@ TEST(SettingsCommand, JoinsWifi) {
   EXPECT_EQ(r.say("mm wifi join " + std::string(33, 'n') + "\tx"), "Error: bad network name");
   EXPECT_EQ(r.say("mm wifi forget My Cafe"), "OK");
   EXPECT_FALSE(net.isSaved("My Cafe"));
+}
+
+TEST(SettingsCommand, OwnWallpaperNeedsAPicture) {
+  Rig r(true);
+  const std::string own = "mm set wall " + std::to_string((int)WallpaperChoice::Custom);
+  r.app.wall = 1;
+  EXPECT_EQ(r.say(own), "Error: no picture on its SD card");   // no slot
+  MemCard card;
+  r.screen.card = &card;
+  EXPECT_EQ(r.say(own), "Error: no picture on its SD card");
+  card.files[customWallpaperPath(true)] = std::vector<uint8_t>(WallpaperUpload::PICTURE_BYTES);
+  EXPECT_EQ(r.say(own), "Error: no picture on its SD card");   // only the other way up
+  EXPECT_EQ(r.app.wall, 1);
+  card.files[customWallpaperPath(false)] = std::vector<uint8_t>(WallpaperUpload::PICTURE_BYTES);
+  EXPECT_EQ(r.say(own), "OK");
+  EXPECT_EQ(r.app.wall, (int)WallpaperChoice::Custom);
+  card.inserted = false;
+  EXPECT_EQ(r.say(own), "OK");   // already set, and a card that comes back shows it again
+  EXPECT_EQ(r.say("mm set wall 2"), "OK");
+  EXPECT_EQ(r.say(own), "Error: no picture on its SD card");
 }
 
 TEST(SettingsCommand, TakesAPicture) {
