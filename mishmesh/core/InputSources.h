@@ -3,6 +3,9 @@
 #include <helpers/ui/MomentaryButton.h>
 #include <mishmesh/core/InputSource.h>
 #include <mishmesh/core/InputMapping.h>
+#ifdef KEYBOARD
+#include <BLEKeyboard.h>
+#endif
 
 namespace mishmesh {
 
@@ -83,4 +86,57 @@ public:
   void setRepeatMask(uint16_t mask) override { _repeatMask = mask; }
 };
 
+#ifdef KEYBOARD
+class KeyboardSource : public InputSource {
+
+  public:
+    KeyboardSource(BLEKeyboard *kb)
+    {
+      kbObject = kb;
+    }
+    void begin()
+    {
+        kbObject->begin();
+    }
+    bool poll(InputReport& out) override {
+      KeyEvent k;
+      if (kbObject->readEvent(k))
+      {
+        switch(k)
+        {
+          case KeyEvent::Up:
+            out.event = InputEvent::NavUp;
+            break;
+          case KeyEvent::Down:
+            out.event = InputEvent::NavDown;
+            break;
+          case KeyEvent::Left:
+            out.event = InputEvent::NavLeft;
+            break;
+          case KeyEvent::Right:
+            out.event = InputEvent::NavRight;
+            break;
+          case KeyEvent::Escape:
+            out.event = InputEvent::Back;
+            break;
+          case KeyEvent::Enter:
+            out.event = InputEvent::Select;
+            break;
+          default:
+            out.event = InputEvent::None;
+            return false;
+        }
+        return true;
+      }
+      return false;
+    }
+
+    void setRepeatMask(uint16_t mask) override { _repeatMask = mask; }
+
+  private:
+    BLEKeyboard *kbObject = nullptr;
+    int      _rotation = 0;    // quarter turns, see InputSource::setRotation
+    uint16_t _repeatMask = 0;  // host-set, see InputSource::setRepeatMask
+};
+#endif
 }  // namespace mishmesh

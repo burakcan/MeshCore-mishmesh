@@ -12,6 +12,9 @@
 #include <mishmesh/core/Mention.h>
 #include <mishmesh/core/MsgNotify.h>
 #include <helpers/AdvertDataHelpers.h>   // ADV_TYPE_CHAT
+#ifdef KEYBOARD
+  #include "BLEKeyboard.h" 
+#endif
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   #include <malloc.h>
 #endif
@@ -796,6 +799,9 @@ void UITask::loop() {
     pollWakeButton();
 #endif
     _shell->loop(millis());
+#ifdef KEYBOARD
+    ble_kb.loop();
+#endif
   }
 }
 

@@ -103,6 +103,11 @@ void MonoShell::addInputSources() {
   _userBtn->begin();
   _host->addSource(_userBtn);
 #endif
+#ifdef KEYBOARD
+  _keyboard = new mishmesh::KeyboardSource(&ble_kb);
+  _keyboard->begin();
+  _host->addSource(_keyboard);
+#endif
 }
 
 void MonoShell::showMessageAlert(const mishmesh::ConvoKey& c, mishmesh::MsgAlert how) {

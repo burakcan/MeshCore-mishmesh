@@ -68,6 +68,10 @@ private:
   mishmesh::ButtonGestureSource* _userBtn = nullptr;
 #endif
 
+#ifdef KEYBOARD
+  mishmesh::KeyboardSource* _keyboard = nullptr;
+#endif
+
   void addInputSources();
   static void onboardingDone(void* self);
 };
