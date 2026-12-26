@@ -65,6 +65,9 @@ lv_obj_t* MessagesSettingsScreen::build(MessagesService* svc, AppServices* app, 
   char count[8];
   snprintf(count, sizeof(count), "%d", quickReplyStore().count());
   setText(rowValue(settingsRow(list, "Quick replies", quickClicked, this, true)), count);
+
+  groupGap(list);
+  _unread = settingsRow(list, "Mark all as read", allReadClicked, this);
   refresh();
   return scr;
 }
@@ -79,6 +82,8 @@ void MessagesSettingsScreen::refresh() {
   setText(rowValue(_every), buf);
   repeatStopLabel(c.repeatStopMins, buf, sizeof(buf));
   setText(rowValue(_stop), buf);
+  snprintf(buf, sizeof(buf), "%u", (unsigned)_svc->totalUnread());
+  setText(rowValue(_unread), buf);
   if (_app) {
     setText(rowValue(_channelTone),
             sound::notifyToneEncodedName(_app->notifyTone(true), false, sound::notifyTypeDefault(true)));
@@ -169,6 +174,14 @@ void MessagesSettingsScreen::picked(void* ctx, int row) {
 
 void MessagesSettingsScreen::quickClicked(lv_event_t* e) {
   ((MessagesSettingsScreen*)lv_event_get_user_data(e))->_nav->openQuickReplies();
+}
+
+void MessagesSettingsScreen::allReadClicked(lv_event_t* e) {
+  MessagesSettingsScreen* self = (MessagesSettingsScreen*)lv_event_get_user_data(e);
+  if (self->_svc == nullptr) return;
+  self->_svc->markAllRead();
+  self->refresh();
+  self->_nav->changed();
 }
 
 }  // namespace touch

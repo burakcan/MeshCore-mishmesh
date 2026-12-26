@@ -13,7 +13,7 @@ class AppletHost;
 // (1/2) picked via a stepper modal, per-type notification sounds (push the
 // shared sound picker), and a "Quick replies" row that drills into the
 // canned-message manager, and a "Repeat alert" row that drills into the
-// unread re-chirp settings. Source of truth: MessagesService + AppServices +
+// unread re-chirp settings. The last row marks every chat read. Source of truth: MessagesService + AppServices +
 // quickReplyStore().
 class MessagesSettingsPanel : public SettingsPanel {
 public:
@@ -29,14 +29,14 @@ public:
     MessagesService* svc = nullptr;
     AppServices*     app = nullptr;
     enum Row : int { AutoRetry, AutoResetPath, DirectAcks, WakeOnMessage, OpenAtUnread,
-                     RepeatAlert, ChannelSound, DirectSound, QuickReplies, ROW_COUNT };
+                     RepeatAlert, ChannelSound, DirectSound, QuickReplies, MarkAllRead, ROW_COUNT };
     int count() const override { return ROW_COUNT; }
     const char* label(int i) const override;
     bool isToggle(int i) const override {
       return i == AutoRetry || i == AutoResetPath || i == WakeOnMessage || i == OpenAtUnread;
     }
     bool toggleState(int i) const override;
-    const char* value(int i) const override;   // acks "1"/"2", tone names, reply count
+    const char* value(int i) const override;   // acks "1"/"2", tone names, reply and unread counts
   };
 
 private:

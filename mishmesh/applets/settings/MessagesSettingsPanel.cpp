@@ -19,7 +19,8 @@ const char* MessagesSettingsPanel::Model::label(int i) const {
   static const char* LABELS[ROW_COUNT] = { "Auto retry DMs", "Auto reset DM paths",
                                            "Direct msg acks", "Wake screen on message",
                                            "Open at unread", "Repeat alert",
-                                           "Channel sound", "Direct sound", "Quick replies" };
+                                           "Channel sound", "Direct sound", "Quick replies",
+                                           "Mark all as read" };
   return (i >= 0 && i < ROW_COUNT) ? LABELS[i] : "";
 }
 
@@ -50,6 +51,10 @@ const char* MessagesSettingsPanel::Model::value(int i) const {
   }
   if (i == QuickReplies) {   // show how many are configured
     snprintf(buf, sizeof(buf), "%d", quickReplyStore().count());
+    return buf;
+  }
+  if (i == MarkAllRead && svc) {
+    snprintf(buf, sizeof(buf), "%u", (unsigned)svc->totalUnread());
     return buf;
   }
   return nullptr;
@@ -118,6 +123,8 @@ bool MessagesSettingsPanel::onInput(InputEvent ev) {
       static SettingsDetailApplet detail;
       detail.setPanel(&quickRepliesSettings());
       _host->push(&detail);
+    } else if (i == Model::MarkAllRead && _svc) {
+      _svc->markAllRead();
     }
     return true;
   }

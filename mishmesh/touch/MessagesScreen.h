@@ -24,7 +24,6 @@ private:
   Nav* _nav = nullptr;
   NewChatFlow _newChat;
   ConvoKey _heldKey = {};
-  int _heldFirst = 0;
   lv_obj_t* _screen = nullptr;
   lv_obj_t* _empty = nullptr;
   VirtualList _list;

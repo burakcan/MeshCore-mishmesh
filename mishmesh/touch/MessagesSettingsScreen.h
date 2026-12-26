@@ -29,6 +29,7 @@ private:
   lv_obj_t* _stop = nullptr;
   lv_obj_t* _channelTone = nullptr;
   lv_obj_t* _directTone = nullptr;
+  lv_obj_t* _unread = nullptr;
   Pick _picking = Acks;
   const char* _rows[MAX_ROWS];
   char _labels[8][12];   // repeat-alert choices
@@ -41,6 +42,7 @@ private:
   static void rowClicked(lv_event_t* e);
   static void picked(void* ctx, int row);
   static void quickClicked(lv_event_t* e);
+  static void allReadClicked(lv_event_t* e);
 };
 
 }  // namespace touch

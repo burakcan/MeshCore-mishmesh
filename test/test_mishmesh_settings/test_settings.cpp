@@ -192,6 +192,24 @@ TEST(MessagesSettingsPanel, OpenAtUnreadToggles) {
   EXPECT_FALSE(svc.getMessagesConfig().openAtUnread);
 }
 
+TEST(MessagesSettingsPanel, MarksEveryChatRead) {
+  FakeMessagesService svc;
+  const auto bob = mishmesh::directKey((const uint8_t*)"BOBBBB");
+  svc.store.appendInbound(mishmesh::directKey((const uint8_t*)"ALICE!"), "a", 1, 1, 1, 0, nullptr, 0);
+  svc.store.appendInbound(bob, "b", 1, 2, 2, 0, nullptr, 0);
+  svc.store.markNotifiable(bob);
+  mishmesh::AppletContext ctx; ctx.messages = &svc;
+  mishmesh::MessagesSettingsPanel panel;
+  panel.begin(ctx);
+  using Row = mishmesh::MessagesSettingsPanel::Model;
+  EXPECT_STREQ("2", panel.rowValueForTest(Row::MarkAllRead));
+  for (int i = 0; i < Row::MarkAllRead; i++) panel.onInput(mishmesh::InputEvent::NavDown);
+  EXPECT_TRUE(panel.onInput(mishmesh::InputEvent::Select));
+  EXPECT_STREQ("0", panel.rowValueForTest(Row::MarkAllRead));
+  EXPECT_EQ(0u, svc.totalNotifyUnread());
+  EXPECT_EQ(2, svc.convoCount());
+}
+
 TEST(MessagesSettingsPanel, RepeatAlertRowShowsTheInterval) {
   FakeMessagesService svc;
   mishmesh::AppletContext ctx; ctx.messages = &svc;

@@ -13,7 +13,6 @@ ChatMenu::Result ChatMenu::activate(MessagesService* svc, const char*& toast) {
     case Model::ANotify: return Result::EditNotify;   // caller pushes ChatNotifyApplet
     case Model::AShare:  return Result::Share;         // caller pushes ChannelShareApplet
     case Model::AMarkUnread: svc->markUnread(_key); toast = "Marked unread"; return Result::None;
-    case Model::AMarkAllRead: svc->markAllRead(); toast = "All marked read"; return Result::None;
     case Model::AClear:  _confirm.configure("Clear this chat?");   _confirming = true; return Result::None;
     default:             _confirm.configure("Delete this chat?");  _confirming = true; return Result::None;
   }

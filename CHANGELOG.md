@@ -36,7 +36,7 @@ For every radio
 
 - New [website](https://burakcan.github.io/MeshCore-mishmesh/): try both UIs in the browser, flash a radio over USB, and set it up over USB or Bluetooth.
 - Settings, quick replies and more can be changed from the website.
-- Mark every chat as read at once: hold a chat in the list.
+- Mark every chat as read at once, from the Messages settings.
 - Dates can be shown as YYYY-MM-DD. Thanks to @sajb.
 - Fix: the timer and alarm editors drew "Select to save" over the digits. Thanks to @faroit.
 - Fix: 2048 was garbled on the GAT562 30S.

@@ -19,10 +19,6 @@ TEST(SettingsLogic, ChatActionsOrder) {
   ASSERT_EQ(6, ch.count());
   EXPECT_EQ(ChatActions::Share, ch.at(2));
   EXPECT_STREQ("Share", ch.label(2));
-  ChatActions list(true, true);
-  ASSERT_EQ(7, list.count());
-  EXPECT_STREQ("Mark all read", list.label(5));
-  EXPECT_STREQ("Delete chat", list.label(6));
 }
 
 TEST(SettingsLogic, NotifyLevels) {
