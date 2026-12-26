@@ -185,6 +185,9 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
 #else
   mishmesh::ButtonGestureSource* _userBtn;
 #endif
+#ifdef KEYBOARD
+  mishmesh::KeyboardSource* _keyboard;
+#endif
 
 public:
   UITask(mesh::MainBoard* board, MultiSerialInterface* interfaceManager)
