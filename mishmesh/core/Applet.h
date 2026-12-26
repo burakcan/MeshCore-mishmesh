@@ -13,6 +13,7 @@ struct ContactsService;   // mishmesh/core/ContactsService.h
 namespace sound { class SoundEngine; }
 class AirtimeHistory;     // mishmesh/core/AirtimeHistory.h
 class WifiService;        // mishmesh/core/Wifi.h
+struct BtKeyboard;        // mishmesh/core/BtKeyboard.h
 struct SdCard;            // mishmesh/core/SdCard.h
 
 // Snapshot of device health for the System stats screen. Plain integers so the
@@ -87,6 +88,8 @@ struct AppServices {
   virtual bool     bleConnected() const { return false; }   // a client is paired
   virtual uint32_t blePin()       const { return 0; }       // 0 = hide PIN
   virtual void     setBleEnabled(bool) {}
+  // Bluetooth keyboard link where the build has one; nullptr otherwise.
+  virtual BtKeyboard* btKeyboard() { return nullptr; }
   // WiFi where the board has it and the build turns it on; nullptr otherwise.
   virtual WifiService* wifi() { return nullptr; }
   // For the status bar, which only holds a const AppServices.

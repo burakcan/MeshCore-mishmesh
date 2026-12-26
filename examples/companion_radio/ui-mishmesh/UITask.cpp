@@ -561,6 +561,10 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   _shellSettings.begin(&_monoShell, _display);
   _settingsCommand.begin(ctx, &_shellSettings);
 #endif
+#ifdef MISHMESH_BLE_KEYBOARD
+  _btKeyboard.begin();
+  _monoShell.host()->addSource(&_btKeys);
+#endif
   _sound.play(mishmesh::sound::SoundId::BootJingle);
 }
 
@@ -709,6 +713,9 @@ void UITask::tickUnreadReminder() {
 }
 
 void UITask::loop() {
+#ifdef MISHMESH_BLE_KEYBOARD
+  _btKeyboard.loop(millis(), isBluetoothEnabled());
+#endif
 #ifdef MISHMESH_SD_MMC
   _sd.poll(millis());
 #endif
@@ -1664,4 +1671,3 @@ bool UITask::MishmeshStorage::save(const char* key, const uint8_t* src, uint8_t 
   f.close();
   return w == (size_t)toWrite;
 }
-

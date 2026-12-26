@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <mishmesh/applets/settings/KeyboardSettingsPanel.h>
 #include <mishmesh/widgets/ListMenu.h>
 #include <mishmesh/widgets/Toggle.h>
 #include <mishmesh/core/Canvas.h>
@@ -621,6 +622,76 @@ TEST(SettingsApplet, BatterySectionPushesPanel) {
   host.dispatch(mishmesh::InputEvent::NavDown);   // Home -> Battery (index 1)
   host.dispatch(mishmesh::InputEvent::Select);
   EXPECT_EQ(&mishmesh::settingsDetailApplet(), host.foreground());
+}
+
+namespace {
+struct FakeKeyboard : mishmesh::BtKeyboard {
+  mishmesh::BtKeyboardState st = mishmesh::BtKeyboardState::Unpaired;
+  const char* nm = "";
+  int forgets = 0;
+  mishmesh::BtKeyboardState state() const override { return st; }
+  const char* name() const override { return nm; }
+  std::vector<const char*> found;
+  int paired = -1;
+  void startSearch() override { st = mishmesh::BtKeyboardState::Searching; }
+  void stopSearch() override { st = mishmesh::BtKeyboardState::Unpaired; }
+  int foundCount() const override { return (int)found.size(); }
+  const char* foundName(int i) const override { return found[i]; }
+  void pair(int i) override { paired = i; st = mishmesh::BtKeyboardState::Pairing; }
+  void forget() override { forgets++; st = mishmesh::BtKeyboardState::Unpaired; nm = ""; }
+};
+struct KeyboardApp : FakeApp {
+  FakeKeyboard kb;
+  mishmesh::BtKeyboard* btKeyboard() override { return &kb; }
+  uint32_t blePin() const override { return 4321; }
+};
+}
+
+TEST(KeyboardSettings, PairsThePickedKeyboardAndForgetsAfterAsking) {
+  KeyboardApp app;
+  mishmesh::AppletContext ctx; ctx.app = &app;
+  mishmesh::KeyboardSettingsPanel panel;
+  panel.begin(ctx);
+  const mishmesh::ListModel& m = panel.modelForTest();
+  EXPECT_EQ(2, m.count());
+  EXPECT_STREQ("Find keyboard", m.label(1));
+
+  panel.onInput(mishmesh::InputEvent::Select);
+  app.kb.found = { "Neighbour", "K380" };
+  ASSERT_EQ(4, m.count());
+  panel.onInput(mishmesh::InputEvent::Select);          // on the status row: picks nothing
+  EXPECT_EQ(-1, app.kb.paired);
+  panel.onInput(mishmesh::InputEvent::NavDown);
+  panel.onInput(mishmesh::InputEvent::NavDown);
+  app.kb.found.push_back("Late");
+  panel.onInput(mishmesh::InputEvent::Select);
+  EXPECT_EQ(1, app.kb.paired);
+  ASSERT_EQ(3, m.count());
+  EXPECT_STREQ("004321", m.value(1));
+
+  app.kb.st = mishmesh::BtKeyboardState::Connected;
+  app.kb.nm = "K380";
+  FakeDisplayDriver d; mishmesh::Canvas c(&d);
+  panel.renderBody(c, 0, 0, 128, 50);
+  EXPECT_STREQ("K380", m.label(0));
+  panel.onInput(mishmesh::InputEvent::Select);
+  EXPECT_TRUE(panel.modalActive());
+  panel.onInput(mishmesh::InputEvent::Select);          // opens on Cancel
+  EXPECT_EQ(0, app.kb.forgets);
+  panel.onInput(mishmesh::InputEvent::Select);
+  panel.onInput(mishmesh::InputEvent::NavRight);
+  panel.onInput(mishmesh::InputEvent::Select);
+  EXPECT_EQ(1, app.kb.forgets);
+}
+
+TEST(KeyboardSettings, LeavingStopsTheSearch) {
+  KeyboardApp app;
+  mishmesh::AppletContext ctx; ctx.app = &app;
+  mishmesh::KeyboardSettingsPanel panel;
+  panel.begin(ctx);
+  panel.onInput(mishmesh::InputEvent::Select);
+  panel.onHide();
+  EXPECT_EQ(mishmesh::BtKeyboardState::Unpaired, app.kb.st);
 }
 
 int main(int argc, char** argv) {

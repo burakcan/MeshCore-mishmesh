@@ -10,6 +10,7 @@
 #include <mishmesh/applets/settings/RadioSettingsPanel.h>
 #include <mishmesh/applets/settings/ExperimentalSettingsPanel.h>
 #include <mishmesh/applets/settings/TimeSettingsPanel.h>
+#include <mishmesh/applets/settings/KeyboardSettingsPanel.h>
 #include <mishmesh/applets/settings/DevResetOnboardingPanel.h>
 #include <mishmesh/core/AppletHost.h>
 #include <mishmesh/core/AppletRegistry.h>
@@ -29,9 +30,13 @@ static SettingsPanel* systemInfoPanelPtr()  { return &systemInfoSettings(); }
 static SettingsPanel* radioPanelPtr()       { return &radioSettings(); }
 static SettingsPanel* experimentalPanelPtr() { return &experimentalSettings(); }
 static SettingsPanel* timePanelPtr()        { return &timeSettings(); }
+static SettingsPanel* keyboardPanelPtr()    { return &keyboardSettings(); }
 static SettingsPanel* devResetPanelPtr()    { return &devResetOnboardingSettings(); }
 
 static bool always(const AppletContext&) { return true; }
+static bool hasKeyboardLink(const AppletContext& ctx) {
+  return ctx.app != nullptr && ctx.app->btKeyboard() != nullptr;
+}
 static bool devBuildOnly(const AppletContext&) {
 #ifdef MISHMESH_DEV_TOOLS
   return true;
@@ -49,6 +54,7 @@ const SettingsApplet::Entry SettingsApplet::ENTRIES[ENTRY_COUNT] = {
   { "Advert",      advertPanelPtr,     (uint16_t)Icon::Radio,     always    },
   { "Radio",       radioPanelPtr,      (uint16_t)Icon::Wifi,      always    },
   { "Time & date", timePanelPtr,       (uint16_t)Icon::Clock,     always    },
+  { "Keyboard",    keyboardPanelPtr,   (uint16_t)Icon::Bluetooth, hasKeyboardLink },
   { "Experimental", experimentalPanelPtr, (uint16_t)Icon::Sliders, always   },
   { "System Info", systemInfoPanelPtr, (uint16_t)Icon::Chip,      always    },
   { "Reset onboarding", devResetPanelPtr, (uint16_t)Icon::Reload, devBuildOnly },

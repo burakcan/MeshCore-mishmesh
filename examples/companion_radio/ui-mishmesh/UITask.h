@@ -34,6 +34,9 @@
 #ifdef MISHMESH_SD_MMC
   #include <mishmesh/esp32/Esp32SdCard.h>
 #endif
+#ifdef MISHMESH_BLE_KEYBOARD
+  #include <mishmesh/nrf52/BleKeyboard.h>
+#endif
 #include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/core/RetryEngine.h>
 #include <mishmesh/core/UnreadReminder.h>
@@ -155,6 +158,10 @@ class UITask : public AbstractUITask, public mishmesh::AppServices, public mishm
   uint32_t _retryScanAt = 0;   // next due time for the pending-message scan
 
   mishmesh::sound::SoundEngine _sound;
+#ifdef MISHMESH_BLE_KEYBOARD
+  mishmesh::HidKeyboardSource _btKeys{[] { return (uint32_t)millis(); }};
+  mishmesh::BleKeyboard _btKeyboard{_btKeys};
+#endif
 #ifdef MISHMESH_WIFI
   mishmesh::Esp32WifiDriver _wifiDriver;
   mishmesh::WifiService _wifi;
@@ -228,6 +235,9 @@ public:
   // BLE capability is a build-time fact: deriving it from runtime state
   // (pin/enable) made the Bluetooth settings entry vanish when BLE was
   // toggled off. Serial/USB builds have no BLE at all, so tile/entry hide.
+#ifdef MISHMESH_BLE_KEYBOARD
+  mishmesh::BtKeyboard* btKeyboard() override { return &_btKeyboard; }
+#endif
 #ifdef MISHMESH_WIFI
   mishmesh::WifiService* wifi() override { return &_wifi; }
   bool wifiEnabled() const override { return _wifi.enabled(); }
