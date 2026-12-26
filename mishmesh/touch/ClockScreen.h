@@ -46,12 +46,11 @@ private:
   ClockTab& page() const { return *_pages[_tab]; }
   uint32_t shape() const;
   void fill();
-  void fitTabs();
   void refresh() override;
   void rebuild() override { _dirty = true; }
 
   static void screenTurned(lv_event_t* e);
-  static void fitLater(void* self);
+  static void centerLater(void* self);
   static void tabClicked(lv_event_t* e);
   static void settingsClicked(lv_event_t* e);
   static void backClicked(lv_event_t* e);

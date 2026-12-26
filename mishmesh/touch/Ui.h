@@ -135,13 +135,12 @@ void setEmptyText(lv_obj_t* empty, const char* text);
 // Shows or hides with a short fade; hidden objects take no taps or space.
 void fadeShow(lv_obj_t* obj, bool show);
 
-// A segmented control's segment: icon only, or icon and text while checked.
-lv_obj_t* tab(lv_obj_t* parent, theme::Icon icon, const char* text, lv_event_cb_t onClick, void* ctx);
+// Tabs in a header, in place of its title. The strip scrolls sideways.
+lv_obj_t* tabStrip(lv_obj_t* header);
+lv_obj_t* tab(lv_obj_t* strip, theme::Icon icon, const char* text, lv_event_cb_t onClick, void* ctx);
 void setTabChecked(lv_obj_t* tab, bool on);
-// Icon only even while checked, the tabs sharing the row's width equally:
-// five tabs in a portrait header.
-// Takes effect on the label at the next setTabChecked().
-void setTabCompact(lv_obj_t* tab, bool compact);
+// Scrolls the tab to the middle, so the next ones either side can be seen.
+void centerTab(lv_obj_t* tab, bool animate);
 
 // Icon and text; accent marks the screen's main action. setAction swaps both
 // (Start becomes Pause) without rebuilding the button.

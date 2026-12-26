@@ -566,39 +566,45 @@ void fadeShow(lv_obj_t* obj, bool show) {
   lv_anim_start(&a);
 }
 
-lv_obj_t* tab(lv_obj_t* parent, theme::Icon icon, const char* text, lv_event_cb_t onClick, void* ctx) {
-  lv_obj_t* t = bareButton(parent, onClick, ctx);
+lv_obj_t* tabStrip(lv_obj_t* header) {
+  lv_obj_delete(lv_obj_get_child(header, 1));
+  lv_obj_t* s = box(header);
+  lv_obj_set_height(s, LV_PCT(100));
+  lv_obj_set_flex_grow(s, 1);
+  lv_obj_set_flex_flow(s, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(s, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_add_flag(s, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+  lv_obj_set_scroll_dir(s, LV_DIR_HOR);
+  lv_obj_set_scrollbar_mode(s, LV_SCROLLBAR_MODE_OFF);
+  return s;
+}
+
+lv_obj_t* tab(lv_obj_t* strip, theme::Icon icon, const char* text, lv_event_cb_t onClick, void* ctx) {
+  lv_obj_t* t = bareButton(strip, onClick, ctx);
   lv_obj_set_style_radius(t, theme::radius(theme::Radius::Pill), 0);
   lv_obj_set_size(t, LV_SIZE_CONTENT, 30);
-  lv_obj_set_style_min_width(t, 38, 0);
   lv_obj_set_style_pad_hor(t, theme::space(3), 0);
   lv_obj_set_style_pad_column(t, theme::space(2), 0);
   lv_obj_set_flex_flow(t, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(t, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   iconLabel(t, icon, 18, Token::TextDim);
-  lv_obj_add_flag(label(t, Type::BodyStrong, Token::Accent, text), LV_OBJ_FLAG_HIDDEN);
+  label(t, Type::BodyStrong, Token::TextDim, text);
   return t;
 }
 
 void setTabChecked(lv_obj_t* t, bool on) {
   if (on) lv_obj_add_style(t, theme::style(Style::Chip), 0);
   else lv_obj_remove_style(t, theme::style(Style::Chip), 0);
-  setColor(lv_obj_get_child(t, 0), on ? Token::Accent : Token::TextDim);
-  lv_obj_t* text = lv_obj_get_child(t, 1);
-  if (on && !lv_obj_has_flag(t, LV_OBJ_FLAG_USER_2)) lv_obj_remove_flag(text, LV_OBJ_FLAG_HIDDEN);
-  else lv_obj_add_flag(text, LV_OBJ_FLAG_HIDDEN);
+  for (int i = 0; i < 2; i++) setColor(lv_obj_get_child(t, i), on ? Token::Accent : Token::TextDim);
 }
 
-// USER_2 marks a compact tab for setTabChecked. Flex never shrinks an item,
-// and a centered row that overflows loses its first tab off the left edge,
-// so compact tabs grow into equal shares of the row instead of each asking
-// for a minimum.
-void setTabCompact(lv_obj_t* t, bool compact) {
-  if (compact) lv_obj_add_flag(t, LV_OBJ_FLAG_USER_2);
-  else lv_obj_remove_flag(t, LV_OBJ_FLAG_USER_2);
-  lv_obj_set_flex_grow(t, compact ? 1 : 0);
-  lv_obj_set_style_min_width(t, compact ? 0 : 38, 0);
-  lv_obj_set_style_pad_hor(t, theme::space(compact ? 0 : 3), 0);
+void centerTab(lv_obj_t* t, bool animate) {
+  lv_obj_t* strip = lv_obj_get_parent(t);
+  lv_obj_update_layout(strip);
+  lv_area_t a, s;
+  lv_obj_get_coords(t, &a);
+  lv_obj_get_coords(strip, &s);
+  lv_obj_scroll_by_bounded(strip, (s.x1 + s.x2 - a.x1 - a.x2) / 2, 0, animate ? LV_ANIM_ON : LV_ANIM_OFF);
 }
 
 lv_obj_t* actionButton(lv_obj_t* parent, theme::Icon icon, const char* text, bool accent,
