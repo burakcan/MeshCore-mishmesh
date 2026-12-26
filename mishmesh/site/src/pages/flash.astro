@@ -61,6 +61,11 @@ if (!presets.length) throw new Error("no radio presets found");
               <li>Copy the file onto it. The radio restarts by itself.</li>
             </ol>
           </div>
+          <div data-merged hidden>
+            <h3>Just the file</h3>
+            <p><a id="merged" href={`${REPO}/releases`}>Download the .bin file</a>. Flash it with the button here, or with esptool at address 0x0.</p>
+            <p class="fine">esptool writes the whole file, which also forgets paired phones. The button here keeps them.</p>
+          </div>
           <div>
             <h3>Your own build</h3>
             <p id="own-hint"></p>

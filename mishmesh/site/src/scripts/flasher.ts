@@ -27,6 +27,8 @@ function refresh() {
     : `The ${b.name} is not in a release yet. If you have built it yourself, use your own file below.`;
   $("[data-uf2]").hidden = !b.bootDrive;
   $<HTMLAnchorElement>("#uf2").href = f.uf2 ? shop.dataset.firmware + f.uf2 : shop.dataset.releases!;
+  $("[data-merged]").hidden = nrf || !f.merged;
+  if (f.merged) $<HTMLAnchorElement>("#merged").href = shop.dataset.firmware + f.merged;
   $("#own-hint").textContent = nrf ? "Pick the .zip that PlatformIO or build.sh leaves next to the .uf2."
     : "Pick the -merged.bin that build.sh leaves in out/. It works for updates and new radios. A plain firmware.bin only updates a radio that already runs mishmesh.";
   $<HTMLInputElement>("#own-file").accept = nrf ? ".zip" : ".bin";
