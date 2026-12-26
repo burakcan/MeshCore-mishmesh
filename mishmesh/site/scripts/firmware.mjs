@@ -25,14 +25,15 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 // <board>_companion_radio_<ble|usb>_mishmesh_mm-<v>_mc-<v>-<hash>[-merged].<ext>
-const NAME = /^(.+)_companion_radio_(ble|usb)_mishmesh_mm-(v[\d.]+)_mc-(v[\d.]+)-\w+?(-merged)?\.(zip|uf2|bin)$/;
+// The ESP32 app on its own (.bin without -merged) is left out: the flasher cuts it from the merged one.
+const NAME = /^(.+)_companion_radio_(ble|usb)_mishmesh_mm-(v[\d.]+)_mc-(v[\d.]+)-\w+?(?:-(merged)\.bin|\.(zip|uf2))$/;
 const manifest = { version: release.tag_name.replace("mishmesh-", ""), base: "", date: release.published_at.slice(0, 10), boards: {} };
 for (const a of release.assets) {
   const m = NAME.exec(a.name);
   if (!m) continue;
   const [, board, link, , base, merged, ext] = m;
   manifest.base = base;
-  ((manifest.boards[board] ??= {})[link] ??= {})[merged ? "merged" : ext] = a.name;
+  ((manifest.boards[board] ??= {})[link] ??= {})[merged ?? ext] = a.name;
   writeFileSync(new URL(a.name, out), Buffer.from(await (await get(a.browser_download_url)).arrayBuffer()));
 }
 if (!Object.keys(manifest.boards).length) throw new Error(`nothing flashable in ${release.tag_name}`);

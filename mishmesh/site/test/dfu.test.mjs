@@ -8,6 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { flashNordic } from "../src/scripts/nordic-dfu.ts";
 import { Companion, deframer, hashtagKey, pretendLink } from "../src/scripts/companion.ts";
+import { installEsp, isMerged } from "../src/scripts/esp-install.ts";
 import { edits, fromCopy, layout, toCopy } from "../src/scripts/settings.ts";
 import { to565 } from "../src/scripts/picture.ts";
 
@@ -171,3 +172,29 @@ const older = pretendLink(mute), send = older.send;
 older.send = (f) => (f[0] === 66 ? (setTimeout(() => older.onFrame(Uint8Array.of(1, 1))), Promise.resolve()) : send(f));
 assert.equal(await new Companion(older).settings(), null);
 console.log("companion: ok");
+
+{
+  const entry = (n) => Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 0xaa : i === 1 ? 0x50 : n + i));
+  const merged = new Uint8Array(0x10000 + 5000).fill(0xff);
+  merged.fill(1, 0, 0x4000); merged.set(entry(1), 0x8000); merged.fill(2, 0xe000, 0xe010); merged.fill(3, 0x10000);
+  const app = merged.slice(0x10000);
+  // A chip with settings in NVS and files past the app, holding `tableEntry` as its layout.
+  const run = async (image, tableEntry) => {
+    const chip = new Uint8Array(0x20000).fill(0xff);
+    if (tableEntry) { chip.set(tableEntry, 0x8000); chip.fill(7, 0x9000, 0xe000); chip.fill(8, 0x1f000); }
+    let asked = 0;
+    await installEsp({
+      readFlash: async (a, n) => chip.slice(a, a + n),
+      writeFlash: async (parts, eraseAll) => { if (eraseAll) chip.fill(0xff); for (const p of parts) chip.set(p.data, p.address); },
+    }, image, async () => { asked++; });
+    return { asked, nvs: chip[0x9000], files: chip[0x1f000], boot: chip[0], ota: chip[0xe000], app: chip[0x10000], table: chip[0x8002] };
+  };
+  const whole = { boot: 1, ota: 2, app: 3, table: 3 };
+  assert(isMerged(merged) && !isMerged(app));
+  assert.deepEqual(await run(merged, entry(1)), { ...whole, asked: 0, nvs: 7, files: 8 }, "update keeps settings");
+  assert.deepEqual(await run(merged, entry(9)), { ...whole, asked: 1, nvs: 0xff, files: 0xff }, "other firmware asks, then wipes");
+  assert.deepEqual(await run(merged, null), { ...whole, asked: 0, nvs: 0xff, files: 0xff }, "blank chip");
+  assert.equal((await run(app, entry(1))).app, 3);
+  await assert.rejects(run(app, null), /merged/);
+  console.log("esp install: ok");
+}

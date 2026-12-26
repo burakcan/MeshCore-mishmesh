@@ -3,7 +3,7 @@ import "@fontsource/bagel-fat-one/latin-400.css";
 import "@fontsource-variable/atkinson-hyperlegible-next";
 import "../styles/site.css";
 import Wordmark from "../components/Wordmark.astro";
-import { at, REPO } from "../site";
+import { at, KOFI, MESHCORE, REPO } from "../site";
 interface Props { title: string; description: string; page: "home" | "flash" | "manual" }
 const { title, description, page } = Astro.props;
 const icon = "data:image/svg+xml," + encodeURIComponent(
@@ -29,18 +29,20 @@ const icon = "data:image/svg+xml," + encodeURIComponent(
         <a href={at("flash.html")} aria-current={page === "flash" ? "page" : undefined}>Flash</a>
         <a href={at("flash.html#yours")}>Configure</a>
         <a href={at("manual.html")} aria-current={page === "manual" ? "page" : undefined}>Manual</a>
-        <a href={REPO}>GitHub</a>
+        <a class="nav-code" href={REPO}>GitHub</a>
+        <a class="nav-kofi" href={KOFI}>Ko-fi</a>
       </nav>
     </header>
     <main id="main"><slot /></main>
     <footer class="foot">
       <div class="foot-in">
         <Wordmark small />
-        <p>Free and open source, built on <a href="https://github.com/meshcore-dev/MeshCore">MeshCore</a>. The phone app still works too.</p>
+        <p>Free and open source, built on <a href={MESHCORE}>MeshCore</a>. The MeshCore phone app still works too.</p>
+        <p><a class="btn sun" href={KOFI}>Support mishmesh on Ko-fi</a></p>
         <p class="foot-links">
+          <a href={REPO}>GitHub</a>
           <a href={`${REPO}/releases`}>Releases</a>
           <a href={`${REPO}/issues`}>Report a problem</a>
-          <a href="https://ko-fi.com/burak_can">Buy it a coffee</a>
         </p>
         <p class="fine">Touch emoji are <a href="https://github.com/jdecked/twemoji">Twemoji</a>, CC-BY 4.0.</p>
       </div>

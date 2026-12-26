@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import Base from "../layouts/Base.astro";
 import ButtonRadio from "../components/ButtonRadio.astro";
 import TouchRadio from "../components/TouchRadio.astro";
-import { at, BOARDS, REPO } from "../site";
+import { at, BOARDS, KOFI, REPO } from "../site";
 
 // The region list is the firmware's own table, so the two cannot drift apart.
 const table = readFileSync("../applets/settings/RadioPresets.cpp", "utf8");
@@ -11,10 +11,10 @@ const presets = [...table.matchAll(/\{\s*"([^"]+)",\s*([\d.]+)f,\s*(\d+),\s*([\d
   .map(([, name, freq, sf, bw, cr]) => ({ name, freq: +freq, sf: +sf, bw: +bw, cr: +cr }));
 if (!presets.length) throw new Error("no radio presets found");
 ---
-<Base page="flash" title="Flash and configure a radio: mishmesh" description="Put mishmesh on a Wio Tracker L1, L1 E-Ink, L2 or GAT562 30S from your browser, then change its settings, wallpaper and channels. Nothing to install.">
+<Base page="flash" title="Flash and configure a radio: mishmesh" description="Put mishmesh, a MeshCore firmware, on a Wio Tracker L1, L1 E-Ink, L2 or GAT562 30S from your browser, then change its settings, wallpaper and channels. Nothing to install.">
   <div class="shop wrap" data-boards={JSON.stringify(BOARDS)} data-firmware={at("firmware/")} data-shots={at("shots/")} data-presets={JSON.stringify(presets)} data-releases={`${REPO}/releases`}>
     <h1>Flash and configure</h1>
-    <p class="lede">Plug it in with a USB cable. Everything happens here in the browser, and nothing leaves your computer.</p>
+    <p class="lede">mishmesh is MeshCore firmware, and this puts it on your radio. Plug it in with a USB cable. Everything happens here in the browser, and nothing leaves your computer.</p>
     <p class="note" id="no-serial" hidden>This browser cannot talk to USB devices. Chrome, Edge or Opera on a computer can. You can still download a file below and copy it over yourself.</p>
 
     <section>
@@ -41,13 +41,14 @@ if (!presets.length) throw new Error("no radio presets found");
         <div class="go">
           <button class="btn big" id="do-flash">Flash it</button>
           <p id="which"></p>
-          <p class="fine">Your contacts, messages and keys stay where they are.</p>
+          <p class="fine">Updating mishmesh keeps your contacts, messages and keys.</p>
         </div>
       </div>
       <div class="march" id="march" hidden>
         <div class="track"><i class="walker"><i class="eye"></i><i class="eye"></i></i></div>
         <p role="status" id="flash-says"></p>
         <button class="btn sun" id="again" hidden></button>
+        <p id="thanks" hidden>Enjoy it! mishmesh is free, and <a href={KOFI}>a coffee on Ko-fi</a> helps keep it going.</p>
       </div>
       <details id="by-hand">
         <summary>Do it by hand, or use your own file</summary>

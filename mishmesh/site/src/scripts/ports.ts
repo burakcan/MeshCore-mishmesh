@@ -1,4 +1,5 @@
 import { unzipSync } from "fflate";
+import { installEsp } from "./esp-install";
 import { flashNordic, type DfuPort } from "./nordic-dfu";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -86,20 +87,31 @@ export async function flashNrf(zip: Uint8Array, say: Say) {
   } finally { await p.close(); }
 }
 
-export async function flashEsp(bin: Uint8Array, address: number, say: Say) {
+export async function flashEsp(image: Uint8Array, say: Say) {
   const { ESPLoader, Transport } = await import("esptool-js");
-  const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
+  // Espressif's own USB, or Seeed's for firmware that brings its own USB stack.
+  const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }, { usbVendorId: 0x2886 }] });
   const transport = new Transport(port, false);
   try {
     say.status("Knocking on the bootloader...");
     const loader = new ESPLoader({ transport, baudrate: 921600, terminal: { clean() {}, write() {}, writeLine() {} } });
     const chip = await loader.main();
     if (!/S3/.test(chip)) throw new Error(`That is an ${chip}. The Wio Tracker L2 has an ESP32-S3.`);
-    say.status("Sending mishmesh over...");
-    await loader.writeFlash({
-      fileArray: [{ data: bin, address }], flashMode: "keep", flashFreq: "keep", flashSize: "keep",
-      eraseAll: false, compress: true, reportProgress: (_i, done, total) => say.progress(done / total),
-    });
+    await installEsp({
+      readFlash: (addr, size) => loader.readFlash(addr, size),
+      async writeFlash(parts, eraseAll) {
+        say.status(eraseAll ? "Wiping it first. This takes a moment..." : "Sending mishmesh over...");
+        const sizes = parts.map((p) => p.data.length), all = sizes.reduce((a, b) => a + b);
+        await loader.writeFlash({
+          fileArray: parts, flashMode: "keep", flashFreq: "keep", flashSize: "keep", eraseAll, compress: true,
+          // Counts compressed bytes, so only the share of each part means anything.
+          reportProgress(i, done, total) {
+            say.status("Sending mishmesh over...");
+            say.progress((sizes.slice(0, i).reduce((a, b) => a + b, 0) + sizes[i] * (done / total)) / all);
+          },
+        });
+      },
+    }, image, () => say.click("This radio has other firmware on it. Installing mishmesh wipes everything on the radio, including its messages and keys.", "Wipe it and install"));
     await loader.after("hard_reset");
   } finally { await transport.disconnect().catch(() => {}); }
 }

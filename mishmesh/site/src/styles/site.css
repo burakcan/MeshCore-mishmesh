@@ -24,6 +24,7 @@ button { cursor: pointer; }
 .top nav a { padding: 8px 12px; border-radius: 99px; text-decoration: none; font-weight: 650; }
 .top nav a:hover { background: rgb(255 255 255 / .7); }
 .top nav a[aria-current] { background: var(--blue); color: #fff; }
+.top nav .nav-kofi { background: var(--yellow); } .top nav .nav-kofi:hover { background: #f5c91c; }
 .top-mark { text-decoration: none; }
 
 .btn { display: inline-block; border: 0; background: var(--blue); color: #fff; font: 400 20px/1 var(--fat); padding: 14px 22px 15px; border-radius: 99px; text-decoration: none; transition: background .15s; }
@@ -48,6 +49,7 @@ button { cursor: pointer; }
 
 .hero { text-align: center; padding-top: 22px; }
 .hero .mark { display: flex; justify-content: center; }
+.what { font: 400 clamp(21px, 2.6vw, 30px)/1.2 var(--fat); margin: 16px 0 0; } .what + .pitch { margin-top: 12px; }
 .pitch { font-size: clamp(19px, 1.9vw, 23px); line-height: 1.4; max-width: 26em; margin: 22px auto 0; padding-inline: 20px; }
 .cta { display: flex; gap: 14px 22px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 24px; padding-inline: 20px; }
 
@@ -139,6 +141,7 @@ input[type="text"], input:not([type]), input[type="number"], select { background
 .little { padding: 84px 0; } .little ul { list-style: none; padding: 0; margin: 30px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0 40px; }
 .little li { font-size: 19px; padding: 13px 0; margin: 0; border-top: 2px solid rgb(23 28 85 / .12); }
 
+.coffee { background: var(--blue); color: #fff; border-radius: 36px; padding: 40px 48px; margin-bottom: 84px; display: flex; flex-wrap: wrap; gap: 24px 48px; align-items: center; justify-content: space-between; } .coffee h2 { color: inherit; } .coffee p { margin: 10px 0 0; }
 .lineup { background: #fbeeb2; padding: 84px 0; }
 .lineup ul { list-style: none; padding: 0; margin: 50px 0 34px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; align-items: end; }
 .lineup a { display: block; text-decoration: none; } .lineup li a > b { display: block; font: 400 22px/1.05 var(--fat); margin: 18px 0 4px; }
@@ -164,7 +167,8 @@ a:hover > .mini { translate: 0 -4px; }
 }
 @media (max-width: 760px) {
   body { font-size: 17px; }
-  .top { padding: 10px 12px; } .top nav a { padding: 8px 9px; font-size: 16px; } .top-mark .mark { font-size: 30px; }
+  .top { padding: 10px 12px; } .top nav a { padding: 8px 9px; font-size: 16px; } .top-mark .mark { font-size: 30px; } .coffee { padding: 32px 28px; margin-bottom: 64px; } .coffee .btn { font-size: 20px; padding: 15px 20px 16px; white-space: nowrap; }
+  .nav-code { display: none; } /* five do not fit; the footer has it too */
   .page-home .top { justify-content: center; } .page-home .top > span { display: none; }
   .by-button canvas { width: min(320px, 100vw - 92px); height: auto; aspect-ratio: 2; } .by-touch canvas { width: min(320px, 100vw - 92px); height: auto; aspect-ratio: 4/3; }
   .radio .case { padding: 16px; border-radius: 28px; }

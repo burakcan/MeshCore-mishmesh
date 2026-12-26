@@ -1,6 +1,8 @@
 const root = import.meta.env.BASE_URL.replace(/\/$/, "");
 export const at = (path: string) => `${root}/${path}`;
 export const REPO = "https://github.com/burakcan/MeshCore-mishmesh";
+export const MESHCORE = "https://github.com/meshcore-dev/MeshCore";
+export const KOFI = "https://ko-fi.com/burak_can";
 
 export interface Board {
   id: string; name: string; screen: string; hands: string; chip: "nrf52" | "esp32s3";

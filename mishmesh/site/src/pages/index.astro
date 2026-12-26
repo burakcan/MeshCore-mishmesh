@@ -4,7 +4,7 @@ import Wordmark from "../components/Wordmark.astro";
 import ButtonRadio from "../components/ButtonRadio.astro";
 import TouchRadio from "../components/TouchRadio.astro";
 import Goat from "../components/Goat.astro";
-import { at, BOARDS } from "../site";
+import { at, BOARDS, KOFI, MESHCORE } from "../site";
 const apps: [string, string, number][] = [
   ["Messages", "Messages", 0], ["Contacts", "Contacts", 1], ["Airtime", "Airtime", 4],
   ["Clock", "Clock", 3], ["2048", "2048", 5], ["Settings", "Settings", 6], ["Home", "", 0],
@@ -26,10 +26,11 @@ const little = [
   "Pick what wakes the screen", "Hold a letter for its accents", "Set up in four steps",
 ];
 ---
-<Base page="home" title="mishmesh: your mesh radio, no phone needed" description="mishmesh gives MeshCore radios an interface of their own: chats, contacts, clocks, settings and a game, with buttons or by touch. Try both in your browser, then flash one from here.">
+<Base page="home" title="mishmesh: MeshCore firmware with a screen of its own" description="mishmesh is MeshCore firmware that gives your radio an interface of its own: chats, contacts, clocks, settings and a game, with buttons or by touch. Try both in your browser, then flash one from here.">
   <section class="hero">
     <Wordmark as="h1" />
-    <p class="pitch">Your mesh radio has a screen. mishmesh puts everything on it: chats, contacts, clocks, settings, even a game. The phone can stay in your pocket.</p>
+    <p class="what"><a href={MESHCORE}>MeshCore</a> firmware for radios with a screen</p>
+    <p class="pitch">Chats, contacts, clocks, settings and even a game, right on the radio. It talks to every other MeshCore node, and the phone can stay in your pocket.</p>
     <p class="cta"><a class="btn" href={at("flash.html")}>Flash your radio</a><span>or try these two. They run the real firmware.</span></p>
 
     <div class="scene" id="village">
@@ -107,6 +108,14 @@ const little = [
   <section class="little wrap">
     <h2>And the small things</h2>
     <ul>{little.map((t) => <li>{t}</li>)}</ul>
+  </section>
+
+  <section class="coffee wrap">
+    <div>
+      <h2>Like it?</h2>
+      <p>mishmesh is free and open source. A coffee helps keep it going.</p>
+    </div>
+    <a class="btn sun big" href={KOFI}>Support it on Ko-fi</a>
   </section>
 
   <section class="lineup">

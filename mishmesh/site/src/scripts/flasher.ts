@@ -5,7 +5,7 @@ import { $, bench, canSerial, oops } from "./bench";
 const shop = $(".shop");
 const boards: Board[] = JSON.parse(shop.dataset.boards!);
 
-type Files = Partial<Record<"zip" | "uf2" | "bin" | "merged", string>>;
+type Files = Partial<Record<"zip" | "uf2" | "merged", string>>;
 let manifest: { version: string; base: string; boards: Record<string, Record<string, Files>> } | null = null;
 
 // ?board= comes from the line-up on the front page.
@@ -20,7 +20,7 @@ const flashBtn = $<HTMLButtonElement>("#do-flash");
 
 function refresh() {
   const b = board(), f = files(), nrf = b.chip === "nrf52";
-  const has = nrf ? f.zip : f.bin;
+  const has = nrf ? f.zip : f.merged;
   flashBtn.disabled = bench.busy || !canSerial || !has;
   $("#which").textContent = has ? `mishmesh ${manifest!.version}, on MeshCore ${manifest!.base}`
     : !manifest ? "Could not find the firmware files. Try the releases page."
@@ -28,7 +28,7 @@ function refresh() {
   $("[data-uf2]").hidden = !b.bootDrive;
   $<HTMLAnchorElement>("#uf2").href = f.uf2 ? shop.dataset.firmware + f.uf2 : shop.dataset.releases!;
   $("#own-hint").textContent = nrf ? "Pick the .zip that PlatformIO or build.sh leaves next to the .uf2."
-    : "Pick firmware.bin to update, or the -merged.bin to start from nothing. The merged one wipes its settings.";
+    : "Pick the -merged.bin that build.sh leaves in out/. It works for updates and new radios. A plain firmware.bin only updates a radio that already runs mishmesh.";
   $<HTMLInputElement>("#own-file").accept = nrf ? ".zip" : ".bin";
   $<HTMLButtonElement>("#own").disabled = bench.busy || !canSerial;
 }
@@ -49,26 +49,29 @@ const say: Say = {
   },
 };
 
-async function flash(load: () => Promise<{ bytes: Uint8Array; name: string }>) {
+async function flash(load: () => Promise<Uint8Array>) {
   if (bench.busy) return;
   bench.busy = true; refresh();
   march.hidden = false;
+  $("#thanks").hidden = true;
   march.className = "march";
   say.progress(0);
   say.status("Pick your radio from the list.");
   const b = board();
   try {
     await bench.release();
-    const { bytes, name } = await load();
+    const bytes = await load();
     const { flashEsp, flashNrf } = await ports();
     if (b.chip === "nrf52") await flashNrf(bytes, say);
-    else await flashEsp(bytes, /merged/.test(name) ? 0 : 0x10000, say);
+    else await flashEsp(bytes, say);
     march.classList.add("done");
-    say.status("Done. It is restarting. On a brand new radio a short setup asks for a name, region and time.");
+    say.status("Done. It is restarting. On a brand new radio a short setup asks for a name, region and time." + (b.bootDrive ? "" : " If the screen stays dark, unplug it and plug it back in."));
+    $("#thanks").hidden = false;
   } catch (e) {
     console.error(e);
     march.classList.add("sad");
-    say.status(oops(e) + (b.bootDrive && (e as Error).name !== "NotFoundError" ? " If it stays quiet, press reset twice and copy the .uf2 over by hand. That always works." : ""));
+    say.status(oops(e) + (b.bootDrive && (e as Error).name !== "NotFoundError" ? " If it stays quiet, press reset twice and copy the .uf2 over by hand. That always works." : "")
+      + (!b.bootDrive && (e as Error).name !== "NotFoundError" ? " If it does not answer, unplug it, hold its button while you plug it back in, and try again." : ""));
     if (b.bootDrive) $<HTMLDetailsElement>("#by-hand").open = true;
   }
   again.hidden = true;
@@ -87,9 +90,9 @@ function fetchFile(name: string) {
   return p;
 }
 const ports = () => import("./ports");
-const wanted = () => (board().chip === "nrf52" ? files().zip : files().bin);
+const wanted = () => (board().chip === "nrf52" ? files().zip : files().merged);
 for (const t of ["pointerenter", "focus"]) flashBtn.addEventListener(t, () => { const n = wanted(); if (n) fetchFile(n).catch(() => {}); ports().catch(() => {}); });
-flashBtn.addEventListener("click", () => { const name = wanted()!; flash(async () => ({ bytes: await fetchFile(name), name })); });
+flashBtn.addEventListener("click", () => { const name = wanted()!; flash(() => fetchFile(name)); });
 
 const own = $<HTMLInputElement>("#own-file");
 $("#own").addEventListener("click", () => own.click());
@@ -99,5 +102,5 @@ own.addEventListener("change", async () => {
   if (!f) return;
   march.hidden = false;
   await say.click(`${f.name} it is.`, "Flash this file");
-  flash(async () => ({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name }));
+  flash(async () => new Uint8Array(await f.arrayBuffer()));
 });
