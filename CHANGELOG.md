@@ -7,6 +7,33 @@ The release workflow reads the section matching the tag (`mishmesh-v<version>`)
 into the GitHub Release notes, so keep the newest version at the top and start
 its heading with `## v<version>`.
 
+## v2.0.0
+
+**Touchscreen support, and now built on meshcore v1.19.0** (was v1.18.0)
+
+<p>
+  <img src="https://raw.githubusercontent.com/burakcan/MeshCore-mishmesh/mishmesh-v2.0.0/mishmesh/site/public/shots/touch-home.png" width="320" alt="Touch home screen">
+  <img src="https://raw.githubusercontent.com/burakcan/MeshCore-mishmesh/mishmesh-v2.0.0/mishmesh/site/public/shots/touch-messages.png" width="320" alt="Touch messages list">
+</p>
+
+New: the Wio Tracker L2, with a full color touch UI
+
+- Everything the button UI does, made for fingers: messages, contacts, channels, room servers, repeater management, clock, airtime, 2048, settings and first-boot setup.
+- Swipe down for quick settings, swipe up for all apps. The apps docked on the home screen can be changed.
+- On-screen keyboards for every supported language, and color emoji.
+- Landscape and portrait, light and dark mode.
+- Four wallpapers, or your own picture on an SD card, sent from a phone or computer on the same Wi-Fi.
+- Lock screen with slide to unlock.
+- Wi-Fi, which also sets the clock.
+- Sounds through the built-in speaker, with their own volume.
+
+For every radio
+
+- New [website](https://burakcan.github.io/MeshCore-mishmesh/): try both UIs in the browser, flash a radio over USB, and set it up over USB or Bluetooth.
+- Settings, quick replies and more can be changed from the website.
+- Fix: 2048 was garbled on the GAT562 30S.
+- meshcore v1.19.0 brings its own fixes, see the [release notes](https://blog.meshcore.io/2026/12/03/release-1-19-0).
+
 ## v1.7.0
 
 **Now built on meshcore v1.18.0** (was v1.17.1)
