@@ -21,10 +21,33 @@ interface size, and a face left on the glass while the panel sleeps, and the
 GAT562 30S Mesh Kit (128x64 OLED, with the joystick and buzzer populated).
 In theory we can support more devices with enough buttons.
 
+The Seeed Wio Tracker L2 has a 320x240 color touchscreen and gets its own touch UI
+with the same features.
+
+Try both UIs in the browser on the
+[mishmesh website](https://burakcan.github.io/MeshCore-mishmesh/).
+
 The underlying MeshCore firmware is mostly unchanged; see [About MeshCore](#about-meshcore)
 below.
 
 ### Screens
+
+On the touchscreen:
+
+<table>
+  <tr>
+    <td align="center"><img src="mishmesh/site/public/shots/touch-home.png" width="240"><br><sub>Home</sub></td>
+    <td align="center"><img src="mishmesh/site/public/shots/touch-quick.png" width="240"><br><sub>Quick settings</sub></td>
+    <td align="center"><img src="mishmesh/site/public/shots/touch-messages.png" width="240"><br><sub>Messages</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="mishmesh/site/public/shots/touch-chat.png" width="240"><br><sub>Conversation</sub></td>
+    <td align="center"><img src="mishmesh/site/public/shots/touch-contacts.png" width="240"><br><sub>Contacts</sub></td>
+    <td align="center"><img src="mishmesh/site/public/shots/touch-airtime.png" width="240"><br><sub>Airtime</sub></td>
+  </tr>
+</table>
+
+With buttons:
 
 <table>
   <tr>
@@ -62,7 +85,7 @@ below.
   keyboard layouts. Latin (English, German, French, Spanish, Italian,
   Portuguese, Swedish, Norwegian, Turkish, Polish, Czech, Hungarian) and
   Cyrillic (Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian).
-  Channel keys get a hex-only pad.
+  Channel keys get a hex-only pad. The touchscreen has a full keyboard for each layout.
 - **Contacts** - favourites and per-kind tabs (people, repeaters, rooms),
   rename, ping, telemetry requests, and path management.
 - **Repeater management** - log in to a repeater and configure it from the
@@ -74,10 +97,16 @@ below.
 - **Settings on-device** - radio config (frequency, bandwidth, spreading
   factor, TX power), screen sleep, sound, and timezone.
 - **First-boot onboarding** - a short wizard for name, region, and time.
+- **On the touchscreen** - wallpapers or your own picture from an SD card, a lock
+  screen, light and dark mode, portrait and landscape, and Wi-Fi.
 
 ### Install
 
-Grab the latest `.uf2` for your board from [Releases](../../releases) -
+The easiest way is the [web flasher](https://burakcan.github.io/MeshCore-mishmesh/flash/),
+in Chrome, Edge or Opera on a computer. It works for every board, and it is the way to
+install on the Wio Tracker L2, which has no USB drive to drop a file on.
+
+To do it by hand on the other boards, grab the latest `.uf2` for your board from [Releases](../../releases) -
 `WioTrackerL1_companion_radio_*_mishmesh_mm-*.uf2` for the OLED board,
 `WioTrackerL1Eink_companion_radio_*_mishmesh_mm-*.uf2` for the e-ink one,
 `GAT562_30S_Mesh_Kit_companion_radio_*_mishmesh_mm-*.uf2` for the GAT562 - then:
@@ -101,9 +130,9 @@ pio run -e WioTrackerL1_companion_radio_usb_mishmesh -t upload   # or _ble_mishm
 ```
 
 On the e-ink board swap `WioTrackerL1_` for `WioTrackerL1Eink_` in the env name,
-on the GAT562 for `GAT562_30S_Mesh_Kit_`.
+on the GAT562 for `GAT562_30S_Mesh_Kit_`, on the L2 for `Wio_Tracker_L2_`.
 
-Package the `.uf2` / `.zip` like a release does (lands in `out/`):
+Package the `.uf2` / `.zip` (`.bin` for the L2) like a release does (lands in `out/`):
 
 ```sh
 export FIRMWARE_VERSION=mishmesh-dev
@@ -133,7 +162,9 @@ The framework lives under [`mishmesh/`](./mishmesh); a thin adapter in
 [`examples/companion_radio/ui-mishmesh/`](./examples/companion_radio/ui-mishmesh)
 bridges it to the companion app without touching `main.cpp`. Screens are `Applet`
 subclasses on a fixed stack managed by `AppletHost`; all drawing goes through
-`Canvas`. Text and icons are bitmap fonts rendered with mcufont (Nokia Cellphone
+`Canvas`. The touch UI in [`mishmesh/touch/`](./mishmesh/touch) is built on
+[LVGL](https://lvgl.io) and shares its logic with the button UI. On the button UI,
+text and icons are bitmap fonts rendered with mcufont (Nokia Cellphone
 FC, Tom Thumb, hand-edited Cyrillic, Pixelarticons); the logo wordmark is set in the
 LastPriestess pixel
 font by Christina Antoinette Neofotistou.
