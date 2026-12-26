@@ -241,7 +241,7 @@ private:
   void wake(uint32_t nowMs, bool user);
   void refreshState();
   void focusTop();
-  void showSplash(bool setup);
+  void openFirst(bool setup);
   bool inSetup() const { return _depth > 1 && _stack[1] == ScreenId::Setup; }
   // refit: judge the bar against the picture again even if nothing else changed.
   void barInk(bool refit = false);
@@ -253,9 +253,8 @@ private:
   void leaving(ScreenId id);
   void goHome();
   lv_obj_t* build(ScreenId id);
-  void show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay = 0, bool deleteOld = true);
-  void load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay = 0, bool fresh = true,
-            bool deleteOld = true);
+  void show(ScreenId id, lv_screen_load_anim_t anim, bool deleteOld = true);
+  void load(lv_obj_t* scr, lv_screen_load_anim_t anim, bool fresh = true, bool deleteOld = true);
   bool keepOnWake(ScreenId id) const;
   lv_obj_t* buildHome();
   void pressTarget(lv_obj_t* obj, lv_event_cb_t onClick);

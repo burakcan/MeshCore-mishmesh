@@ -22,7 +22,6 @@ using theme::Style;
 using theme::Token;
 using theme::Type;
 
-static const uint32_t SPLASH_MS = 800;
 static const int DOCK_ICON = 48;
 static const int DOCK_GLYPH = 24;
 // Nobody reads a lock screen for long: it goes dark sooner than the rest.
@@ -91,7 +90,7 @@ bool TouchShell::begin(lgfx::LGFX_Device* dev, DisplayDriver* panel, const Apple
   lv_timer_create(stateTick, 1000, this);
   refreshState();
   _lastInputMs = _wokeAt = millis();
-  showSplash(setup);
+  openFirst(setup);
   return true;
 }
 
@@ -196,34 +195,17 @@ void TouchShell::focusTop() {
   if (top != nullptr) lv_group_focus_obj(top);
 }
 
-// Full-bleed: the status bar fades in with Home.
-void TouchShell::showSplash(bool setup) {
-  lv_obj_t* scr = newScreen();
-  lv_obj_set_style_pad_top(scr, 0, 0);
-  lv_obj_t* b = box(scr);
-  lv_obj_set_size(b, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(b, theme::space(1), 0);
-  lv_obj_center(b);
-  label(b, Type::Title, Token::Text, "MeshCore");
-  label(b, Type::Small, Token::TextDim, "mishmesh");
-  lv_screen_load(scr);
-  // The wallpaper is drawn while the splash is on the glass, so Home is built
-  // over a finished one and the splash lasts no longer for it.
-  uint32_t t0 = millis();
-  lv_refr_now(nullptr);
+// Nothing is drawn before the first screen is ready, so the boot logo stays on
+// the glass while the wallpaper is made.
+void TouchShell::openFirst(bool setup) {
   wallpaper().set(_app != nullptr ? wallpaperFromIndex(_app->wallpaperIndex()) : WallpaperChoice::None);
-  uint32_t spent = millis() - t0;
-  uint32_t wait = spent < SPLASH_MS ? SPLASH_MS - spent : 0;
   _depth = 1;
   _stack[0] = ScreenId::Home;
   if (setup) {
     _setup.begin(_app);
     _stack[_depth++] = ScreenId::Setup;
   }
-  show(_stack[_depth - 1], LV_SCREEN_LOAD_ANIM_FADE_IN, wait);
-  lv_obj_fade_in(_bar.root(), SLIDE_MS, wait);
+  show(_stack[_depth - 1], LV_SCREEN_LOAD_ANIM_NONE);
 }
 
 // Home picks its ink and cards when it is built: one up already is built
@@ -298,7 +280,7 @@ void TouchShell::push(ScreenId id, bool keepBelow) {
   // An app slides in over Home; deeper screens push the one before aside.
   lv_screen_load_anim_t anim = _depth == 1 ? LV_SCREEN_LOAD_ANIM_OVER_LEFT : LV_SCREEN_LOAD_ANIM_MOVE_LEFT;
   _stack[_depth++] = id;
-  show(id, anim, 0, !keepBelow);
+  show(id, anim, !keepBelow);
 }
 
 void TouchShell::pop() {
@@ -314,7 +296,7 @@ void TouchShell::pop() {
   lv_screen_load_anim_t anim = _depth == 1 ? LV_SCREEN_LOAD_ANIM_OUT_RIGHT : LV_SCREEN_LOAD_ANIM_MOVE_RIGHT;
   if (kept != nullptr) {
     _overlays.leaveScreen();
-    load(kept, anim, 0, false);
+    load(kept, anim, false);
   }
   else show(_stack[_depth - 1], anim);
 }
@@ -602,7 +584,7 @@ lv_obj_t* TouchShell::build(ScreenId id) {
   return nullptr;
 }
 
-void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, bool deleteOld) {
+void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, bool deleteOld) {
   _overlays.leaveScreen();
   lv_obj_t* scr = build(id);
   // Like the mono app menu: an app opened from the drawer goes back to it,
@@ -612,11 +594,10 @@ void TouchShell::show(ScreenId id, lv_screen_load_anim_t anim, uint32_t delay, b
     _appDrawer.openNow();
     _appDrawer.lendTo(scr, false);
   }
-  load(scr, anim, delay, true, deleteOld);
+  load(scr, anim, true, deleteOld);
 }
 
-void TouchShell::load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay, bool fresh,
-                      bool deleteOld) {
+void TouchShell::load(lv_obj_t* scr, lv_screen_load_anim_t anim, bool fresh, bool deleteOld) {
   // The outgoing screen takes no more Back while it slides out.
   if (_screen != nullptr) lv_group_remove_obj(_screen);
   _screen = scr;
@@ -635,7 +616,7 @@ void TouchShell::load(lv_obj_t* scr, lv_screen_load_anim_t anim, uint32_t delay,
   uint32_t time = anim == LV_SCREEN_LOAD_ANIM_NONE ? 0 : SLIDE_MS;
   bool slides = anim != LV_SCREEN_LOAD_ANIM_NONE && anim != LV_SCREEN_LOAD_ANIM_FADE_IN;
   if (slides) screenSlidePrepare(scr);
-  lv_screen_load_anim(scr, anim, time, delay, deleteOld);
+  lv_screen_load_anim(scr, anim, time, 0, deleteOld);
 }
 
 void TouchShell::screenBack(lv_event_t* e) { ((TouchShell*)lv_event_get_user_data(e))->pop(); }

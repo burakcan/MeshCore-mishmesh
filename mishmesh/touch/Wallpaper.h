@@ -16,7 +16,7 @@ namespace touch {
 // sheet frame is one opaque blit). Buffers are panel-sized, in PSRAM, made
 // once in begin(). Both are redrawn in full, synchronously, only by set()
 // and rebuild() (~250-320 ms): the shell calls those at boot under the
-// splash and otherwise under a busy cover. Pixels change in place then.
+// boot logo and otherwise under a busy cover. Pixels change in place then.
 class Wallpaper {
 public:
   struct Timing {
