@@ -135,6 +135,94 @@ TEST(Keypad, ExternalTextInputTypesAndDeletesCharacters) {
   EXPECT_EQ(1, k.cursor());
 }
 
+TEST(Keypad, TypingHidesTheGridUntilTheJoystickNeedsIt) {
+  KeypadApplet k; Harness h(&k);
+  k.onTextInput('h'); k.onTextInput('i');
+  EXPECT_TRUE(k.typing());
+  k.onInput(InputEvent::NavLeft);
+  EXPECT_EQ(1, k.cursor());
+  k.onInput(InputEvent::Select);                  // only reveals: must not press a hidden cell
+  EXPECT_FALSE(k.typing());
+  EXPECT_STREQ("hi", k.text());
+  k.onInput(InputEvent::Select);
+  EXPECT_STREQ("hai", k.text());
+}
+
+TEST(Keypad, KeyboardEnterConfirmsUnlessPickingOnTheGrid) {
+  char dst[16] = "x";
+  KeypadApplet k;
+  k.configure(dst, 15, "T");
+  Harness h(&k);
+  k.onInput(InputEvent::NavDown);
+  EXPECT_FALSE(k.onTextInput('\n'));              // falls back to Select on the focused cell
+  k.onTextInput('y');
+  EXPECT_TRUE(k.onTextInput('\n'));
+  EXPECT_STREQ("xy", dst);
+}
+
+TEST(Keypad, KeyboardIsFilteredInNumericAndHexFields) {
+  char dst[16] = "";
+  {
+    KeypadApplet k; k.configureNumeric(dst, 15, "T"); Harness h(&k);
+    for (const char* p = "-1a2.5 "; *p; p++) k.onTextInput(*p);
+    EXPECT_STREQ("-12.5", k.text());
+  }
+  KeypadApplet k; k.configureHex(dst, 15, "T"); Harness h(&k);
+  for (const char* p = "0xfaG9"; *p; p++) k.onTextInput(*p);
+  EXPECT_STREQ("0FA9", k.text());
+}
+
+TEST(Keypad, EnterAndEscapeAnswerTheDiscardDialog) {
+  KeypadApplet k; Harness h(&k);
+  k.onTextInput('a');
+  k.onInput(InputEvent::Back);
+  EXPECT_FALSE(k.onTextInput('\n'));
+  EXPECT_FALSE(k.onPadKey('5', false));
+  EXPECT_TRUE(k.onTextInput('b'));                // swallowed, not typed behind the dialog
+  EXPECT_STREQ("a", k.text());
+}
+
+TEST(Keypad, PhoneKeysTypeInTheActiveLanguage) {
+  KeypadApplet k; Harness h(&k);
+  k.onPadKey('2', false); k.onPadKey('2', false);
+  k.onPadKey('3', false);
+  k.onPadKey('0', false);
+  k.onPadKey('7', true);
+  EXPECT_STREQ("bd 7", k.text());
+  k.onPadKey('*', false);
+  EXPECT_STREQ("bd ", k.text());
+  k.onPadKey('#', false);                         // Abc
+  k.onPadKey('2', false);
+  EXPECT_STREQ("bd A", k.text());
+  EXPECT_FALSE(k.onPadKey('*', true));            // held: leaves as Back
+
+  ASSERT_TRUE(k.setLanguageByCode("RU"));
+  k.onPadKey('3', false);
+  EXPECT_STREQ("bd A\xD0\xB4", k.text());
+}
+
+TEST(Keypad, PhoneKeysInNumericAndHexFields) {
+  char dst[16] = "";
+  {
+    KeypadApplet k; k.configureNumeric(dst, 15, "T"); Harness h(&k);
+    k.onPadKey('0', true); k.onPadKey('2', false); k.onPadKey('2', false);
+    k.onPadKey('#', false); k.onPadKey('0', false);
+    EXPECT_STREQ("-22.0", k.text());
+  }
+  KeypadApplet k; k.configureHex(dst, 15, "T"); Harness h(&k);
+  k.onPadKey('2', false); k.onPadKey('2', false);
+  k.onPadKey('0', false); k.onPadKey('9', false);
+  EXPECT_STREQ("A09", k.text());
+}
+
+TEST(Keypad, TypingViewKeepsTheCursorLineVisible) {
+  KeypadApplet k; Harness h(&k);
+  for (int i = 0; i < KeypadApplet::KP_MAX; i++) k.onTextInput(i % 7 == 6 ? ' ' : 'w');
+  h.tick(&k, 10);
+  while (k.cursor() > 0) { k.onInput(InputEvent::NavLeft); h.tick(&k, 20); }
+  EXPECT_EQ(160, k.length());
+}
+
 TEST(Keypad, MultiTapCyclesWithinGroup) {
   KeypadApplet k; Harness h(&k);                  // opens focused on "abc"
   k.onInput(InputEvent::Select);                  // a

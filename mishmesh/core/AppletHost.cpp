@@ -64,9 +64,10 @@ void AppletHost::busyPollThunk(const void* self) {
 void AppletHost::pollDuringBusy() {
   for (int i = 0; i < _nsources; i++) {
     if (_sources[i] == nullptr) continue;
+    // Once full, leave the rest with the source: a keyboard has its own queue.
     InputReport rep;
-    while ((rep = InputReport(), _sources[i]->poll(rep))) {
-      if (_busy_count < BUSY_QUEUE) _busyQueue[_busy_count++] = rep;
+    while (_busy_count < BUSY_QUEUE && (rep = InputReport(), _sources[i]->poll(rep))) {
+      _busyQueue[_busy_count++] = rep;
     }
   }
   if (_busy_hook) _busy_hook(_busy_hook_arg);
@@ -264,6 +265,11 @@ void AppletHost::userWake(uint32_t now_ms) {
   wakeForUser(now_ms);
 }
 
+static bool offerText(Applet* a, const InputReport& rep) {
+  if (a == nullptr || rep.ch == 0) return false;
+  return rep.pad ? a->onPadKey(rep.ch, rep.held) : a->onTextInput(rep.ch);
+}
+
 void AppletHost::handleReport(const InputReport& rep, uint32_t now_ms) {
   _last_activity = now_ms;
   _last_input_ms = now_ms;   // unconditional: a wake press still counts as input
@@ -276,19 +282,14 @@ void AppletHost::handleReport(const InputReport& rep, uint32_t now_ms) {
     if (woken != nullptr && woken->wakePressCounts()) {
       // Deliberately not through dispatch(): its unconsumed-Back fallback pops the
       // screen, and a wake press must never navigate.
-      if (rep.ch != 0) woken->onTextInput(rep.ch);
-      else if (rep.event != InputEvent::None) woken->onInput(rep.event);
+      if (!offerText(woken, rep) && rep.event != InputEvent::None) woken->onInput(rep.event);
     }
   } else {
 #ifdef MISHMESH_INPUT_PROFILE
     if (!rep.repeat) _prof.recordDispatched();
 #endif
-    if (rep.ch != 0) {
-      Applet* fg = foreground();
-      if (fg != nullptr) fg->onTextInput(rep.ch);
-      _dirty = true;
-    }
-    if (rep.event != InputEvent::None) dispatch(rep.event, rep.repeat);
+    if (offerText(foreground(), rep)) _dirty = true;
+    else if (rep.event != InputEvent::None) dispatch(rep.event, rep.repeat);
   }
 }
 

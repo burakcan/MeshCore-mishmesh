@@ -7,9 +7,6 @@
 #include <mishmesh/text/KeyboardLayouts.h>
 #include <stdio.h>
 #include <string.h>
-#ifdef KEYBOARD
-#include "BLEKeyboard.h"
-#endif
 
 namespace mishmesh {
 
@@ -31,6 +28,10 @@ const char* KeypadApplet::groupAt(int i) const {
   static const char* const NUM[9] = {"1","2","3","4","5","6","7","8","9"};
   static const char* const SYM[9] = {".,?!",":;\"'","()[]","<>{}","+-*/","=_~","@#&","%$|","^`\\"};
   if (i < 0 || i > 8) return "";
+  if (_hexOnly) {   // only a phone keypad gets here; the hex grid has a cell per digit
+    static const char* const HEX_KEYS[9] = {"1","2ABC","3DEF","4","5","6","7","8","9"};
+    return HEX_KEYS[i];
+  }
   if (_symPage) return SYM[i];
   if (_mode == Mode::Num) return NUM[i];
   const KbdLayout& L = kbdLayoutAt(_langIdx);
@@ -63,9 +64,9 @@ const char* KeypadApplet::groupCpAt(const char* g, int i, int* len) const {
 
 const char* KeypadApplet::cellLabel(int r, int c) const {
   if (_hexOnly) {
-    static const char* const HEX_CHAR[16] = {"0","1","2","3","4","5","6","7",
+    static const char* const HEX[16] = {"0","1","2","3","4","5","6","7",
                                         "8","9","A","B","C","D","E","F"};
-    if (c < 4) return HEX_CHAR[r * 4 + c];
+    if (c < 4) return HEX[r * 4 + c];
     return r == 3 ? "OK" : "";                  // DEL and the arrows are icons
   }
   if (_emojiPage) {
@@ -342,6 +343,7 @@ void KeypadApplet::deleteBeforeCursor() {
 }
 
 void KeypadApplet::handleHexSelect() {
+  commitPending();
   int r = _grid.focusedRow(), c = _grid.focusedCol();
   if (c < 4) {
     if (insertCharAt(_cursor, "0123456789ABCDEF"[r * 4 + c])) _cursor++;
@@ -423,6 +425,8 @@ void KeypadApplet::onStart(AppletContext& ctx) {
   _langFocused = false;
   _langPicking = false;
   commitPending();
+  _typing = false;
+  _gridUsed = false;
   _confirming = false;
   _confirm.reset();
   _tapStampPending = false;
@@ -444,44 +448,13 @@ int KeypadApplet::onRender(Canvas& c) {
     commitPending();
   }
 
-#ifdef KEYBOARD
-    // If there is a character in the keyboard buffer, append it to the buffer
-  if (ble_kb.available()) {
-    char c;
-    while (ble_kb.readChar(c)) {
-      // Handle backspaces the same as the keypad does
-      if (c == '\b') {
-        if (_cursor > 0) {
-          uint16_t p = prevCodepoint(_cursor);
-          while (_cursor > p) {
-            deleteCharAt(_cursor - 1);
-            _cursor--;
-          }
-        }
-      } else if (c == '\n') {   // This requires a Shift+Enter to send \n to avoid random presses
-        confirmAndExit();
-      }else {
-          if (insertCharAt(_cursor, c)) _cursor++;
-      }
-    }
-  }
-#endif
-  
-
-  if (_externalKeyboard) {
-    const int w = c.width();
-    const int h = c.height();
-    c.fillRect(0, 0, w, h, DisplayDriver::DARK);
-    c.fillRect(0, 0, w, 1, DisplayDriver::LIGHT);
-    c.fillRect(0, h - 1, w, 1, DisplayDriver::LIGHT);
-    c.fillRect(0, 0, 1, h, DisplayDriver::LIGHT);
-    c.fillRect(w - 1, 0, 1, h, DisplayDriver::LIGHT);
-    drawBuffer(c, 2, 2, w - 4, h - 4);
+  if (_typing) {
+    drawTyping(c);
     if (_confirming) {
-      _confirm.draw(c, 0, 0, w, h);
+      _confirm.draw(c, 0, 0, c.width(), c.height());
       return 100;
     }
-    return 1000;
+    return _pending ? 80 : 1000;
   }
 
   const int tagW = 20;
@@ -525,20 +498,60 @@ int KeypadApplet::onRender(Canvas& c) {
   return _pending ? 80 : 1000;
 }
 
-bool KeypadApplet::onTextInput(char ch) {
-  if (_confirming || _langPicking) return true;
-  if (ch == '\b' || ch == 0x7F) {
-    deleteBeforeCursor();
-    return true;
+void KeypadApplet::openTyping() {
+  _typing = true;
+  _langFocused = false;
+  _symPage = false;
+  _emojiPage = false;
+}
+
+void KeypadApplet::typeChar(char ch) {
+  commitPending();
+  if (_numericOnly && !(ch >= '0' && ch <= '9') && ch != '.' && ch != '-') return;
+  if (_hexOnly) {
+    if (ch >= 'a' && ch <= 'f') ch = (char)(ch - 'a' + 'A');
+    if (!(ch >= '0' && ch <= '9') && !(ch >= 'A' && ch <= 'F')) return;
   }
-  if (ch == '\r' || ch == '\n') {
+  if (insertCharAt(_cursor, ch)) _cursor++;
+}
+
+bool KeypadApplet::onTextInput(char ch) {
+  if (_confirming || _langPicking) return ch != '\n';   // Enter answers the overlay as Select
+  if (ch == '\n') {
+    if (!_typing && _gridUsed) return false;            // picking on the grid: Enter presses the cell
     confirmAndExit();
     return true;
   }
-  if ((unsigned char)ch < 0x20) return false;
+  openTyping();
+  if (ch == '\b') deleteBeforeCursor();
+  else typeChar(ch);
+  return true;
+}
 
-  commitPending();
-  if (insertCharAt(_cursor, ch)) _cursor++;
+bool KeypadApplet::onPadKey(char key, bool held) {
+  if (_confirming || _langPicking) return false;
+  if (key == '*' && held) return false;                 // leaves as Back
+  openTyping();
+  const bool digits = _numericOnly || _hexOnly || _mode == Mode::Num;
+  switch (key) {
+    case '*':
+      deleteBeforeCursor();
+      break;
+    case '#':
+      if (held) confirmAndExit();
+      else if (_numericOnly) typeChar('.');
+      else if (!_hexOnly) cycleMode();
+      break;
+    case '0':
+      if (_numericOnly && held) typeChar('-');
+      else typeChar(digits != held ? '0' : ' ');
+      break;
+    default:
+      if (key < '1' || key > '9') return false;
+      if (held) typeChar(key);
+      else handleCharCell(key - '1');
+      break;
+  }
   return true;
 }
 
@@ -581,6 +594,25 @@ bool KeypadApplet::onInput(InputEvent ev) {
         return true;                       // swallow left/right/up while focused
     }
   }
+  if (_typing) {
+    switch (ev) {
+      case InputEvent::NavLeft:
+        commitPending(); _cursor = prevCodepoint(_cursor); return true;
+      case InputEvent::NavRight:
+        commitPending(); _cursor = nextCodepoint(_cursor); return true;
+      case InputEvent::NavUp:
+      case InputEvent::NavDown:
+      case InputEvent::Select:
+      case InputEvent::SelectLong:       // the grid was hidden, so this press only brings it back
+        commitPending();
+        _typing = false;
+        _gridUsed = true;
+        return true;
+      default:
+        break;                           // Back leaves the same way from either view
+    }
+  }
+  if (ev != InputEvent::Back && ev != InputEvent::BackLong) _gridUsed = true;
   switch (ev) {
     case InputEvent::NavLeft:
     case InputEvent::NavRight:
@@ -695,6 +727,72 @@ void KeypadApplet::drawBuffer(Canvas& c, int x, int y, int w, int h) {
     if (gl > 4) gl = 4;
     memcpy(glyph, _buf + _pendingPos, gl); glyph[gl] = 0;
     line.fillRect(ux, baseY + fh, line.textWidth(f, glyph), 1, DisplayDriver::LIGHT);
+  }
+}
+
+uint16_t KeypadApplet::lineEnd(const Canvas& c, uint16_t from, int w) const {
+  int used = 0;
+  uint16_t brk = from;
+  for (uint16_t i = from; i < _len;) {
+    uint16_t n = nextCodepoint(i);
+    char glyph[5];
+    uint16_t gl = (uint16_t)(n - i);
+    if (gl > 4) gl = 4;
+    memcpy(glyph, _buf + i, gl); glyph[gl] = 0;
+    used += c.textWidth(fontBody(), glyph);
+    if (_buf[i] == ' ') brk = n;                     // a space may hang past the edge
+    else if (used > w && i > from) return brk > from ? brk : i;
+    i = n;
+  }
+  return _len;
+}
+
+void KeypadApplet::drawTyping(Canvas& c) {
+  const mf_font_s* f = fontBody();
+  const int topH = 13;
+  const char* tag = _hexOnly ? "HEX" : _numericOnly ? "123"
+                  : _mode == Mode::Num ? "123" : _mode == Mode::Upper ? "ABC"
+                  : _mode == Mode::Shift ? "Abc" : "abc";
+  c.drawText(fontCaption(), c.width(), 3, tag, DisplayDriver::LIGHT, TextAlign::Right);
+  if (_title)
+    c.drawTextEllipsized(fontCaption(), 0, 3, c.width() - 24, _title, DisplayDriver::LIGHT);
+  c.fillRect(0, topH - 1, c.width(), 1, DisplayDriver::LIGHT);
+
+  const int fh = c.fontHeight(f);
+  const int lh = fh + 2;                             // room for the pending underline
+  const int w = c.width() - 2;                       // the cursor needs its own column
+  int rows = (c.height() - topH - 1) / lh;
+  if (rows < 1) rows = 1;
+
+  int cursorLine = 0;
+  for (uint16_t s = 0, e; (e = lineEnd(c, s, w)) <= _cursor && e < _len; s = e) cursorLine++;
+  const int first = cursorLine >= rows ? cursorLine - rows + 1 : 0;
+
+  uint16_t s = 0;
+  for (int line = 0; line < first + rows; line++) {
+    const uint16_t e = lineEnd(c, s, w);
+    if (line >= first) {
+      const int y = topH + 1 + (line - first) * lh;
+      char part[KP_MAX + 1];
+      memcpy(part, _buf + s, e - s); part[e - s] = 0;
+      c.drawText(f, 0, y, part, DisplayDriver::LIGHT);
+      if (line == cursorLine) {
+        part[_cursor - s] = 0;
+        int cx = c.textWidth(f, part);
+        if (cx > w) cx = w;
+        c.fillRect(cx, y, 1, fh, DisplayDriver::LIGHT);
+      }
+      if (_pending && _pendingPos >= s && _pendingPos < e) {
+        memcpy(part, _buf + s, e - s);
+        part[_pendingPos - s] = 0;
+        const int x0 = c.textWidth(f, part);
+        const uint16_t pe = nextCodepoint(_pendingPos);
+        memcpy(part, _buf + s, pe - s); part[pe - s] = 0;
+        c.fillRect(x0, y + fh, c.textWidth(f, part) - x0, 1, DisplayDriver::LIGHT);
+      }
+    }
+    if (e >= _len) break;
+    s = e;
   }
 }
 

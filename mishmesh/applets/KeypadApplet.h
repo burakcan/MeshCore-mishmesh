@@ -50,9 +50,7 @@ public:
   int  onRender(Canvas& c) override;
   bool onInput(InputEvent ev) override;
   bool onTextInput(char ch) override;
-
-  // Called by the board adapter after probing the optional external keyboard.
-  void setExternalKeyboardPresent(bool present) { _externalKeyboard = present; }
+  bool onPadKey(char key, bool held) override;
 
   // Future integration seam (unused by the menu launch). Call before push().
   // onConfirm (if set) receives the buffer on OK, before the host pops.
@@ -83,6 +81,7 @@ public:
   int  emojiPageCount() const;              // ceil(count/12); 0 when no catalog
   int  langIndex() const { return _langIdx; }
   bool langFocused() const { return _langFocused; }
+  bool typing() const { return _typing; }
   bool langPicking() const { return _langPicking; }
   const char* langCode() const;                 // active layout's code
   void setLanguageByIndex(int i);               // clamps to [0, count)
@@ -116,7 +115,10 @@ private:
   char _emojiCells[12][5];                   // UTF-8 of the current page's cells ("" = empty)
   bool _numericOnly = false;   // configureNumeric(): digits + . - only, no mode switch
   bool _hexOnly = false;       // configureHex(): 0-9 A-F on the 4x5 grid
-  bool _externalKeyboard = false;
+  // The last key came from a physical keyboard: the grid gives way to the whole
+  // text. Any joystick press that needs the grid brings it back.
+  bool _typing = false;
+  bool _gridUsed = false;      // the grid has been navigated since the keypad opened
   uint8_t _langIdx = 0;        // index into the KbdLayout table (0 = EN)
   bool _langLoaded = false;    // one-shot: language read from storage once
   bool _langFocused = false;   // top-right language button has focus
@@ -167,6 +169,10 @@ private:
   void handleSelectLong();   // long-press: type the focused cell's digit (1..9, or 0)
   void handleCharCell(int charIndex);
   void confirmAndExit();
+  void openTyping();
+  void typeChar(char ch);
+  uint16_t lineEnd(const Canvas& c, uint16_t from, int w) const;   // end of the wrapped line starting at from
+  void drawTyping(Canvas& c);
   void drawBuffer(Canvas& c, int x, int y, int w, int h);
 };
 

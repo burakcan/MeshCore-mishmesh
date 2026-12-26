@@ -261,8 +261,13 @@ public:
   // Return true if the event was consumed; otherwise it bubbles up to the host.
   virtual bool onInput(InputEvent) { return false; }
 
-  // Free-text input from keyboard sources. Non-text applets can ignore it.
+  // A character from a physical keyboard: printable ASCII, '\b', or '\n' for
+  // Enter. Return false to have the key act as its navigation event instead.
   virtual bool onTextInput(char) { return false; }
+
+  // A key on a physical phone keypad: '0'-'9', '*' or '#'. The screen decides
+  // what it types, since only it knows the language and mode. Same fallback.
+  virtual bool onPadKey(char /*key*/, bool /*held*/) { return false; }
 
   // Which events auto-repeat while held on this screen. The default scrolls on a
   // held direction, which is what every list wants. Return 0 to repeat nothing;

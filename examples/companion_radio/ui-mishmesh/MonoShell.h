@@ -68,10 +68,6 @@ private:
   mishmesh::ButtonGestureSource* _userBtn = nullptr;
 #endif
 
-  mishmesh::TCA8418KeyboardSource _tcaKeyboard;
-#ifdef KEYBOARD
-  mishmesh::KeyboardSource* _keyboard = nullptr;
-#endif
 
   void addInputSources();
   static void onboardingDone(void* self);

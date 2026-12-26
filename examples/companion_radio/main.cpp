@@ -1,11 +1,6 @@
 #include <Arduino.h>   // needed for PlatformIO
 #include <Mesh.h>
 #include "MyMesh.h"
-// [mishmesh] BLE keyboard support
-#ifdef KEYBOARD
-#include "BLEKeyboard.h"
-#endif
-// [/mishmesh]
 
 #if defined(ENABLE_WIFI_INTERFACE) && defined(ENABLE_ESP_MDNS)
 #define HAS_ESP_MDNS
@@ -174,14 +169,6 @@ void setup() {
     disp->endFrame();
   }
 #endif
-
-  // [mishmesh] Bluetooth services must be registered before begin()
-#ifdef KEYBOARD
-  ble_kb.registerServices();
-  ble_kb.setMainSecurity(true, true, false, false); // Main BLE settings to restore after pairing
-#endif
-  // [/mishmesh]
-
 
   if (!radio_init()) { halt(); }
 

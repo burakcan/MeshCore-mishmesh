@@ -18,9 +18,14 @@ enum class InputEvent : uint8_t {
   BackLong,
 };
 
+// A keyboard key carries both meanings: the host offers `ch` to the screen as
+// text first, and only an untaken key falls back to `event`. So '2' on a phone
+// keypad types on a text field and moves up everywhere else.
 struct InputReport {
   InputEvent event = InputEvent::None;
-  char       ch = 0;       // free-text char for keyboard sources, else 0
+  char       ch = 0;       // character typed, or the phone key when `pad`; else 0
+  bool       pad = false;  // ch names a phone key ('0'-'9', '*', '#')
+  bool       held = false; // a phone key held down rather than tapped
   bool       repeat = false; // true when emitted by auto-repeat (held button), not a fresh press
 };
 

@@ -3,12 +3,15 @@
 #include "MonoShell.h"
 #include "target.h"   // display, board pins
 #include <mishmesh/applets/NotificationApplet.h>
-#include <mishmesh/applets/KeypadApplet.h>
 #include <mishmesh/applets/ClockAlertApplet.h>
 #include <mishmesh/applets/ContactsFullApplet.h>
 #include <mishmesh/core/UiPrefs.h>
 #ifdef MISHMESH_HAS_TOUCH
   #include <mishmesh/core/GatedSource.h>
+#endif
+#ifdef MISHMESH_TCA8418
+  #include <Wire.h>
+  #include <mishmesh/core/Tca8418Source.h>
 #endif
 
 #ifdef MISHMESH_HAS_TOUCH
@@ -58,9 +61,6 @@ void MonoShell::onboardingDone(void* self) {
 }
 
 void MonoShell::addInputSources() {
-  mishmesh::keypadApplet().setExternalKeyboardPresent(_tcaKeyboard.begin());
-  if (_tcaKeyboard.detected()) _host->addSource(&_tcaKeyboard);
-
 #ifdef UI_HAS_JOYSTICK
   // Wio Tracker L1 buttons are active-low (pull-up), hence reverse=true.
   mishmesh::DirectionalMap dirMap;
@@ -107,10 +107,9 @@ void MonoShell::addInputSources() {
   _userBtn->begin();
   _host->addSource(_userBtn);
 #endif
-#ifdef KEYBOARD
-  _keyboard = new mishmesh::KeyboardSource(&ble_kb);
-  _keyboard->begin();
-  _host->addSource(_keyboard);
+#ifdef MISHMESH_TCA8418
+  static mishmesh::Tca8418Source keypad(Wire);
+  if (keypad.begin()) _host->addSource(&keypad);
 #endif
 }
 
