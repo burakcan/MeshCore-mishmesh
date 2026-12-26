@@ -27,6 +27,11 @@ New: the Wio Tracker L2, with a full color touch UI
 - Wi-Fi, which also sets the clock.
 - Sounds through the built-in speaker, with their own volume.
 
+New: external keyboards on the button radios
+
+- Bluetooth keyboards on the Wio Tracker L1 and L1 e-ink, next to the phone connection. Pair one in Settings, Keyboard. US English layout. Thanks to Alex Evans (@evranch).
+- Phone-style keypads on a TCA8418 I2C board, on every button radio. Thanks to Tomas Kuchta.
+
 For every radio
 
 - New [website](https://burakcan.github.io/MeshCore-mishmesh/): try both UIs in the browser, flash a radio over USB, and set it up over USB or Bluetooth.
