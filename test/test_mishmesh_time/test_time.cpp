@@ -69,6 +69,7 @@ TEST(TimeFormat, FormatDateVariants) {
   formatDate(b, sizeof(b), t, DateFormat::DMY);   EXPECT_STREQ("01/07/2026", b);
   formatDate(b, sizeof(b), t, DateFormat::MDY);   EXPECT_STREQ("07/01/2026", b);
   formatDate(b, sizeof(b), t, DateFormat::DMonY); EXPECT_STREQ("1 Jul 2026", b);
+  formatDate(b, sizeof(b), t, DateFormat::YMD);   EXPECT_STREQ("2026-07-01", b);
 }
 
 TEST(TimeFormat, FormatShortDateHasWeekday) {
@@ -76,6 +77,7 @@ TEST(TimeFormat, FormatShortDateHasWeekday) {
   LocalTime t = applyTz(kEpoch, 0);
   formatShortDate(b, sizeof(b), t, DateFormat::DMonY); EXPECT_STREQ("Wed 1 Jul 2026", b);
   formatShortDate(b, sizeof(b), t, DateFormat::DMY);   EXPECT_STREQ("Wed 01/07/2026", b);
+  formatShortDate(b, sizeof(b), t, DateFormat::YMD);   EXPECT_STREQ("Wed 2026-07-01", b);
 }
 
 TEST(TimeFormat, FormatOffset) {
@@ -281,6 +283,17 @@ TEST(SetTimeApplet, MdyOrderPutsMonthFirst) {
   a.onInput(InputEvent::NavUp);   // field 0 = Month -> 8
   EXPECT_EQ(8, a.editing().month);
   EXPECT_EQ(1, a.editing().day);  // day untouched
+}
+
+TEST(SetTimeApplet, IsoOrderPutsYearFirst) {
+  FakeApp app; app.epoch = kEpoch; app.off = 0; app.datefmt = 3;   // YMD
+  auto& a = mishmesh::setTimeApplet();
+  a.configure(&app);
+  a.onInput(InputEvent::NavUp);
+  EXPECT_EQ(2027, a.editing().year);
+  a.onInput(InputEvent::NavRight);
+  a.onInput(InputEvent::NavUp);
+  EXPECT_EQ(8, a.editing().month);
 }
 
 // Find a city index by name (test helper; table is append-only).

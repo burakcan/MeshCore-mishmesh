@@ -11,6 +11,7 @@ namespace mishmesh {
 void SetTimeApplet::buildOrder() {
   int d0 = Day, d1 = Month, d2 = Year;
   if (_dateFmt == DateFormat::MDY) { d0 = Month; d1 = Day; d2 = Year; }
+  else if (_dateFmt == DateFormat::YMD) { d0 = Year; d1 = Month; d2 = Day; }
   else                             { d0 = Day; d1 = Month; d2 = Year; }   // DMY, DMonY
   _order[0] = d0; _order[1] = d1; _order[2] = d2;
   _order[3] = Hour; _order[4] = Minute;
@@ -76,7 +77,7 @@ int SetTimeApplet::onRender(Canvas& c) {
   };
   auto sepW = [&](const char* t) { return c.textWidth(fontBody(), t); };
 
-  const char* dsep = nameMonth ? " " : "/";
+  const char* dsep = nameMonth ? " " : _dateFmt == DateFormat::YMD ? "-" : "/";
   int dateY = h / 2 - fh - 1;
   int timeY = h / 2 + 3;
 

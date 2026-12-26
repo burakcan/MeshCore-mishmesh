@@ -5,7 +5,6 @@
 #include <stdio.h>
 #include <mishmesh/core/ClockRinger.h>
 #include <mishmesh/core/ClockService.h>
-#include <mishmesh/core/TimeFormat.h>
 #include <mishmesh/core/WorldClock.h>
 #include <mishmesh/sound/Sounds.h>
 
@@ -158,12 +157,13 @@ void ClockSettingsScreen::timeFmtPicked(void* ctx, int row) {
 void ClockSettingsScreen::dateFmtClicked(lv_event_t* e) {
   ClockSettingsScreen* self = (ClockSettingsScreen*)lv_event_get_user_data(e);
   LocalTime lt = nowLocal(self->_app);
-  const char* rows[3];
-  for (int i = 0; i < 3; i++) {
+  const int n = (int)DateFormat::COUNT;
+  const char* rows[n];
+  for (int i = 0; i < n; i++) {
     formatDate(self->_dateRows[i], sizeof(self->_dateRows[i]), lt, (DateFormat)i);
     rows[i] = self->_dateRows[i];
   }
-  self->_nav->openSheet(rows, 3, dateFmtPicked, self, self->_app->dateFormat());
+  self->_nav->openSheet(rows, n, dateFmtPicked, self, self->_app->dateFormat());
 }
 
 void ClockSettingsScreen::dateFmtPicked(void* ctx, int row) {

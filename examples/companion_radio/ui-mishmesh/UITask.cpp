@@ -9,6 +9,7 @@
 #include <mishmesh/core/QuickReplyStore.h>
 #include <mishmesh/core/UiPrefs.h>
 #include <mishmesh/core/TelemetryDecode.h>
+#include <mishmesh/core/TimeFormat.h>
 #include <mishmesh/core/Mention.h>
 #include <mishmesh/core/MsgNotify.h>
 #include <helpers/AdvertDataHelpers.h>   // ADV_TYPE_CHAT
@@ -363,7 +364,7 @@ void UITask::setTimeFormat12h(bool on) {
 void UITask::setDateFormat(uint8_t f) {
   NodePrefs* p = the_mesh.getNodePrefs();
   if (!p) return;
-  p->date_format = (f <= 2) ? f : 0;
+  p->date_format = f < (uint8_t)mishmesh::DateFormat::COUNT ? f : 0;
   the_mesh.savePrefs();
 }
 

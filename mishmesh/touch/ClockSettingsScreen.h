@@ -5,6 +5,7 @@
 #include "Nav.h"
 #include <mishmesh/applets/settings/SettingsText.h>
 #include <mishmesh/core/Applet.h>
+#include <mishmesh/core/TimeFormat.h>
 #include <lvgl.h>
 
 namespace mishmesh {
@@ -30,7 +31,7 @@ private:
   Nav* _nav = nullptr;
   lv_obj_t* _screen = nullptr;
   lv_obj_t* _list = nullptr;
-  char _dateRows[3][24];
+  char _dateRows[(int)DateFormat::COUNT][24];
 
   void fill();
 
