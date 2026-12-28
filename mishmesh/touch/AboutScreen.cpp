@@ -2,6 +2,7 @@
 
 #include "AboutScreen.h"
 #include "Ui.h"
+#include "Wordmark.h"
 #include <string.h>
 
 namespace mishmesh {
@@ -38,7 +39,7 @@ lv_obj_t* AboutScreen::build(AppServices* app, Nav* nav) {
   lv_obj_set_style_min_width(text, SIDE_MIN_W, 0);   // in portrait it wraps below the code
   lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(text, theme::space(1), 0);
-  label(text, Type::Title, Token::Text, "mishmesh");
+  lv_image_set_src(lv_image_create(text), &WORDMARK);
   lv_obj_t* ask = label(text, Type::Small, Token::TextDim, "Support development\nko-fi.com/burak_can");
   lv_obj_set_width(ask, LV_PCT(100));
   lv_label_set_long_mode(ask, LV_LABEL_LONG_MODE_WRAP);

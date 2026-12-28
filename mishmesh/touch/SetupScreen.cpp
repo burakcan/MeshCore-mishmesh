@@ -2,6 +2,7 @@
 
 #include "SetupScreen.h"
 #include "Ui.h"
+#include "Wordmark.h"
 #include <stdio.h>
 #include <mishmesh/applets/settings/RadioPresets.h>
 #include <mishmesh/core/NameValidation.h>
@@ -45,7 +46,8 @@ void SetupScreen::message(Icon icon, const char* title, const char* text) {
   lv_obj_set_style_pad_row(b, theme::space(2), 0);
   lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  iconLabel(b, icon, 24, Token::Accent);
+  if (_step == Welcome) lv_image_set_src(lv_image_create(b), &WORDMARK);
+  else iconLabel(b, icon, 24, Token::Accent);
   label(b, Type::Title, Token::Text, title);
   lv_obj_t* l = label(b, Type::Body, Token::TextDim, text);
   lv_obj_set_width(l, LV_PCT(100));
