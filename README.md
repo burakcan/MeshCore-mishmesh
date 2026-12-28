@@ -1,8 +1,18 @@
 <p align="center">
-  <img src="mishmesh/docs/img/logo.png" alt="mishmesh" width="420">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="mishmesh/docs/img/logo-dark.svg">
+    <img src="mishmesh/docs/img/logo.svg" alt="mishmesh" width="420">
+  </picture>
 </p>
 
-<p align="center"><b>Standalone companion firmware for MeshCore radios.</b></p>
+<p align="center"><b>MeshCore firmware with a screen of its own.</b></p>
+
+<p align="center">
+  <a href="https://burakcan.github.io/MeshCore-mishmesh/">Try it in your browser</a> &nbsp;|&nbsp;
+  <a href="https://burakcan.github.io/MeshCore-mishmesh/flash.html">Flash a radio</a> &nbsp;|&nbsp;
+  <a href="https://burakcan.github.io/MeshCore-mishmesh/configure.html">Configure it</a> &nbsp;|&nbsp;
+  <a href="https://burakcan.github.io/MeshCore-mishmesh/manual.html">Manual</a>
+</p>
 
 <p align="center">
   <a href='https://ko-fi.com/W3V222VPDT' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
@@ -23,9 +33,6 @@ In theory we can support more devices with enough buttons.
 
 The Seeed Wio Tracker L2 has a 320x240 color touchscreen and gets its own touch UI
 with the same features.
-
-Try both UIs in the browser on the
-[mishmesh website](https://burakcan.github.io/MeshCore-mishmesh/).
 
 The underlying MeshCore firmware is mostly unchanged; see [About MeshCore](#about-meshcore)
 below.
@@ -102,7 +109,7 @@ With buttons:
 
 ### Install
 
-The easiest way is the [web flasher](https://burakcan.github.io/MeshCore-mishmesh/flash/),
+The easiest way is the [web flasher](https://burakcan.github.io/MeshCore-mishmesh/flash.html),
 in Chrome, Edge or Opera on a computer. It works for every board, and it is the way to
 install on the Wio Tracker L2, which has no USB drive to drop a file on.
 
