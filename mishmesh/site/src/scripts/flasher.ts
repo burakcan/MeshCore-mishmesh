@@ -50,7 +50,7 @@ const say: Say = {
     again.textContent = label;
     again.hidden = false;
     again.focus();
-    return new Promise((r) => again.addEventListener("click", () => { again.hidden = true; r(); }, { once: true }));
+    return new Promise((r) => { again.onclick = () => { again.hidden = true; r(); }; });
   },
 };
 
