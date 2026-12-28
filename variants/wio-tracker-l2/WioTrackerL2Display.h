@@ -159,6 +159,7 @@ public:
 
 class WioTrackerL2Display : public LGFXDisplay {
   LGFX_WioTrackerL2 disp;
+  bool _skipFrame = false;   // [mishmesh]
 public:
   WioTrackerL2Display() : LGFXDisplay(320, 240, disp) {}
 
@@ -168,6 +169,13 @@ public:
   // [mishmesh] backlight through the LP5814 (touch UI brightness slider)
   bool supportsBrightness() const override { return true; }
   void setBrightness(uint8_t value) override { display->setBrightness(value); }
+
+  // the boot splash is drawn on the panel itself; keep the sprite from covering it
+  void skipNextFrame() { _skipFrame = true; }
+  void endFrame() override {
+    if (_skipFrame) { _skipFrame = false; return; }
+    LGFXDisplay::endFrame();
+  }
   // [/mishmesh]
 
   // reliable touch read in logical (UI_ZOOM-scaled) coords; returns false when

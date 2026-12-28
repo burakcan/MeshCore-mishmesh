@@ -13,6 +13,9 @@
 #include <mishmesh/core/Mention.h>
 #include <mishmesh/core/MsgNotify.h>
 #include <helpers/AdvertDataHelpers.h>   // ADV_TYPE_CHAT
+#ifdef MISHMESH_TOUCH_UI
+  #include <mishmesh/touch/LvPort.h>
+#endif
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   #include <malloc.h>
 #endif
@@ -210,31 +213,19 @@ void UITask::busyTick(void* self) {
 }
 
 void UITask::drawBootSplash(DisplayDriver* disp) {
+#ifdef MISHMESH_TOUCH_UI
+  // The driver's own frame is half size and 8-bit, too coarse for the logos.
+  mishmesh::touch::lvPortSplash(::display.lgfxDevice());
+  ::display.skipNextFrame();
+#else
   using namespace mishmesh;
   const int gap = 5;   // matches the onboarding Welcome stacking
   const int blockH = MESHCORE_LOGO_H + gap + MISHMESH_LOGO_H;
   const int top = (disp->height() - blockH) / 2;
   disp->drawXbm((disp->width() - MESHCORE_LOGO_W) / 2, top,
                 MESHCORE_LOGO, MESHCORE_LOGO_W, MESHCORE_LOGO_H);
-  const int left = (disp->width() - MISHMESH_LOGO_W) / 2;
-  const int y = top + MESHCORE_LOGO_H + gap;
-#ifdef MISHMESH_TOUCH_UI
-  // RGB565 of the wordmark's inks, one a letter; a blank column ends each letter.
-  static const ColorVal BLUE = 0x5B9F, RED = 0xFA46, YELLOW = 0xFE41;
-  static const ColorVal INKS[] = {BLUE, RED, YELLOW, BLUE, RED, BLUE, YELLOW, RED};
-  int letter = 0;
-  for (int c = 0; c < MISHMESH_LOGO_W; c++) {
-    bool blank = true;
-    disp->setColor(INKS[letter]);
-    for (int r = 0; r < MISHMESH_LOGO_H; r++) {
-      if (!(MISHMESH_LOGO[r * ((MISHMESH_LOGO_W + 7) / 8) + c / 8] & (0x80 >> (c % 8)))) continue;
-      disp->fillRect(left + c, y + r, 1, 1);
-      blank = false;
-    }
-    if (blank) letter++;
-  }
-#else
-  disp->drawXbm(left, y, MISHMESH_LOGO, MISHMESH_LOGO_W, MISHMESH_LOGO_H);
+  disp->drawXbm((disp->width() - MISHMESH_LOGO_W) / 2, top + MESHCORE_LOGO_H + gap,
+                MISHMESH_LOGO, MISHMESH_LOGO_W, MISHMESH_LOGO_H);
 #endif
 }
 

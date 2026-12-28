@@ -3,6 +3,7 @@
 #include "LvPort.h"
 #include "ScreenSlide.h"
 #include "ScrollShift.h"
+#include "Splash.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
@@ -233,6 +234,23 @@ static void touchCb(lv_indev_t*, lv_indev_data_t* data) {
 }
 
 static uint32_t tickCb() { return millis(); }
+
+// One window a row: the panel cannot take a picture in several writes (see
+// sendFrame), and there are no bounce buffers yet.
+void lvPortSplash(lgfx::LGFX_Device* dev) {
+  static const int MAX_W = 320;
+  uint8_t row[MAX_W * 2];
+  int w = dev->width(), h = dev->height();
+  if (w > MAX_W) return;
+  int left = (w - SPLASH_W) / 2, top = (h - SPLASH_H) / 2;
+  dev->setColorDepth(16);
+  for (int y = 0; y < h; y++) {
+    for (int x = 0; x < w; x++) memcpy(row + x * 2, SPLASH_BG, 2);
+    int r = y - top;
+    if (r >= 0 && r < SPLASH_H) memcpy(row + left * 2, SPLASH_PIXELS + r * SPLASH_W * 2, SPLASH_W * 2);
+    dev->pushImage(0, y, w, 1, (const lgfx::swap565_t*)row);
+  }
+}
 
 bool lvPortBegin(lgfx::LGFX_Device* dev, int w, int h) {
   s_w = s_baseW = w;

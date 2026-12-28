@@ -9,6 +9,9 @@
 namespace mishmesh {
 namespace touch {
 
+// The start-up picture, straight to the panel. Needs none of lvPortBegin.
+void lvPortSplash(lgfx::LGFX_Device* dev);
+
 // Frames go out in full-width bands, each its own window and one unconverted
 // write: the NV3031B driver restarts at the window origin on every chunk, so
 // a write split across chunks overlaps itself.
