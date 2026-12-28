@@ -18,10 +18,10 @@ static Scheme s_scheme = Scheme::Dark;
 // Indexed by Token.
 // The on-image tokens follow the picture, not the scheme, so they are the
 // same in both.
-static const uint32_t DARK[] = {0x0B0F1A, 0x151B29, 0x202838, 0xE8ECF5, 0x8A93A8, 0x6EA8FE, 0x0B0F1A,
+static const uint32_t DARK[] = {0x0B0F1A, 0x151B29, 0x202838, 0xE8ECF5, 0x8A93A8, 0x8E9BF5, 0x0B0F1A,
                                 0xF87171, 0x0B0F1A, 0x5FD3A6, 0xF4F6FA, 0xC3CAD8, 0x05070C,
                                 0x11141B, 0x3A4150, 0xF4F6FA};
-static const uint32_t LIGHT[] = {0xF3F0EB, 0xFFFFFF, 0xE7E1D8, 0x1B1A18, 0x6A655E, 0x2563EB, 0xFFFFFF,
+static const uint32_t LIGHT[] = {0xF3F0EB, 0xFFFFFF, 0xE7E1D8, 0x1B1A18, 0x6A655E, 0x2B3FE0, 0xFFFFFF,
                                  0xDC2626, 0xFFFFFF, 0x0B7A54, 0xF4F6FA, 0xC3CAD8, 0x05070C,
                                  0x11141B, 0x3A4150, 0xF4F6FA};
 // Frosted glass strength, by Scheme: white needs more to read as a surface.
