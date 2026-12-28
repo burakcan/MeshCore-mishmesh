@@ -10,8 +10,8 @@ export interface Board {
   file: string; shot: string; bootDrive: boolean;
 }
 export const BOARDS: Board[] = [
-  { id: "l1", name: "Wio Tracker L1", screen: "small bright OLED", hands: "joystick", chip: "nrf52", file: "WioTrackerL1", shot: "button-home", bootDrive: true },
-  { id: "l1-eink", name: "Wio Tracker L1 E-Ink", screen: "2.13 inch e-paper", hands: "joystick", chip: "nrf52", file: "WioTrackerL1Eink", shot: "eink-home", bootDrive: true },
-  { id: "gat562", name: "GAT562 30S Mesh Kit", screen: "small bright OLED", hands: "joystick", chip: "nrf52", file: "GAT562_30S_Mesh_Kit", shot: "button-messages", bootDrive: true },
-  { id: "l2", name: "Wio Tracker L2", screen: "colour touchscreen", hands: "fingers", chip: "esp32s3", file: "Wio_Tracker_L2", shot: "touch-home", bootDrive: false },
+  { id: "l1", name: "Wio Tracker L1", screen: "small bright OLED", hands: "joystick", chip: "nrf52", file: "WioTrackerL1", shot: "board-l1", bootDrive: true },
+  { id: "l1-eink", name: "Wio Tracker L1 E-Ink", screen: "2.13 inch e-paper", hands: "joystick", chip: "nrf52", file: "WioTrackerL1Eink", shot: "board-l1-eink", bootDrive: true },
+  { id: "gat562", name: "GAT562 30S Mesh Kit", screen: "small bright OLED", hands: "joystick", chip: "nrf52", file: "GAT562_30S_Mesh_Kit", shot: "board-gat562", bootDrive: true },
+  { id: "l2", name: "Wio Tracker L2", screen: "colour touchscreen", hands: "fingers", chip: "esp32s3", file: "Wio_Tracker_L2", shot: "board-l2", bootDrive: false },
 ];

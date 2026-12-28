@@ -58,8 +58,15 @@ const b = await boot("button", 0xb1);
 b.run(1500);
 b.call("sim_pin", 1, 1); b.run(60); b.call("sim_pin", 1, 0); b.run(600);
 b.shot("button-quick");
+// Pictures that stand for a product, not for somebody's radio in the demo, show the product's name.
+b.call("sim_set_name", "Wio L1"); b.call("sim_app", "Clock", 3); b.run(300); b.m._sim_home(); b.run(900);
+b.shot("board-l1");
+b.call("sim_set_name", "GAT562"); b.call("sim_app", "Clock", 3); b.run(300); b.m._sim_home(); b.run(900);
+b.shot("board-gat562");
 const t = await boot("touch", 0xf1);
+t.call("sim_set_name", "Wio L2");
 t.run(1500);
+t.shot("board-l2");
 for (const [i, name] of [[1, "aurora"], [2, "dusk"], [3, "mesh"], [4, "waves"]]) {
   t.call("sim_wallpaper", i); t.run(900); t.shot(`wall-${name}`);
 }
@@ -70,4 +77,4 @@ t.call("sim_touch", 0, 160, 200); t.run(900);
 t.shot("touch-quick");
 
 const e = await boot("button", 0xb1, 1);
-e.run(1500); e.shot("eink-home");
+e.call("sim_set_name", "Wio L1"); e.run(1500); e.shot("board-l1-eink");
