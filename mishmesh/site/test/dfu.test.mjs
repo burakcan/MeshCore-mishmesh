@@ -171,6 +171,20 @@ assert.equal(await new Companion(pretendLink(mute)).settings(), null);
 const older = pretendLink(mute), send = older.send;
 older.send = (f) => (f[0] === 66 ? (setTimeout(() => older.onFrame(Uint8Array.of(1, 1))), Promise.resolve()) : send(f));
 assert.equal(await new Companion(older).settings(), null);
+
+// Pairing: the first write waits for the PIN to be typed, and the first question may then go unheard.
+const pairing = pretendLink(mute), hear = pairing.send;
+let asked = 0;
+pairing.send = async (f) => {
+  if (++asked === 1) await new Promise((r) => setTimeout(r, 4500));
+  return hear(f);
+};
+assert.equal((await new Companion(pairing).hello()).name, "Old");
+assert.equal(asked, 2, "typing the PIN slowly is not a lost question");
+const deaf = pretendLink(mute), hear2 = deaf.send;
+let lost = false;
+deaf.send = async (f) => { if (lost) return hear2(f); lost = true; };
+assert.equal((await new Companion(deaf).hello()).name, "Old");
 console.log("companion: ok");
 
 {

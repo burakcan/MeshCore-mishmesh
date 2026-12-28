@@ -70,14 +70,16 @@ export class Companion {
 
   private askFor(ms: number, frame: ArrayLike<number>, ...codes: number[]) {
     const run = async () => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined, late = () => {};
       const reply = new Promise<Uint8Array>((ok, no) => {
         this.waiting = { codes, ok, no };
-        timer = setTimeout(() => { this.waiting = null; no(new Error("The radio did not answer.")); }, ms);
+        late = () => { this.waiting = null; no(new Error("The radio did not answer.")); };
       });
       reply.catch(() => {});
       try {
+        // The first write can sit behind the computer's PIN dialog for as long as it takes, so the clock starts after it.
         await this.link.send(Uint8Array.from(frame));
+        timer = setTimeout(late, ms);
         return await reply;
       } finally { clearTimeout(timer); }
     };
@@ -87,7 +89,8 @@ export class Companion {
   }
 
   async hello(): Promise<Info> {
-    const d = await this.ask([22, 14], 13);
+    // Asked again once: a radio that has only just paired may not have been listening yet.
+    const d = await this.ask([22, 14], 13).catch((e) => { if (/did not answer/.test(String(e))) return this.ask([22, 14], 13); throw e; });
     const pin = new DataView(d.buffer, d.byteOffset).getUint32(4, true);
     const s = await this.ask([1, 0, 0, 0, 0, 0, 0, 0, ...enc.encode("mishmesh")], 5);
     const v = new DataView(s.buffer, s.byteOffset);
@@ -152,7 +155,7 @@ export class Companion {
     }
   }
   /** Everything this radio lets us change, or null when its firmware has no settings commands. */
-  async settings(): Promise<Setting[] | null> {
+  async settings(progress: (f: number) => void = () => {}): Promise<Setting[] | null> {
     let lines: string[] | null;
     try { lines = await this.pages("mm list"); }
     catch (e) { if (/does not know/.test(String(e))) return null; throw e; }
@@ -161,6 +164,7 @@ export class Companion {
     for (const l of lines) {
       const [key, kind, value, min = "0", max = "1"] = l.split(" ");
       const names = kind === "c" ? (await this.pages(`mm opts ${key}`)) ?? [] : [];
+      progress((out.length + 1) / lines.length);
       out.push({ key, kind: kind as Setting["kind"], value: +value, min: +min, max: kind === "c" ? names.length - 1 : +max, names });
     }
     return out;
