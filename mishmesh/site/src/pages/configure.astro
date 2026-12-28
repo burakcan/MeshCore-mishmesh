@@ -1,0 +1,89 @@
+---
+import { readFileSync } from "node:fs";
+import Base from "../layouts/Base.astro";
+import ButtonRadio from "../components/ButtonRadio.astro";
+import TouchRadio from "../components/TouchRadio.astro";
+import { at } from "../site";
+
+// The region list is the firmware's own table, so the two cannot drift apart.
+const table = readFileSync("../applets/settings/RadioPresets.cpp", "utf8");
+const presets = [...table.matchAll(/\{\s*"([^"]+)",\s*([\d.]+)f,\s*(\d+),\s*([\d.]+)f,\s*(\d+)\s*\}/g)]
+  .map(([, name, freq, sf, bw, cr]) => ({ name, freq: +freq, sf: +sf, bw: +bw, cr: +cr }));
+if (!presets.length) throw new Error("no radio presets found");
+const asks = [["askbase", "Who can ask for its battery"], ["askloc", "Who can ask for its location"], ["askenv", "Who can ask for its sensors"]];
+---
+<Base page="configure" title="Configure a radio: mishmesh" description="Change the settings, wallpaper, channels and quick replies of a mishmesh radio from your browser, over Bluetooth or USB. Nothing to install.">
+  <div class="shop wrap" id="yours" data-shots={at("shots/")} data-presets={JSON.stringify(presets)}>
+    <div id="greet">
+      <h1>Configure your radio</h1>
+      <p class="lede">Settings, wallpaper, channels and quick replies, from a proper keyboard. It all stays between this page and your radio.</p>
+      <div class="doors">
+        <button type="button" class="door" data-via="ble"><b>Bluetooth</b><span>For a radio flashed with the Bluetooth version. Close the phone app first, since a radio only talks to one at a time.</span><i>Connect</i></button>
+        <button type="button" class="door" data-via="usb"><b>USB cable</b><span>For a radio flashed with the USB version. Plug it in, then pick it from the list.</span><i>Connect</i></button>
+      </div>
+      <div class="status" id="yours-status" hidden><p role="status" id="yours-says"></p><progress id="reading" max="1" hidden></progress></div>
+      <p class="pretend"><span>No radio at hand? Try it on a pretend one.</span>
+        <button type="button" class="btn plain" data-via="button">Wio Tracker L1</button>
+        <button type="button" class="btn plain" data-via="touch">Wio Tracker L2</button>
+      </p>
+      <p class="fine">Any MeshCore companion radio works for the basics. The rest needs mishmesh 2.0 or newer, which you can <a href={at("flash.html")}>flash here</a>.</p>
+    </div>
+    <div class="desktop">
+      <form id="settings" hidden autocomplete="off">
+        <header class="hi">
+          <div><h1 id="who" tabindex="-1"></h1><p id="what"></p></div>
+          <button type="button" class="btn plain" id="bye">Disconnect</button>
+        </header>
+        <p class="note" id="old" hidden>This radio's firmware only lets this page change the basics. Its screen, wallpaper, sounds and the rest need a newer mishmesh. <a href={at("flash.html")}>Flash it</a>, then come back.</p>
+        <nav id="index" aria-label="Settings"></nav>
+        <div id="panes">
+          <section class="pane" data-id="radio" data-title="Name and radio">
+            <div class="sets">
+              <label class="set"><span>Name<small>What others see when you write to them.</small></span><input name="name" type="text" maxlength="31" required /></label>
+              <label class="set"><span>Region<small>Everyone on your mesh has to use the same one.</small></span><select name="preset"><option value="">Custom</option>{presets.map((p, i) => <option value={i}>{p.name}</option>)}</select></label>
+              <div class="four">
+                <label>Frequency, MHz<input name="freq" type="number" step="0.001" min="150" max="2500" required /></label>
+                <label>Bandwidth, kHz<select name="bw">{[7.8, 10.4, 15.6, 20.8, 31.25, 41.7, 62.5, 125, 250, 500].map((v) => <option>{v}</option>)}</select></label>
+                <label>Spreading factor<select name="sf">{[5, 6, 7, 8, 9, 10, 11, 12].map((v) => <option>{v}</option>)}</select></label>
+                <label>Coding rate<select name="cr">{[5, 6, 7, 8].map((v) => <option>{v}</option>)}</select></label>
+              </div>
+              <label class="set"><span>Transmit power <output id="tx-says"></output><small>Check what your country allows.</small></span><input name="tx" type="range" min="-9" max="22" /></label>
+              <div class="set"><span>Clock<small>Happens right away.</small></span><button type="button" class="btn plain" id="clock">Set from this computer</button></div>
+            </div>
+          </section>
+          <section class="pane" data-id="channels" data-title="Channels">
+            <ul id="ch-list" class="list"></ul>
+            <h3>Add a channel</h3>
+            <div class="row">
+              <label>Name<input id="ch-name" type="text" maxlength="31" placeholder="#gossip" /></label>
+              <label>Key, if you have one<input id="ch-key" type="text" maxlength="32" spellcheck="false" placeholder="32 letters and digits" /></label>
+              <button type="button" class="btn plain" id="ch-add">Add</button>
+            </div>
+            <small>A name that starts with # is open to anyone who types the same name. Leave the key empty on any other name and you get a fresh private channel.</small>
+          </section>
+          <section class="pane" data-id="privacy" data-title="Privacy">
+            <div class="sets">
+              <label class="set flip"><span>Tell the mesh where I am</span><input type="checkbox" name="share" /></label>
+              <div class="four two">
+                <label>Latitude<input name="lat" type="number" step="any" min="-90" max="90" /></label>
+                <label>Longitude<input name="lon" type="number" step="any" min="-180" max="180" /></label>
+                <button type="button" class="btn plain" id="locate">Use where I am</button>
+              </div>
+              {asks.map(([name, label]) => <label class="set"><span>{label}</span><select name={name}><option value="0">Nobody</option><option value="1">Contacts I allow</option><option value="2">Everyone</option></select></label>)}
+              <label class="set"><span>Bluetooth PIN<small>Six digits, or empty for a new one at every start.</small></span><input name="pin" type="text" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" placeholder="Random" title="Six digits, not starting with 0" /></label>
+            </div>
+          </section>
+          <div id="more"></div>
+          <section class="pane" data-id="copies" data-title="Copies">
+            <p>Keep this radio's settings in a file, then load them into another one to set it up the same way.</p>
+            <p class="ways"><button type="button" class="btn plain" id="to-file">Keep a copy</button><button type="button" class="btn plain" id="from-file">Load a copy</button><input type="file" id="copy-file" accept=".json,application/json" hidden /></p>
+            <small>The file holds your channel keys, so keep it safe. Wi-Fi passwords and pictures are not in it.</small>
+          </section>
+        </div>
+        <footer class="save"><div><span id="unsaved"></span><span id="bar-says" role="status"></span><progress id="sending" max="1" value="0" hidden></progress></div><button class="btn" id="save">Save to the radio</button></footer>
+      </form>
+      <div id="puppets"><ButtonRadio /><TouchRadio /></div>
+    </div>
+  </div>
+  <script>import "../scripts/configure";</script>
+</Base>

@@ -4,7 +4,7 @@ import "@fontsource-variable/atkinson-hyperlegible-next";
 import "../styles/site.css";
 import Wordmark from "../components/Wordmark.astro";
 import { at, KOFI, MESHCORE, REPO } from "../site";
-interface Props { title: string; description: string; page: "home" | "flash" | "manual" }
+interface Props { title: string; description: string; page: "home" | "flash" | "configure" | "manual" }
 const { title, description, page } = Astro.props;
 const icon = "data:image/svg+xml," + encodeURIComponent(
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 9V3' stroke='#2B3FE0' stroke-width='2.5'/><circle cx='16' cy='3' r='2.5' fill='#FF4B33'/><rect x='3' y='8' width='26' height='21' rx='10' fill='#2B3FE0'/><circle cx='11' cy='18' r='4.5' fill='#fff'/><circle cx='21' cy='18' r='4.5' fill='#fff'/><circle cx='12' cy='19' r='2' fill='#171C55'/><circle cx='22' cy='19' r='2' fill='#171C55'/></svg>`);
@@ -18,7 +18,7 @@ const icon = "data:image/svg+xml," + encodeURIComponent(
     <meta name="description" content={description} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta name="theme-color" content={page === "flash" ? "#FBF3CF" : "#DDF0E4"} />
+    <meta name="theme-color" content={page === "flash" || page === "configure" ? "#FBF3CF" : "#DDF0E4"} />
     <link rel="icon" href={icon} />
   </head>
   <body class={`page-${page}`}>
@@ -27,7 +27,7 @@ const icon = "data:image/svg+xml," + encodeURIComponent(
       {page === "home" ? <span></span> : <a class="top-mark" href={at("index.html")} aria-label="mishmesh home"><Wordmark small /></a>}
       <nav aria-label="Main">
         <a href={at("flash.html")} aria-current={page === "flash" ? "page" : undefined}>Flash</a>
-        <a href={at("flash.html#yours")}>Configure</a>
+        <a href={at("configure.html")} aria-current={page === "configure" ? "page" : undefined}>Configure</a>
         <a href={at("manual.html")} aria-current={page === "manual" ? "page" : undefined}>Manual</a>
         <a class="nav-code" href={REPO}>GitHub</a>
         <a class="nav-kofi" href={KOFI}>Ko-fi</a>

@@ -1,9 +1,12 @@
 import type { Board } from "../site";
 import type { Say } from "./ports";
-import { $, bench, canSerial, oops } from "./bench";
+import { $, canSerial, guard, oops } from "./bench";
 
 const shop = $(".shop");
 const boards: Board[] = JSON.parse(shop.dataset.boards!);
+
+let busy = false;
+guard(() => busy);
 
 type Files = Partial<Record<"zip" | "uf2" | "merged", string>>;
 let manifest: { version: string; base: string; boards: Record<string, Record<string, Files>> } | null = null;
@@ -21,7 +24,7 @@ const flashBtn = $<HTMLButtonElement>("#do-flash");
 function refresh() {
   const b = board(), f = files(), nrf = b.chip === "nrf52";
   const has = nrf ? f.zip : f.merged;
-  flashBtn.disabled = bench.busy || !canSerial || !has;
+  flashBtn.disabled = busy || !canSerial || !has;
   $("#which").textContent = has ? `mishmesh ${manifest!.version}, on MeshCore ${manifest!.base}`
     : !manifest ? "Could not find the firmware files. Try the releases page."
     : `The ${b.name} is not in a release yet. If you have built it yourself, use your own file below.`;
@@ -32,7 +35,7 @@ function refresh() {
   $("#own-hint").textContent = nrf ? "Pick the .zip that PlatformIO or build.sh leaves next to the .uf2."
     : "Pick the -merged.bin that build.sh leaves in out/. It works for updates and new radios. A plain firmware.bin only updates a radio that already runs mishmesh.";
   $<HTMLInputElement>("#own-file").accept = nrf ? ".zip" : ".bin";
-  $<HTMLButtonElement>("#own").disabled = bench.busy || !canSerial;
+  $<HTMLButtonElement>("#own").disabled = busy || !canSerial;
 }
 document.querySelectorAll("[name=board], [name=link]").forEach((i) => i.addEventListener("change", refresh));
 $("#no-serial").hidden = canSerial;
@@ -52,8 +55,8 @@ const say: Say = {
 };
 
 async function flash(load: () => Promise<Uint8Array>) {
-  if (bench.busy) return;
-  bench.busy = true; refresh();
+  if (busy) return;
+  busy = true; refresh();
   march.hidden = false;
   $("#thanks").hidden = true;
   march.className = "march";
@@ -61,7 +64,6 @@ async function flash(load: () => Promise<Uint8Array>) {
   say.status("Pick your radio from the list.");
   const b = board();
   try {
-    await bench.release();
     const bytes = await load();
     const { flashEsp, flashNrf } = await ports();
     if (b.chip === "nrf52") await flashNrf(bytes, say);
@@ -77,7 +79,7 @@ async function flash(load: () => Promise<Uint8Array>) {
     if (b.bootDrive) $<HTMLDetailsElement>("#by-hand").open = true;
   }
   again.hidden = true;
-  bench.busy = false; refresh();
+  busy = false; refresh();
 }
 
 // The port picker needs a recent click, so the file is fetched ahead of it.

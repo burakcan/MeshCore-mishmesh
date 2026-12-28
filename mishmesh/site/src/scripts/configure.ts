@@ -1,4 +1,4 @@
-import { $, bench, canSerial, oops } from "./bench";
+import { $, canSerial, guard, oops } from "./bench";
 import { bluetoothLink, clip, Companion, hashtagKey, hex, pretendLink, PUBLIC_KEY, serialLink, type Channel, type Info, type Link, type Radio, type Setting } from "./companion";
 import { edits, fromCopy, idle, layout, reads, steps, toCopy, type Item } from "./settings";
 import { cover, pixels } from "./picture";
@@ -12,6 +12,7 @@ const tell = (t: string, bad = false) => {
   const here = $(form.hidden ? "#yours-says" : "#bar-says"), other = $(form.hidden ? "#bar-says" : "#yours-says");
   here.textContent = t; other.textContent = "";
   here.classList.toggle("bad", bad);
+  $("#yours-status").hidden = !$("#yours-says").textContent;
 };
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]) => {
   const el = document.createElement(tag);
@@ -26,7 +27,8 @@ const plain = (text: string, click: () => void) => {
 };
 
 /** One long job at a time: the buttons that would get in its way are off until it is done. */
-const hold = (on: boolean) => { bench.busy = $<HTMLButtonElement>("#save").disabled = $<HTMLButtonElement>("#bye").disabled = on; };
+let busy = false;
+const hold = (on: boolean) => { busy = $<HTMLButtonElement>("#save").disabled = $<HTMLButtonElement>("#bye").disabled = on; };
 
 let radio: Companion | null = null, via = "", info: Info;
 let was: Channel[] = [], channels: Channel[] = [];
@@ -35,6 +37,7 @@ let repliesWere: string[] = [], replies: string[] = [];
 // A picture chosen here goes to the radio on Save; its thumbnail stays for as long as we are connected.
 let picture: { wide: Uint8Array; tall: Uint8Array } | null = null, thumb = "";
 let clean = "";
+guard(() => busy || (!!radio && now() !== clean));
 
 const inForm = (): Radio => ({ freq: +field("freq").value, bw: +field("bw").value, sf: +field("sf").value, cr: +field("cr").value });
 const same = (a: Radio, b: Radio) => Math.abs(a.freq - b.freq) < 0.0006 && Math.abs(a.bw - b.bw) < 0.06 && a.sf === b.sf && a.cr === b.cr;
@@ -45,6 +48,7 @@ const now = () => JSON.stringify([field("name").value, inForm(), field("tx").val
 const mark = () => {
   const kept = now() === clean;
   $("#unsaved").textContent = kept ? "" : "Not saved yet";
+  form.classList.toggle("dirty", !kept);
   if (!kept && $("#bar-says").textContent!.startsWith("Saved")) tell("");
 };
 
@@ -146,9 +150,10 @@ function rebase(state: string, key: string, value: number) {
 }
 
 function quickReplies() {
-  const list = make("ul", { className: "replies" });
+  const list = make("ul", { className: "list replies" });
   const add = plain("Add a reply", () => { replies.push(""); draw(); list.querySelector<HTMLInputElement>("li:last-child input")?.focus(); });
   const draw = () => {
+    list.hidden = !replies.length;
     list.replaceChildren(...replies.map((r, i) => {
       const box = make("input", { type: "text", value: r, ariaLabel: `Quick reply ${i + 1}` });
       box.addEventListener("input", () => { box.value = replies[i] = clip(box.value, 64); mark(); });
@@ -159,11 +164,11 @@ function quickReplies() {
     add.hidden = replies.length >= 10;
   };
   draw();
-  return make("div", { className: "sub" }, make("h4", { textContent: "Quick replies" }), list, add);
+  return make("div", { className: "sub" }, make("h3", { textContent: "Quick replies" }), list, add);
 }
 
 function wifi(s: Setting) {
-  const state = make("p", {}), list = make("ul", { className: "nets" });
+  const state = make("p", {}), list = make("ul", { className: "list nets", hidden: true });
   const show = async () => {
     const w = await radio!.wifi();
     state.textContent = w.state === "connected" ? `Connected to ${w.ssid}, at ${w.address}.` : w.state === "connecting" ? `Connecting to ${w.ssid}...` : w.state === "off" ? "Wi-Fi is off." : "Not connected to anything.";
@@ -174,7 +179,7 @@ function wifi(s: Setting) {
   const act = (what: () => Promise<unknown>) => async () => {
     look.disabled = true;
     tell("");
-    try { await what(); } catch (e) { console.error(e); tell(oops(e), true); }
+    try { await what(); } catch (e) { console.error(e); tell(oops(e, via), true); }
     look.disabled = false;
   };
   const scan = async () => {
@@ -187,6 +192,7 @@ function wifi(s: Setting) {
     }
     state.textContent = "Looking around...";
     const nets = await radio!.networks();
+    list.hidden = !nets.length;
     list.replaceChildren(...nets.map((n) => {
       const li = make("li", {}, make("b", { textContent: n.ssid }), make("small", { textContent: [n.saved ? "saved" : n.secure ? "needs a password" : "open", n.failed ? "wrong password last time" : ""].filter(Boolean).join(", ") }));
       const join = async (pass: string | null) => { await radio!.joinWifi(n.ssid, pass); await settle(); await scan(); };
@@ -212,43 +218,67 @@ function wifi(s: Setting) {
   };
   const look = plain("Look for networks", act(scan));
   show().catch(() => {});
-  return make("div", { className: "sub" }, make("h4", { textContent: "Wi-Fi networks" }), state, list, look,
+  return make("div", { className: "sub" }, make("h3", { textContent: "Wi-Fi networks" }), state, list, look,
     make("small", { textContent: "Joining and forgetting happen right away. Your password goes to the radio and nowhere else." }));
 }
 
+/** One group of settings at a time, picked from the list beside it. */
+let at = "radio";
+function turn(to: string) {
+  const panes = [...document.querySelectorAll<HTMLElement>(".pane")];
+  at = panes.some((p) => p.dataset.id === to) ? to : "radio";
+  for (const p of panes) p.hidden = p.dataset.id !== at;
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#index button")) {
+    const here = b.dataset.to === at;
+    b.ariaCurrent = here ? "true" : null;
+    // On a phone the list is a strip that scrolls sideways.
+    if (here) b.parentElement!.scrollTo({ left: b.offsetLeft - 24, behavior: "smooth" });
+  }
+}
 function groups() {
-  const open = new Set([...document.querySelectorAll<HTMLDetailsElement>("#more details[open]")].map((d) => d.dataset.id));
   const more = $("#more");
   more.replaceChildren();
   rows.clear();
   for (const g of settings ? layout(settings) : []) {
-    const body = make("div", { className: "body" }), sheet = make("div", { className: "sets" });
+    const pane = make("section", { className: "pane" }), sheet = make("div", { className: "sets" });
     for (const it of g.items) {
       const s = settings!.find((o) => o.key === it.key)!;
-      if (s.key === "wall") { body.append(...wallpaper(s)); continue; }
+      if (s.key === "wall") { pane.append(...wallpaper(s)); continue; }
       const el = row(s, it);
       rows.set(s.key, el);
       sheet.append(el);
     }
-    if (sheet.children.length) body.append(sheet);
-    if (g.id === "messages") body.append(quickReplies());
-    if (g.id === "links" && settings!.some((s) => s.key === "wifi")) body.append(wifi(settings!.find((s) => s.key === "wifi")!));
-    const d = make("details", { open: open.has(g.id) }, make("summary", { textContent: g.title }), body);
-    d.dataset.id = g.id;
-    more.append(d);
+    if (sheet.children.length) pane.append(sheet);
+    if (g.id === "messages") pane.append(quickReplies());
+    if (g.id === "links" && settings!.some((s) => s.key === "wifi")) pane.append(wifi(settings!.find((s) => s.key === "wifi")!));
+    pane.dataset.id = g.id;
+    pane.dataset.title = g.title;
+    more.append(pane);
   }
+  $("#index").replaceChildren(...[...document.querySelectorAll<HTMLElement>(".pane")].map((p) => {
+    p.ariaLabel = p.dataset.title!;
+    const b = make("button", { type: "button", textContent: p.dataset.title! });
+    b.dataset.to = p.dataset.id!;
+    b.addEventListener("click", () => {
+      turn(p.dataset.id!);
+      // A long group may have been scrolled well past the start of the next one.
+      if (form.getBoundingClientRect().top < 0) form.scrollIntoView({ behavior: "instant" });
+    });
+    return b;
+  }));
+  turn(at);
   shade();
   $("#old").hidden = !!settings;
 }
 
 function paint() {
-  $("#who").textContent = field("name").value || "No name yet";
   $("#tx-says").textContent = `${field("tx").value} dBm`;
   $("#ch-list").replaceChildren(...channels.map((c) => {
     const x = make("button", { type: "button", textContent: "Remove", ariaLabel: `Remove ${c.name}` });
     x.addEventListener("click", () => { channels = channels.filter((o) => o !== c); paint(); });
     return make("li", {}, make("b", { textContent: c.name }), x);
   }));
+  $("#ch-list").hidden = !channels.length;
   mark();
 }
 function fill() {
@@ -262,18 +292,20 @@ function fill() {
   ["askbase", "askloc", "askenv"].forEach((n, i) => { field(n).value = String((info.telemetry >> (i * 2)) & 3); });
   field("pin").value = info.pin ? String(info.pin) : "";
   putRadio(info.radio);
-  $("#what").textContent = `${info.model}, firmware ${info.version}`;
+  const pretend = PRETEND[via];
+  $("#who").textContent = pretend ?? (info.model || "Your radio");
+  $("#what").textContent = pretend ? "A pretend one. Have a play, nothing here is real." : `Firmware ${info.version}`;
   want = Object.fromEntries((settings ?? []).map((s) => [s.key, s.value]));
   replies = [...repliesWere];
   groups();
   clean = now();
   paint();
 }
-async function read() {
+async function read(progress?: (f: number) => void) {
   info = await radio!.hello();
   was = await radio!.channels(info.maxChannels);
   channels = was.map((c) => ({ ...c }));
-  settings = await radio!.settings();
+  settings = await radio!.settings(progress);
   repliesWere = settings ? await radio!.replies() : [];
   fill();
 }
@@ -286,14 +318,13 @@ function gone() {
   bed.classList.remove("beside");
 }
 async function bye() { if (radio) { const r = radio; gone(); await r.close(); tell(""); } }
-bench.release = bye;
-
+const PRETEND: Record<string, string> = { button: "Wio Tracker L1", touch: "Wio Tracker L2" };
 const puppets = new Map<string, Promise<Sim>>();
 async function puppet(kind: string): Promise<Link> {
   const el = $(`#puppets [data-radio="${kind}"]`);
   document.querySelectorAll<HTMLElement>("#puppets .radio").forEach((r) => { r.hidden = r !== el; });
   bed.classList.add("beside");
-  if (!puppets.has(kind)) puppets.set(kind, boot(el));
+  if (!puppets.has(kind)) puppets.set(kind, boot(el).then((s) => { s.name = PRETEND[kind]; return s; }));
   try { return pretendLink(await puppets.get(kind)!); }
   catch (e) { puppets.delete(kind); throw e; }
 }
@@ -302,23 +333,32 @@ document.querySelectorAll<HTMLButtonElement>("[data-via]").forEach((b) => {
   const how = b.dataset.via!;
   if ((how === "usb" && !canSerial) || (how === "ble" && !("bluetooth" in navigator))) { b.disabled = true; b.title = "This browser cannot do that"; }
   b.addEventListener("click", async () => {
-    if (bench.busy) { tell("Let the flashing finish first.", true); return; }
-    tell("Connecting...");
+    if (busy) return;
+    busy = true;
+    const doors = [...document.querySelectorAll<HTMLButtonElement>("#greet [data-via]")].filter((d) => !d.disabled), bar = $<HTMLProgressElement>("#reading");
+    doors.forEach((d) => { d.disabled = true; });
+    tell(how === "ble" ? "Pick your radio from the list. If your computer then asks for a PIN, the radio shows it in the quick settings on its home screen." : how === "usb" ? "Pick your radio from the list." : "Waking it up...");
     try {
       const l = how === "ble" ? await bluetoothLink() : how === "usb" ? await serialLink(await navigator.serial.requestPort()) : await puppet(how);
       via = how;
       radio = new Companion(l);
       radio.onClose = () => { gone(); tell("The radio disconnected.", true); };
-      tell("Reading its settings...");
-      try { await read(); } catch (e) {
+      if (how !== "ble") tell("Reading its settings...");
+      bar.removeAttribute("value"); bar.hidden = false;
+      try { await read((f) => { bar.value = f; if (how === "ble") tell("Reading its settings..."); }); } catch (e) {
         const r = radio; gone(); await r?.close();
         throw how === "usb" && /did not answer/.test(String(e)) ? new Error("It did not answer. A radio with the Bluetooth build only talks over Bluetooth, so try that.") : e;
       }
       $("#greet").hidden = true;
       form.hidden = false;
+      turn("radio");
       tell("");
-      field("name").focus({ preventScroll: true });
-    } catch (e) { console.error(e); if (!radio) gone(); tell(oops(e), true); }
+      scrollTo({ top: 0, behavior: "instant" });
+      $("#who").focus();
+    } catch (e) { console.error(e); if (!radio) gone(); tell(oops(e, how), true); }
+    bar.hidden = true;
+    busy = false;
+    doors.forEach((d) => { d.disabled = false; });
   });
 });
 $("#bye").addEventListener("click", bye);
@@ -359,11 +399,11 @@ async function addChannel() {
 $("#ch-add").addEventListener("click", addChannel);
 for (const i of [chName, chKey]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addChannel(); } });
 
-// A closed section cannot show the browser's complaint about a field inside it.
-form.addEventListener("invalid", (e) => { (e.target as HTMLElement).closest("details")!.open = true; }, true);
+// A field in a group that is not on show cannot show the browser's complaint.
+form.addEventListener("invalid", (e) => { if (form.querySelector(":invalid:not(fieldset)") === e.target) turn((e.target as HTMLElement).closest<HTMLElement>(".pane")!.dataset.id!); }, true);
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!radio || bench.busy) return;
+  if (!radio || busy) return;
   hold(true);
   tell("Saving...");
   try {
@@ -393,7 +433,7 @@ form.addEventListener("submit", async (e) => {
     }
     await read();
     tell(`Saved.${newPin ? " The new PIN counts from the next restart." : ""}`);
-  } catch (err) { console.error(err); tell(oops(err), true); }
+  } catch (err) { console.error(err); tell(oops(err, via), true); }
   hold(false);
 });
 
