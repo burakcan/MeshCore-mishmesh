@@ -107,7 +107,7 @@ struct Panel : DisplayDriver {
     int stride = (w + 7) / 8;
     for (int j = 0; j < h; j++)
       for (int i = 0; i < w; i++)
-        if (bits[j * stride + i / 8] & (1 << (i & 7))) fillRect(x + i, y + j, 1, 1);
+        if (bits[j * stride + i / 8] & (0x80 >> (i & 7))) fillRect(x + i, y + j, 1, 1);
   }
   void endFrame() override { front = back; }
 };
