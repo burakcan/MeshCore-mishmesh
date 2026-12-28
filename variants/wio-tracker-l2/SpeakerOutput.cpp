@@ -26,6 +26,9 @@ static const int VOICES = 2;              // a ringing note carries under the ne
 static const int SINE_BITS = 10;
 static const float FULL_SCALE = 9000.0f;  // headroom for two voices; the codec does the rest
 
+static const uint8_t CODEC_ADDR = 0x18, CODEC_DAC_VOLUME = 0x32;
+static const int UNITY_GAIN = 0xBF;       // 0 dB; half a dB per step
+
 static int16_t s_sine[1 << SINE_BITS];
 
 struct Event {
@@ -46,6 +49,14 @@ struct Note {
 
 static inline float sine(uint32_t phase) { return s_sine[phase >> (32 - SINE_BITS)] / 32767.0f; }
 
+// The driver's own scale passes 0 dB halfway up and clips from there. Here 100
+// is +5 dB, as far as two voices at FULL_SCALE go without clipping.
+static uint8_t volumeRegister(int pct) {
+  if (pct <= 0) return 0;
+  int reg = UNITY_GAIN + (int)lroundf(2.0f * (5.0f + 40.0f * log10f(pct / 100.0f)));
+  return reg < 0 ? 0 : (uint8_t)reg;
+}
+
 static float perSample(float seconds) { return expf(-1.0f / (seconds * RATE)); }
 
 class SpeakerOutput : public IToneOutput {
@@ -59,7 +70,6 @@ public:
   void poll(uint32_t nowMs) override;
 
 private:
-  AudioBoard* _codec = nullptr;
   QueueHandle_t _events = nullptr;
   Voice _voice = Voice::Bell;
   bool _ready = false;
@@ -92,7 +102,6 @@ void SpeakerOutput::begin() {
   cfg.i2s.bits = BIT_LENGTH_16BITS;
   cfg.i2s.rate = RATE_22K;
   if (!codec.begin(cfg)) return;
-  _codec = &codec;
 
   i2s_config_t i2s = {};
   i2s.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
@@ -147,7 +156,10 @@ void SpeakerOutput::poll(uint32_t nowMs) {
   if (!_ready) return;
   if (_wantVolume != _volume) {
     _volume = _wantVolume;
-    _codec->setVolume(_volume);
+    Wire.beginTransmission(CODEC_ADDR);
+    Wire.write(CODEC_DAC_VOLUME);
+    Wire.write(volumeRegister(_volume));
+    Wire.endTransmission();
   }
   if (_ampOn && !_sounding && nowMs - _lastSoundMs > AMP_OFF_MS) {
     board.setSpeakerAmp(false);
