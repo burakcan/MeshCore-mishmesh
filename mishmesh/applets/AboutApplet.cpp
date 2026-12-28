@@ -46,24 +46,26 @@ int AboutApplet::onRender(Canvas& c) {
   if (rx < w && ry < h) {
     Canvas r = c.region(rx, ry, w - rx, h - ry);
     const int rw = r.width();
-    int lx = (rw > MISHMESH_LOGO_W) ? (rw - MISHMESH_LOGO_W) / 2 : 0;
-    r.drawXbm(lx, 2, MISHMESH_LOGO, MISHMESH_LOGO_W, MISHMESH_LOGO_H, DisplayDriver::LIGHT);
+    const bool big = rw >= MISHMESH_LOGO_W;
+    const int lw = big ? MISHMESH_LOGO_W : MISHMESH_LOGO_SMALL_W;
+    const int lh = big ? MISHMESH_LOGO_H : MISHMESH_LOGO_SMALL_H;
+    r.drawXbm(rw > lw ? (rw - lw) / 2 : 0, 2, big ? MISHMESH_LOGO : MISHMESH_LOGO_SMALL, lw, lh, DisplayDriver::LIGHT);
 
     // Caption is the recessive tier, which on a 64px panel is the only thing that
     // fits. A taller one has room for body type, and this is a screen people read
     // rather than glance at.
     const Font* f = (r.height() >= 100 || rw >= 100) ? fontBody() : fontCaption();
-    const int lh = r.fontHeight(f) + 1;
+    const int rowH = r.fontHeight(f) + 1;
 
-    int y = 2 + MISHMESH_LOGO_H + 3;
+    int y = 2 + lh + 3;
     y = r.drawTextWrapped(f, 0, y, rw, "Support development", DisplayDriver::LIGHT) + 2;
-    r.drawText(f, 0, y, "ko-fi.com/", DisplayDriver::LIGHT); y += lh;
+    r.drawText(f, 0, y, "ko-fi.com/", DisplayDriver::LIGHT); y += rowH;
     r.drawText(f, 0, y, "burak_can", DisplayDriver::LIGHT);
 
     // Both versions pinned to the bottom: mishmesh on the last row, firmware
     // just above it.
-    int vy = r.height() - lh;
-    if (_mmVersion[0]) { r.drawText(f, 0, vy, _mmVersion, DisplayDriver::LIGHT); vy -= lh; }
+    int vy = r.height() - rowH;
+    if (_mmVersion[0]) { r.drawText(f, 0, vy, _mmVersion, DisplayDriver::LIGHT); vy -= rowH; }
     if (_version[0])     r.drawText(f, 0, vy, _version, DisplayDriver::LIGHT);
   }
   return 1000;
