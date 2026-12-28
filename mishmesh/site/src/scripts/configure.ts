@@ -4,7 +4,7 @@ import { edits, fromCopy, idle, layout, reads, steps, toCopy, type Item } from "
 import { cover, pixels } from "./picture";
 import { boot, type Sim } from "./sim";
 
-const shop = $(".shop"), form = $<HTMLFormElement>("#settings"), bed = $("#yours");
+const shop = $(".shop"), form = $<HTMLFormElement>("#config"), bed = $("#yours");
 const presets: (Radio & { name: string })[] = JSON.parse(shop.dataset.presets!);
 const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
 // With the form open, the bar at the bottom of the screen is the only place sure to be seen.
