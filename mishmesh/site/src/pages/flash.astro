@@ -12,23 +12,23 @@ import { at, BOARDS, KOFI, REPO } from "../site";
       <fieldset>
         <legend>Which radio is it?</legend>
         <div class="pick">
-          {BOARDS.map((b, i) => (
+          {BOARDS.map((b) => (
             <label>
-              <input type="radio" name="board" value={b.id} checked={i === 0} />
+              <input type="radio" name="board" value={b.id} />
               <span class={`mini mini-${b.id}`}><img src={at(`shots/${b.shot}.png`)} alt="" /><i class="nub" /></span>
               <b>{b.name}</b><small>{b.screen}</small>
             </label>
           ))}
         </div>
       </fieldset>
-      <fieldset>
+      <fieldset id="how" hidden>
         <legend>How will your phone or computer talk to it later?</legend>
         <div class="links">
-          <label><input type="radio" name="link" value="ble" checked /><b>Bluetooth</b><small>For the phone app. Most people want this.</small></label>
+          <label><input type="radio" name="link" value="ble" /><b>Bluetooth</b><small>For the phone app. Most people want this.</small></label>
           <label><input type="radio" name="link" value="usb" /><b>USB cable</b><small>For a radio that lives next to a computer.</small></label>
         </div>
       </fieldset>
-      <section id="flash">
+      <section id="flash" hidden>
         <div class="go">
           <div><h2>Plug it in with a USB cable</h2><p id="which"></p><p class="fine">Updating mishmesh keeps your contacts, messages and keys.</p></div>
           <button class="btn big" id="do-flash">Flash it</button>
@@ -43,7 +43,7 @@ import { at, BOARDS, KOFI, REPO } from "../site";
           </div>
         </div>
       </section>
-      <details id="by-hand">
+      <details id="by-hand" hidden>
         <summary>Do it by hand, or use your own file</summary>
         <div class="hand">
           <div data-uf2>

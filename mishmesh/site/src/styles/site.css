@@ -204,6 +204,7 @@ progress:indeterminate { background: linear-gradient(90deg, var(--sky) 30%, var(
 .flow > * { padding: 34px 0; } .flow > * + * { border-top: 2px solid var(--line); } .flow fieldset { padding: 34px 0; } .flow legend { float: left; width: 100%; } .flow legend + * { clear: both; }
 .pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding-top: 18px; }
 .pick label, .links label { position: relative; cursor: pointer; border-radius: 22px; box-shadow: inset 0 0 0 2px var(--line); transition: background .15s; } .pick label:hover, .links label:hover { background: #f5f7ff; }
+.flow fieldset:disabled { opacity: .55; } .flow fieldset:disabled label { pointer-events: none; }
 .pick input, .links input { position: absolute; opacity: 0; }
 .pick label:has(:checked), .links label:has(:checked) { background: #eef2ff; box-shadow: inset 0 0 0 3px var(--blue); }
 .pick label:has(:focus-visible), .links label:has(:focus-visible), .walls label:has(:focus-visible) { outline: 4px solid var(--red); outline-offset: 2px; }

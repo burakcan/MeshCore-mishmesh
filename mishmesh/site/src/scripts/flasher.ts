@@ -16,12 +16,20 @@ const asked = new URLSearchParams(location.search).get("board");
 const askedInput = [...document.querySelectorAll<HTMLInputElement>("[name=board]")].find((i) => i.value === asked);
 if (askedInput) askedInput.checked = true;
 
-const board = () => boards.find((b) => b.id === $<HTMLInputElement>("[name=board]:checked").value)!;
-const link = () => $<HTMLInputElement>("[name=link]:checked").value;
+const picked = (name: string) => document.querySelector<HTMLInputElement>(`[name=${name}]:checked`)?.value;
+// Only asked for once both are picked; the steps that use them stay hidden until then.
+const board = () => boards.find((b) => b.id === picked("board"))!;
+const link = () => picked("link")!;
 const files = (): Files => manifest?.boards[board().file]?.[link()] ?? {};
 const flashBtn = $<HTMLButtonElement>("#do-flash");
+const march = $("#march"), again = $<HTMLButtonElement>("#again");
 
 function refresh() {
+  document.querySelectorAll<HTMLFieldSetElement>(".flow fieldset").forEach((f) => { f.disabled = busy; });
+  $("#how").hidden = !picked("board");
+  const ready = !!picked("board") && !!picked("link");
+  $("#flash").hidden = $("#by-hand").hidden = !ready;
+  if (!ready) return;
   const b = board(), f = files(), nrf = b.chip === "nrf52";
   const has = nrf ? f.zip : f.merged;
   flashBtn.disabled = busy || !canSerial || !has;
@@ -37,11 +45,15 @@ function refresh() {
   $<HTMLInputElement>("#own-file").accept = nrf ? ".zip" : ".bin";
   $<HTMLButtonElement>("#own").disabled = busy || !canSerial;
 }
-document.querySelectorAll("[name=board], [name=link]").forEach((i) => i.addEventListener("change", refresh));
+document.querySelectorAll("[name=board], [name=link]").forEach((i) => i.addEventListener("change", () => {
+  const next = ["#how", "#flash"].map((s) => $(s)).find((s) => s.hidden);
+  march.hidden = true;   // what it says is about the previous choice
+  refresh();
+  if (next && !next.hidden) next.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+}));
 $("#no-serial").hidden = canSerial;
 fetch(`${shop.dataset.firmware}manifest.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((m) => { manifest = m; refresh(); });
 
-const march = $("#march"), again = $<HTMLButtonElement>("#again");
 const say: Say = {
   status(t) { $("#flash-says").textContent = t; },
   progress(f) { march.style.setProperty("--p", f.toFixed(4)); },
