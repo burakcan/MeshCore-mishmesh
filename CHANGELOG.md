@@ -32,15 +32,22 @@ New: external keyboards on the button radios
 - Bluetooth keyboards on the Wio Tracker L1 and L1 e-ink, next to the phone connection. Pair one in Settings, Keyboard. US English layout. Thanks to Alex Evans (@evranch).
 - Phone-style keypads on a TCA8418 I2C board, on every button radio. Thanks to Tomas Kuchta.
 
+New: a [website](https://burakcan.github.io/MeshCore-mishmesh/) for your radio
+
+- Try both UIs in the browser.
+- Flash a radio over USB with nothing to install, from Chrome, Edge or Opera on a computer. Updating mishmesh keeps your contacts, messages and keys.
+- Configure it over USB or Bluetooth: settings, channels, quick replies and wallpaper.
+- Save a radio's settings to a file, and load them into another one.
+
 For every radio
 
-- New [website](https://burakcan.github.io/MeshCore-mishmesh/): try both UIs in the browser, flash a radio over USB, and set it up over USB or Bluetooth.
-- Settings, quick replies and more can be changed from the website.
 - A new mishmesh logo at start-up, in first-boot setup and in About.
 - Mark every chat as read at once, from the Messages settings.
 - Dates can be shown as YYYY-MM-DD. Thanks to @sajb.
 - Fix: the timer and alarm editors drew "Select to save" over the digits. Thanks to @faroit.
 - Fix: 2048 was garbled on the GAT562 30S.
+- Fix: long channel messages lost their ending. The keyboard now stops at what fits next to your name.
+- Fix: radios with a clock chip no longer lose the right time at start-up.
 - meshcore v1.19.0 brings its own fixes, see the [release notes](https://blog.meshcore.io/2026/12/03/release-1-19-0).
 
 ## v1.7.0
