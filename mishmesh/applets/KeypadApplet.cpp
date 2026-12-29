@@ -605,6 +605,10 @@ bool KeypadApplet::onInput(InputEvent ev) {
       case InputEvent::Select:
       case InputEvent::SelectLong:       // the grid was hidden, so this press only brings it back
         commitPending();
+        if (ev == InputEvent::Select && _selectConfirmsWhileTyping) {
+          confirmAndExit();
+          return true;
+        }
         _typing = false;
         _gridUsed = true;
         return true;
@@ -675,6 +679,7 @@ void KeypadApplet::onStop() {
   _confirm.reset();
   _numericOnly = false;
   _hexOnly = false;
+  _selectConfirmsWhileTyping = false;
 }
 
 void KeypadApplet::drawBuffer(Canvas& c, int x, int y, int w, int h) {
@@ -797,9 +802,11 @@ void KeypadApplet::drawTyping(Canvas& c) {
 }
 
 void KeypadApplet::configure(char* dst, uint16_t cap, const char* title,
-                             KeypadConfirmFn onConfirm, void* ctx) {
+                             KeypadConfirmFn onConfirm, void* ctx,
+                             bool selectConfirmsWhileTyping) {
   _numericOnly = false;
   _hexOnly = false;
+  _selectConfirmsWhileTyping = selectConfirmsWhileTyping;
   _src = dst;                                  // written only on OK; never during editing
   _cap = cap < KP_MAX ? cap : KP_MAX;
   _title = title;
