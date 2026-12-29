@@ -574,6 +574,28 @@ TEST(MessageThread, WriteButtonComposesAndSends) {
   EXPECT_TRUE(svc.lastSentKey.equals(k));
 }
 
+TEST(MessageThread, CenterSelectSendsWhileTyping) {
+  FakeMessagesService svc;
+  auto k = mishmesh::directKey((const uint8_t*)"ALICE!");
+  svc.store.appendInbound(k, "one", 3, 1, 1, 0, nullptr, 0);
+  FakeDisplayDriver d;
+  mishmesh::AppletContext ctx; ctx.messages = &svc;
+  mishmesh::AppletHost host(&d, ctx);
+  host.setRoot(&mishmesh::messagesApplet());
+  mishmesh::messageThreadApplet().setTarget(k);
+  host.push(&mishmesh::messageThreadApplet());
+  const int threadDepth = host.depth();
+  host.dispatch(mishmesh::InputEvent::NavDown);  // focus Write
+  host.dispatch(mishmesh::InputEvent::Select);   // open keypad
+  mishmesh::keypadApplet().onTextInput('h');     // physical keyboard enters typing mode
+  mishmesh::keypadApplet().onTextInput('i');
+  host.dispatch(mishmesh::InputEvent::Select);   // center press sends the draft
+  EXPECT_EQ(threadDepth, host.depth());
+  EXPECT_EQ(1, svc.sends);
+  EXPECT_EQ("hi", svc.lastSent);
+  EXPECT_TRUE(svc.lastSentKey.equals(k));
+}
+
 // Quick button is a no-op for now (does not send, does not crash).
 TEST(MessageThread, QuickButtonIsNoop) {
   FakeMessagesService svc;

@@ -638,7 +638,7 @@ void MessageThreadApplet::startCompose(const char* seed) {
   memcpy(_composeBuf, seed ? seed : "", seedLen);
   _composeBuf[seedLen] = 0;
   keypadApplet().configure(_composeBuf, (uint16_t)cap, "Message",
-                           &MessageThreadApplet::onComposeDone, this);
+                           &MessageThreadApplet::onComposeDone, this, true);
   if (_host) _host->push(&keypadApplet());
 }
 

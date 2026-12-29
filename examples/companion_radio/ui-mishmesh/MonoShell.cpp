@@ -12,6 +12,9 @@
 #ifdef MISHMESH_TCA8418
   #include <Wire.h>
   #include <mishmesh/core/Tca8418Source.h>
+  #ifndef MISHMESH_TCA8418_WIRE
+    #define MISHMESH_TCA8418_WIRE Wire
+  #endif
 #endif
 
 #ifdef MISHMESH_HAS_TOUCH
@@ -108,7 +111,7 @@ void MonoShell::addInputSources() {
   _host->addSource(_userBtn);
 #endif
 #ifdef MISHMESH_TCA8418
-  static mishmesh::Tca8418Source keypad(Wire);
+  static mishmesh::Tca8418Source keypad(MISHMESH_TCA8418_WIRE);
   if (keypad.begin()) _host->addSource(&keypad);
 #endif
 }

@@ -55,7 +55,8 @@ public:
   // Future integration seam (unused by the menu launch). Call before push().
   // onConfirm (if set) receives the buffer on OK, before the host pops.
   void configure(char* dst, uint16_t cap, const char* title,
-                 KeypadConfirmFn onConfirm = nullptr, void* ctx = nullptr);
+                 KeypadConfirmFn onConfirm = nullptr, void* ctx = nullptr,
+                 bool selectConfirmsWhileTyping = false);
 
   // Locks the keypad to numeric entry: digits + '.' + '-', letter/sym modes off.
   // Reuses the configure() buffer/onConfirm seam. Call before push().
@@ -118,6 +119,7 @@ private:
   // The last key came from a physical keyboard: the grid gives way to the whole
   // text. Any joystick press that needs the grid brings it back.
   bool _typing = false;
+  bool _selectConfirmsWhileTyping = false;
   bool _gridUsed = false;      // the grid has been navigated since the keypad opened
   uint8_t _langIdx = 0;        // index into the KbdLayout table (0 = EN)
   bool _langLoaded = false;    // one-shot: language read from storage once
