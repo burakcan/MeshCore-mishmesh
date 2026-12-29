@@ -95,6 +95,7 @@
 #define PIN_WIRE_SCL            (15)
 #define PIN_WIRE1_SDA           (18)
 #define PIN_WIRE1_SCL           (17)
+#define MISHMESH_TCA8418_WIRE   Wire1
 #define I2C_NO_RESCAN
 #define DISPLAY_ADDRESS         0x3D  // SH1106 OLED I2C address
 
