@@ -12,6 +12,26 @@ static Gesture toGesture(int buttonEvent) {
   }
 }
 
+bool RotarySource::poll(InputReport& out) {
+  if (!_rotary) return false;
+  RotaryInputEvent ev = _rotary->poll();
+  if (ev == RotaryInputEvent::None) return false;
+  out.event = ev == RotaryInputEvent::Next ? InputEvent::NavDown : InputEvent::NavUp;
+  out.ch = 0;
+  out.repeat = false;
+  return true;
+}
+
+bool ExistingButtonGestureSource::poll(InputReport& out) {
+  if (!_btn) return false;
+  InputEvent ev = mapGesture(_map, toGesture(_btn->check()));
+  if (ev == InputEvent::None) return false;
+  out.event = ev;
+  out.ch = 0;
+  out.repeat = false;
+  return true;
+}
+
 bool ButtonGestureSource::poll(InputReport& out) {
   // Level-driven and edge-triggered: the click fires once on the press edge, then
   // (when its click event is in the repeat mask) auto-repeats while held. A press
