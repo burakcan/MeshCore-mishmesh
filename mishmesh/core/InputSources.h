@@ -1,6 +1,7 @@
 #pragma once
 
 #include <helpers/ui/MomentaryButton.h>
+#include <helpers/ui/RotaryInput.h>
 #include <mishmesh/core/InputSource.h>
 #include <mishmesh/core/InputMapping.h>
 
@@ -81,6 +82,26 @@ public:
   // Mounted hardware: the stick turns with the screen. See InputSource::setRotation.
   void setRotation(int quarters) override { _rotation = ((quarters % 4) + 4) % 4; }
   void setRepeatMask(uint16_t mask) override { _repeatMask = mask; }
+};
+
+// Quadrature encoder adapted to the MishMesh input host. One encoder step
+// produces one NavDown/NavUp event; the center press is a separate button source.
+class RotarySource : public InputSource {
+  RotaryInput* _rotary;
+public:
+  explicit RotarySource(RotaryInput* rotary) : _rotary(rotary) {}
+  void begin() { if (_rotary) _rotary->begin(); }
+  bool poll(InputReport& out) override;
+};
+
+class ExistingButtonGestureSource : public InputSource {
+  MomentaryButton* _btn;
+  GestureMap _map;
+public:
+  ExistingButtonGestureSource(MomentaryButton* btn, const GestureMap& map)
+      : _btn(btn), _map(map) {}
+  void begin() { if (_btn) _btn->begin(); }
+  bool poll(InputReport& out) override;
 };
 
 }  // namespace mishmesh

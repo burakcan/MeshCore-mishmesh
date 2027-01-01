@@ -72,6 +72,7 @@ bool QuickDrawer::onInput(InputEvent ev) {
       _sel = (_sel + _ntiles - 1) % _ntiles;
       return true;
     case InputEvent::NavRight:
+    case InputEvent::NavDown:
       _sel = (_sel + 1) % _ntiles;
       return true;
     case InputEvent::Select:

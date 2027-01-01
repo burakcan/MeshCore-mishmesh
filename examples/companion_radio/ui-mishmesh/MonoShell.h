@@ -65,7 +65,18 @@ private:
   mishmesh::TouchGestureSource* _touch = nullptr;
   mishmesh::ButtonGestureSource* _backBtn = nullptr;
 #else
+#ifdef UI_HAS_ROTARY_INPUT
+  mishmesh::RotarySource* _rotary = nullptr;
+  mishmesh::ExistingButtonGestureSource* _pressBtn = nullptr;
+#if defined(PIN_BACK_BTN)
+  mishmesh::ExistingButtonGestureSource* _backBtn = nullptr;
+#endif
+#if defined(PIN_USER_BTN)
+  mishmesh::ExistingButtonGestureSource* _userBtn = nullptr;
+#endif
+#else
   mishmesh::ButtonGestureSource* _userBtn = nullptr;
+#endif
 #endif
 
 

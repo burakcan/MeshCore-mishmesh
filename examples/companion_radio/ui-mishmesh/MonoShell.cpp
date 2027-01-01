@@ -99,6 +99,36 @@ void MonoShell::addInputSources() {
   _backBtn->begin();
   _host->addSource(new mishmesh::GatedSource(_backBtn, panelOn, _host));
 #else
+#ifdef UI_HAS_ROTARY_INPUT
+  _rotary = new mishmesh::RotarySource(&rotary_input);
+  _rotary->begin();
+  _host->addSource(_rotary);
+
+  mishmesh::GestureMap pressMap;
+  pressMap.click = mishmesh::InputEvent::Select;
+  pressMap.longPress = mishmesh::InputEvent::Back;
+  pressMap.doubleClick = mishmesh::InputEvent::Select;
+  _pressBtn = new mishmesh::ExistingButtonGestureSource(&rotary_btn, pressMap);
+  _pressBtn->begin();
+  _host->addSource(_pressBtn);
+
+#if defined(PIN_USER_BTN)
+  mishmesh::GestureMap userMap;
+  userMap.click = mishmesh::InputEvent::NavRight;
+  userMap.longPress = mishmesh::InputEvent::Back;
+  _userBtn = new mishmesh::ExistingButtonGestureSource(&user_btn, userMap);
+  _userBtn->begin();
+  _host->addSource(_userBtn);
+#endif
+#if defined(PIN_BACK_BTN)
+  mishmesh::GestureMap backMap;
+  backMap.click = mishmesh::InputEvent::Back;
+  backMap.longPress = mishmesh::InputEvent::BackLong;
+  _backBtn = new mishmesh::ExistingButtonGestureSource(&back_btn, backMap);
+  _backBtn->begin();
+  _host->addSource(_backBtn);
+#endif
+#else
   mishmesh::GestureMap userMap;
   userMap.click = mishmesh::InputEvent::NavDown;
   userMap.doubleClick = mishmesh::InputEvent::Select;
@@ -106,6 +136,7 @@ void MonoShell::addInputSources() {
   _userBtn = new mishmesh::ButtonGestureSource(PIN_USER_BTN, userMap, 1000, /*reverse*/true);
   _userBtn->begin();
   _host->addSource(_userBtn);
+#endif
 #endif
 #ifdef MISHMESH_TCA8418
   static mishmesh::Tca8418Source keypad(Wire);
